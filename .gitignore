@@ -1,0 +1,25 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Exported builds and local editor files
+/build/
+/builds/
+*.exe
+*.pck
+*.apk
+*.aab
+*.zip
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# Local settings and signing credentials
+.env
+.env.*
+export_credentials.cfg
+*.keystore
+*.p12
+*.pem
+*.key

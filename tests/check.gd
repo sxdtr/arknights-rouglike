@@ -1,0 +1,112 @@
+extends SceneTree
+const Plan=preload("res://scripts/floor_plan.gd")
+var g
+var failures=0
+
+func _initialize():
+	call_deferred("go")
+
+func check(ok,what):
+	if not ok:
+		failures+=1
+		if failures<20: printerr("FAIL ",what)
+
+func go():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=197
+	var events=0
+	var elites=0
+	var combat=0
+	for i in 3000:
+		var depth=i%30+1
+		var floor_map=Plan.generate(rng,depth)
+		var kinds=floor_map.values().map(func(r):return r.kind)
+		var reached=[Vector2i.ZERO]
+		var front=0
+		while front<reached.size():
+			for d in Plan.DIRS:
+				var nb=reached[front]+d
+				if nb in floor_map and nb not in reached: reached.append(nb)
+			front+=1
+		check(reached.size()==floor_map.size(),"route")
+		check(kinds.size()>=7 and kinds.size()<=10,"size")
+		check(kinds.count("treasure")==1 and kinds.count("shop")==1,"special rooms")
+		check(kinds.count("event")<=2,"events")
+		check(kinds.count("boss")==int(depth%5==0) and kinds.count("exit")==int(depth%5!=0),"boss")
+		check(floor_map.values().filter(func(r):return r.exit).size()==1,"exit count")
+		events+=kinds.count("event")
+		elites+=kinds.count("elite")
+		combat+=kinds.count("elite")+kinds.count("fight")-1
+	print("3000 floors. Event rooms: ",events," elite fraction: ",float(elites)/combat)
+	g=load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	g.rng.seed=8211
+	for hero in 3:
+		g.start_run(hero)
+		g.hp-=40
+		g.attack()
+		for i in 3:
+			g.cast(i)
+			check(g.skill_cd[i]>0,"cooldown")
+		if hero==2:check(g.bird_time>0 and g.hp>70,"summon/heal")
+		for i in 220: g._physics_process(1.0/60)
+		if hero==1: check(g.skill_cd[0]==0 and g.skill_cd[1]>0 and g.skill_cd[2]>0,"independent cooldown")
+		g.hurt_time=0
+		g.hurt(9999)
+		g._physics_process(0.016)
+		check(g.state=="lost","death")
+		g.start_run(hero)
+		check(g.hp==g.max_hp and g.depth==1 and g.inventory.is_empty(),"reset")
+		for depth in range(1,31):
+			check(g.depth==depth,"depth")
+			var dest
+			for p in g.plan:
+				if g.plan[p].exit:
+					dest=p
+					continue
+				g.enter_room(p,g.CENTER)
+				match g.room.kind:
+					"shop":
+						g.coins=100
+						g.interact()
+						g.choice=1
+						g.confirm_option()
+						g.confirm_option()
+						check(g.coins==70 and g.room.stock[1]==-2,"shop")
+						g.state="play"
+					"event":
+						g.interact()
+						g.confirm_option()
+						check(g.state=="play" and g.room.used,"event")
+					"treasure":
+						var n=g.inventory.size()
+						g.interact()
+						g.interact()
+						check(g.inventory.size()==n+1,"chest")
+					_:
+						check(g.enemies.size()>=3,"combat")
+						for e in g.enemies:
+							g.foe_attack(e)
+							g.strike(e,9999)
+						g._physics_process(0.016)
+						check(g.room.cleared and g.bullets.is_empty() and g.warnings.is_empty(),"clear")
+			g.enter_room(dest,g.CENTER)
+			if depth%5==0:
+				check(not g.can_interact(),"gate locked")
+				check(g.enemies.size()==(2 if depth==15 else 1),"boss count")
+				for e in g.enemies:
+					g.boss_attack(e)
+					e.hp=e.max*0.4
+					g.boss_attack(e)
+				for i in 100: g._physics_process(0.016)
+				for e in g.enemies: g.strike(e,99999)
+				g._physics_process(0.016)
+				check(g.state=="reward" and g.options.min()>=8,"rare offer")
+				g.confirm_option()
+			else:
+				check(g.enemies.is_empty(),"empty exit")
+			check(g.can_interact(),"gate open")
+			g.interact()
+		check(g.state=="win","victory")
+	print("Three campaigns with simulated clears and nine skills. Failures: ",failures)
+	quit(int(failures>0))
