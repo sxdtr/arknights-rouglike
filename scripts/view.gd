@@ -409,6 +409,7 @@ func actors():
 			"shatter","inferno":VFX.eruption(self,effect,k)
 			"thaw":EncounterFX.thaw(self,effect,k)
 			"detonate":EncounterFX.detonate(self,effect,k)
+			"ice_blast":EncounterFX.ice_blast(self,effect,k)
 			"medkit":shop_icon(-1,p-Vector2(0,(1-k)*44),r)
 			"sweep":Equipment.white_slash(self,effect,k)
 			"ballista":

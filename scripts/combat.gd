@@ -71,9 +71,9 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0):
 	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
-		# The orange high-energy slug occupies cell 4 of the Outskirts sheet.
-		if zone==1 and e.boss<0 and e.skin==4:
-			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆")
+		# Slot 4 is an explosive slug only in the Outskirts and Underground.
+		if zone in [1,3] and e.boss<0 and e.skin==4:
+			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆",zone==3)
 		add_effect("burst",e.p,RED,55,0.38)
 		sound("hit",-16)
 

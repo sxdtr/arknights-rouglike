@@ -18,6 +18,9 @@ func run():
 	g.set_physics_process(false)
 	g.rng.seed=622
 	var m=g.motion
+	var dwdb=g.Equipment.DWDB.get_image()
+	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
+	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in 3:
 		g.profile(i)
 		g.deploy()
@@ -45,7 +48,7 @@ func run():
 			var sweep=g.fx.back()
 			check(sweep.kind=="sweep" and sweep.color==Color.WHITE,"white normal slash")
 			check(is_equal_approx(sweep.life,m.duration) and sweep.side==1,"slash sync and direction")
-			check(g.Equipment.SWORD.get_width()==100 and g.Equipment.BEACON.get_width()==162 and g.Equipment.DIAL.get_width()==45,"operator equipment atlas")
+			check(g.Equipment.SWORD.get_width()==100 and g.Equipment.BEACON.get_width()==162,"operator equipment atlas")
 		g.state="pause"
 		g._physics_process(0.5)
 		check(m.phase==0,"pause")

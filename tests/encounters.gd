@@ -91,7 +91,7 @@ func direct_hits():
 		check(g.armor==6-2*amount,"projectile")
 
 func slug():
-	for z in [0,1,3]:
+	for z in 6:
 		g.start_run(1)
 		g.zone=z
 		g.enemies.clear()
@@ -102,13 +102,16 @@ func slug():
 		var bug=g.enemies[0]
 		g.strike(bug,9999)
 		g.strike(bug,9999)
-		if z!=1:
+		if z not in [1,3]:
 			check(g.warnings.is_empty(),"other atlas cells cannot detonate")
 			continue
 		check(g.warnings.size()==1 and g.warnings.front().r==156 and g.warnings.front().p==p,"one stationary 3-body radius")
+		var icy=z==3
+		check(g.warnings[0].ice==icy and g.warnings[0].life==2.0,"correct slug type and fuse")
 		var coins=g.coins
+		var reward=4 if icy else 3
 		advance(1)
-		check(g.room.cleared and g.enemies.is_empty() and g.coins==coins+3,"open doors and award coins on the kill")
+		check(g.room.cleared and g.enemies.is_empty() and g.coins==coins+reward,"open doors and award coins on the kill")
 		advance(118)
 		check(g.warnings.size()==1 and g.armor==6,"last slug fuse stays active in a cleared room")
 		key(KEY_ESCAPE)
@@ -116,9 +119,11 @@ func slug():
 		check(g.room.cleared and g.armor==6 and g.warnings.size()==1,"fuse pauses with doors open")
 		key(KEY_ESCAPE)
 		advance(1)
-		check(g.armor==5 and g.room.cleared and g.warnings.is_empty() and g.burn_left==0,"damage at 2 s in the cleared room")
-		check(g.coins==coins+3,"detonation cannot repeat clear rewards")
-		check(g.fx.any(func(f):return f.kind=="detonate" and f.p==p),"explosion persists after clear")
+		check(g.armor==(4 if icy else 5) and g.room.cleared and g.warnings.is_empty() and g.burn_left==0,"damage at 2 s in the cleared room")
+		check(g.chill_left==(5.0 if icy else 0.0),"only cold explosions leave a snowflake")
+		check(g.coins==coins+reward,"detonation cannot repeat clear rewards")
+		var effect="ice_blast" if icy else "detonate"
+		check(g.fx.any(func(f):return f.kind==effect and f.p==p),"explosion persists after clear")
 	g.start_run(1)
 	g.zone=1
 	g.room.kind="elite"
@@ -132,9 +137,42 @@ func slug():
 	advance(83)
 	check(g.room.cleared and g.armor==6 and g.player.x>g.CENTER.x+156,"run outside blast")
 
-func exit_before_blast():
+func ice_slug():
 	g.start_run(1)
-	g.depth=4
+	g.depth=10
+	g.next_floor()
+	g.enemies.clear()
+	g.crates.clear()
+	g.room.kind="elite"
+	g.hurt_time=0
+	var p=g.player+Vector2.RIGHT*112
+	g.spawn(p,4,-1,4)
+	g.spawn(p+Vector2.DOWN*24,4,-1,4)
+	# Keep the second slug within the 156px blast radius for its death.
+	g.enemies.back().stun=1.5
+	g.strike(g.enemies[0],9999)
+	advance(60)
+	g.strike(g.enemies[0],9999)
+	advance(60)
+	check(g.room.cleared and g.chill_left==5.0 and g.freeze_left==0 and g.armor==4,"ice slug marks even after elite clear")
+	advance(60)
+	check(g.chill_left==0 and g.freeze_left==3.0 and g.armor==2,"a second ice blast consumes the mark and freezes")
+	check(not g.fx.any(func(f):return f.kind=="frost"),"no extra ice floor")
+	for guarded in [true,false]:
+		g.start_run(2)
+		g.depth=10
+		g.next_floor()
+		g.enemies.clear()
+		g.crates.clear()
+		g.shield=guarded
+		g.spawn(g.player+Vector2.RIGHT*(120 if guarded else 157),4,-1,4)
+		g.strike(g.enemies[0],9999)
+		advance(120)
+		check(g.chill_left==0 and g.freeze_left==0 and g.armor==4 and not g.shield,"shield or one pixel outside the ice blast")
+
+func exit_before_blast(floor_number):
+	g.start_run(1)
+	g.depth=floor_number
 	g.next_floor()
 	g.enemies.clear()
 	g.crates.clear()
@@ -308,7 +346,9 @@ func go():
 	intro()
 	direct_hits()
 	slug()
-	exit_before_blast()
+	ice_slug()
+	exit_before_blast(4)
+	exit_before_blast(10)
 	frost()
 	burning()
 	fire_rain()

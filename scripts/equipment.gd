@@ -2,27 +2,32 @@ extends RefCounted
 
 const Motion=preload("res://scripts/motion.gd")
 const FX=preload("res://scripts/pixel_fx.gd")
-const DIAL=preload("res://art/pixel/equipment/astrolabe.svg")
-const STAR=preload("res://art/pixel/equipment/polaris.svg")
+const DWDB=preload("res://art/pixel/equipment/dwdb_221e.svg")
 const SWORD=preload("res://art/pixel/equipment/chixiao.svg")
 const BEACON=preload("res://art/pixel/equipment/beacon.svg")
 const ICE_WHITE=Color("b9edff")
 const CHARTREUSE=Color("bdff57")
-const SKY=Color("34cfff")
+const SCARLET=Color("ff103d")
 
-static func astrolabe(g,center,s,charge,time):
-	var turn=time*0.56
-	g.glow(center,36*s,SKY,0.32+charge*0.35)
-	FX.stamp(g,DIAL,center,Vector2(45,45)*s,turn)
-	FX.stamp(g,STAR,center,Vector2(29,29)*s,-turn*1.35)
-	# The four outer indexes orbit independently of the luminous centre.
-	for i in 4:
-		var a=i*PI/2+turn
-		var pos=center+Vector2.from_angle(a)*(20+charge*3)*s
-		g.diamond(pos,2.3*s,Color("ffe9a0"),true)
-		if i==1 or i==3:g.glow(pos,6*s,Color("ffe7a0"),0.55)
-	g.diamond(center,3.0*s,Color.WHITE,true)
-	if charge>0.5:FX.spark(g,center,8*s,Color(ICE_WHITE,charge))
+static func dwdb(g,center,s,charge,time):
+	# The frame stays upright. Only the two red glints move around its edges.
+	var size=DWDB.get_width()*s
+	var r=size*0.47
+	center=center.round()
+	var arms=[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]
+	for arm in arms:
+		var corner=center+arm*r
+		g.glow(corner,s*(12+charge*7),SCARLET,0.32+charge*0.38)
+	FX.stamp(g,DWDB,center,Vector2.ONE*size)
+	var loop=fposmod(time*1.65,4.0)
+	var phase=loop-floorf(loop)
+	var edge=arms[int(loop)].lerp(arms[(int(loop)+1)%4],phase)
+	for side in [-1,1]:
+		var p=(center+side*edge*r).round()
+		g.glow(p,s*7,SCARLET,0.58)
+		g.rect(p.x-s,p.y-s,s*2,s*2,Color("ff9e91"))
+	if charge>0.05:
+		g.diamond(center,r+(2+6*charge)*s,Color(SCARLET,charge*0.85))
 
 static func sword(g,grip,angle,face,s,charge,time):
 	# Keep the wrap centred in the palm and mirror details when facing left.
@@ -79,14 +84,14 @@ static func in_battle(g,direction,face,wobble):
 		sword(g,g.player+sword_grip(m.phase,face,wobble),angle,face,0.85,pulse,t)
 	else:
 		var center=g.player+Vector2(33*face,-14+direction.y*15+sin(t*4)*2.5)+direction*m.extension()
-		if g.selected==0:astrolabe(g,center,0.9,pulse,t)
+		if g.selected==0:dwdb(g,center,0.96,pulse,t)
 		else:beacon(g,center,0.85,pulse,t)
 
 static func in_cabin(g,id,pos,face,zoom,bob):
 	var t=g.clock if g.smooth_camera else 0.0
 	var origin=pos-Vector2(0,bob*zoom)
 	match id:
-		0:astrolabe(g,origin+Vector2(46*face,-30)*zoom,0.82*zoom,0,t)
+		0:dwdb(g,origin+Vector2(46*face,-30)*zoom,0.89*zoom,0,t)
 		1:sword(g,origin+Vector2(24*face,-27)*zoom,0.49 if face>0 else PI-0.49,face,0.75*zoom,0,t)
 		2:beacon(g,origin+Vector2(46*face,-31+sin(t*3)*1.5)*zoom,0.84*zoom,0,t)
 

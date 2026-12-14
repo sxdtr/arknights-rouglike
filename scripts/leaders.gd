@@ -51,8 +51,8 @@ static func change_phase(g,e):
 		g.add_effect("ring",e.p,ICE if e.boss==4 else g.GOLD,166,1.1)
 	g.add_effect("skill",e.p+Vector2.UP*90,g.GOLD,19,1.1,g.D.PHASES[e.boss])
 
-static func mark(g,point,radius,delay,power,kind):
-	g.mark_ground(point,radius,delay,power,kind=="ice")
+static func mark(g,point,radius,delay,power,kind,icy=false):
+	g.mark_ground(point,radius,delay,power,icy or kind=="ice")
 	g.warnings.back().type=kind
 
 static func volley(g,pos,dir,count,speed,col,damage):
@@ -169,7 +169,7 @@ static func resolve(g,w):
 		g.fx.back().source=w.source
 	var burning=kind in ["灼息","引燃"]
 	if kind=="虫爆":
-		g.add_effect("detonate",impact,FLAME,w.r,0.62)
+		g.add_effect("ice_blast" if w.ice else "detonate",impact,ICE if w.ice else FLAME,w.r,0.62)
 	elif burning:
 		g.add_effect("inferno",impact,FLAME,w.r,0.73)
 	if kind=="C4" or kind=="灼息":

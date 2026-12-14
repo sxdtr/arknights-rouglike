@@ -162,6 +162,26 @@ func go():
 	await snap("slug")
 	for j in 70:g._physics_process(1.0/60)
 	await snap("detonation")
+	g.start_run(0)
+	g.depth=10
+	g.next_floor()
+	g.enemies.clear()
+	g.message_time=0
+	g.hurt_time=0
+	g.player=Vector2(615,378)
+	g.crates=g.crates.filter(func(c):return c.distance_to(g.player)>270)
+	for offset in [Vector2(-132,31),Vector2(73,-21)]:
+		g.spawn(g.player+offset,4,-1,4)
+		g.enemies.back().cd=8.0
+	g.strike(g.enemies[0],g.enemies[0].hp,g.Damage.TRUE)
+	for j in 61:g._physics_process(1.0/60)
+	g.strike(g.enemies[0],g.enemies[0].hp,g.Damage.TRUE)
+	for j in 32:g._physics_process(1.0/60)
+	await snap("ice_fuses")
+	for j in 39:g._physics_process(1.0/60)
+	await snap("ice_impact")
+	for j in 71:g._physics_process(1.0/60)
+	await snap("ice_freeze")
 	for i in 3:
 		g.start_run(i)
 		g.hurt_time=0

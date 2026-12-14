@@ -163,21 +163,55 @@ static func fire_lane(g):
 static func slug_warning(g,w):
 	var p=w.p
 	var t=clampf(1-w.time/w.life,0,1)
-	var red=Color("ff2746")
-	g.draw_circle(p,w.r,Color(red,0.14+0.04*sin(t*32)))
-	g.draw_circle(p,w.r*t,Color(red,0.27))
-	g.draw_arc(p,w.r,0,TAU,92,red,4)
-	g.draw_arc(p,w.r-7,-PI/2,-PI/2+TAU*t,92,Color("ffb169"),3)
+	var edge=Color("329dff") if w.ice else Color("ff2746")
+	var timer=Color("b7f9ff") if w.ice else Color("ffb169")
+	var ticks=Color("69dfff") if w.ice else Color("ff7777")
+	g.draw_circle(p,w.r,Color(edge,0.14+0.04*sin(t*32)))
+	g.draw_circle(p,w.r*t,Color(edge,0.27))
+	g.draw_arc(p,w.r,0,TAU,92,edge,4)
+	g.draw_arc(p,w.r-7,-PI/2,-PI/2+TAU*t,92,timer,3)
 	for j in 12:
-		var a=j*TAU/12
+		var d=Vector2.from_angle(j*TAU/12)
+		g.draw_line(p+d*(w.r-15),p+d*(w.r-3),ticks,3)
+	g.glow(p,72,edge,0.6)
+	if w.ice:
+		g.diamond(p,25,Color("092452"),true)
+		g.diamond(p,25,ticks)
+		FX.stamp(g,SNOW,p,Vector2(32,32))
+	else:
+		g.diamond(p,20,Color("4a0c1b"),true)
+		g.diamond(p,20,g.RED)
+		g.mid("!",p.x,p.y+7,22,g.WHITE,true)
+	var y=p.y+28 if p.y<590 else p.y-54
+	g.rect(p.x-48,y,96,26,Color(g.INK,0.93))
+	g.mid(("冰爆" if w.ice else "自爆")+"  %.1f 秒"%w.time,p.x,y+19,15,timer if w.ice else g.WHITE,true)
+
+static func ice_blast(g,e,k):
+	# One impact, followed by visual shards only. No lingering ice patch.
+	var age=1.0-k
+	var wave=1.0-pow(k,5)
+	var radius=e.size*wave
+	g.glow(e.p,e.size*1.25,Color("2699ff"),0.95*k)
+	g.draw_circle(e.p,radius,Color("56caff",0.34*k*k))
+	g.draw_arc(e.p,radius,0,TAU,72,Color(COOL,k),8*k)
+	var alpha=minf(1.0,2*k)
+	for j in 12:
+		var a=j*TAU/12-PI/2
 		var d=Vector2.from_angle(a)
-		g.draw_line(p+d*(w.r-15),p+d*(w.r-3),Color("ff7777"),3)
-	g.glow(p,72,red,0.6)
-	g.diamond(p,20,Color("4a0c1b"),true)
-	g.diamond(p,20,g.RED)
-	g.mid("!",p.x,p.y+7,22,g.WHITE,true)
-	g.rect(p.x-48,p.y+26,96,26,Color(g.INK,0.93))
-	g.mid("自爆  %.1f 秒"%w.time,p.x,p.y+45,15,g.WHITE,true)
+		var edge=e.p+d*radius
+		var length=(61 if j%2==0 else 36)*k
+		var point=e.p+d*(radius*(0.82 if j%2==0 else 0.63))
+		FX.stamp(g,FX.ICE,point,Vector2(length*0.43,length),a+PI/2,Color(Color.WHITE,alpha))
+		if j%2==0:
+			g.draw_line(e.p,point,Color(COOL,k*k),3)
+			for side in [-1,1]:
+				var fork=point+d.rotated(side*0.85)*length*0.4
+				g.draw_line(point-d*length*0.2,fork,Color(Color.WHITE,k*k),2)
+			FX.spark(g,edge,7*k,Color(Color.WHITE,alpha))
+		var mote=e.p+d.rotated(0.18)*(0.22+0.75*age)*e.size
+		mote.y-=sin(PI*age)*(14+6*(j%4))
+		g.diamond(mote,5*k,Color(g.WHITE,k),true)
+	FX.stamp(g,SNOW,e.p,Vector2.ONE*(44+32*wave),0,Color(Color.WHITE,alpha))
 
 static func detonate(g,e,k):
 	var t=1.0-k
