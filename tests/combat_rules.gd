@@ -47,6 +47,7 @@ func defense():
 	verify(g.armor==4,"recovery delay")
 	g.tick_status(0.11)
 	verify(g.armor==5,"armor regeneration")
+	g.zone=2
 	g.armor=1
 	g.hurt_time=0
 	g.hurt(15)
@@ -165,7 +166,7 @@ func patterns():
 		reset(0)
 		var early=dummy(Vector2.RIGHT*225)
 		var first_defense=early.defense
-		g.depth=zone*5+5
+		g.depth=(zone+1)*g.D.FLOORS_PER_THEME
 		g.zone=zone
 		g.spawn(g.player+Vector2.RIGHT*224,1)
 		verify(g.enemies.back().hp>40 and g.enemies.back().defense>first_defense,"scaling")

@@ -2,8 +2,6 @@ extends RefCounted
 
 # Reusable transparent sprites are drawn in world pixels. No gameplay RNG or
 # independent timers: pause, slow frames and room transitions use the game's clock.
-const RED_BLADE=preload("res://art/pixel/fx/red_blade.svg")
-const CRYSTAL=preload("res://art/pixel/fx/crystal.svg")
 const ARROW=preload("res://art/pixel/fx/arrow.svg")
 const SIGIL=preload("res://art/pixel/fx/sigil.svg")
 const ICE = preload("res://art/pixel/fx/icicle.svg")

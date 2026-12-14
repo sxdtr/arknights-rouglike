@@ -71,27 +71,51 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0):
 	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
+		# The orange high-energy slug occupies cell 4 of the Outskirts sheet.
+		if zone==1 and e.boss<0 and e.skin==4:
+			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆")
 		add_effect("burst",e.p,RED,55,0.38)
 		sound("hit",-16)
 
-func hurt(raw,ice=false):
-	if hurt_time>0 or hp<=0:return
+func action_locked():
+	return boss_intro>0 or freeze_left>0 or player_stun>0
+
+# Only a direct hit that passes the guard can apply a status. Projectile
+# power still scales damage to Mon3tr, while operators use the theme tier.
+func hurt(_raw,ice=false,fire=false) -> bool:
+	if hurt_time>0 or hp<=0 or boss_intro>0:return false
 	hurt_time=0.85
 	if shield:
 		shield=false
 		add_effect("ring",player,WHITE,96,0.34)
 		add_effect("num",player-Vector2(0,60),WHITE,19,0.56,"抵挡")
 		sound("step")
-		return
-	var loss=1 if raw<13 else 2
+		return false
+	take_points(1+floori(zone/2.0))
+	if ice and freeze_left<=0:
+		if chill_left>0:
+			chill_left=0.0
+			freeze_left=3.0
+			motion.reset()
+			end_sequence()
+			add_effect("burst",player+Vector2.UP*23,Leaders.ICE,58,0.3)
+		else:
+			chill_left=5.0
+			slow_time=1.5
+	if fire:
+		if burn_left<=0:burn_tick=2.0
+		burn_left=4.0
+	return true
+
+func take_points(loss):
 	var absorbed=mini(loss,armor)
 	armor-=absorbed
 	hp=maxi(0,hp-(loss-absorbed))
 	armor_wait=maxf(armor_wait,ARMOR_DELAY)
 	flash=0.16
-	if ice:slow_time=1.5
 	sound("hurt")
-	add_effect("num",player-Vector2(0,54),Color.SKY_BLUE if absorbed==loss else RED,22,0.72,"-%d"%loss)
+	var side=58 if player.x<640 else -58
+	add_effect("num",player+Vector2(side,-41),Color.SKY_BLUE if absorbed==loss else RED,22,0.72,"-%d"%loss)
 
 func attack_power():
 	return hero[7]*(1.0+stats[0])*(2.0 if selected==0 and buffs[2]>0 else 1.0)
@@ -122,13 +146,14 @@ func in_slash(p,radius):
 	return offset.length()<=BASIC_REACH+radius and (offset.is_zero_approx() or offset.normalized().dot(aim)>=cos(BASIC_HALF_ANGLE))
 
 func attack():
-	if player_stun>0:return
+	if action_locked():return
 	target()
 	attack_time=hero[8]/attack_rate()
 	motion.strike(aim,attack_time*0.73)
 	if selected==1:
 		sound("slash",-14)
-		add_effect("sweep",player,tint,BASIC_REACH,0.2,"",aim.angle())
+		add_effect("sweep",player,Color.WHITE,BASIC_REACH,motion.duration,"",aim.angle())
+		fx.back().side=signf(aim.x) if absf(aim.x)>0.025 else facing
 		for b in bullets.duplicate():
 			if not b.ally and in_slash(b.p,b.r):
 				add_effect("burst",b.p,WHITE,24,0.18)
@@ -165,7 +190,7 @@ func draw_blade():
 	sound("slash")
 
 func cast(idx):
-	if state!="play" or skill_cd[idx]>0 or hp<=0 or player_stun>0:return
+	if state!="play" or skill_cd[idx]>0 or hp<=0 or action_locked():return
 	var e=nearest(player)
 	if selected==1 and idx==0:
 		if sheath_hits<5:
@@ -233,12 +258,30 @@ func end_sequence():
 
 func tick_status(dt):
 	for i in 3:buffs[i]=maxf(0,buffs[i]-dt)
+	chill_left=maxf(0,chill_left-dt)
+	if chill_left<0.00001:chill_left=0.0
+	if freeze_left>0:
+		freeze_left-=dt
+		if freeze_left<=0.00001:
+			freeze_left=0.0
+			add_effect("thaw",player+Vector2.UP*22,Leaders.ICE,72,0.42)
 	if armor<max_armor:
 		armor_wait-=dt
 		if armor_wait<=0:
 			armor+=1
 			armor_wait=ARMOR_STEP/(1.0+stats[5]) if armor<max_armor else 0.0
 			add_effect("ring",player,Color.SKY_BLUE,36,0.19)
+
+	# Keep the tick cadence across refreshes. Include the final tick at 4 s.
+	if burn_left>0:
+		burn_tick-=minf(burn_left,dt)
+		burn_left-=dt
+		while burn_tick<=0.00001 and hp>0:
+			take_points(1)
+			burn_tick+=2.0
+		if burn_left<=0.00001:
+			burn_left=0.0
+			burn_tick=0.0
 
 func special_tick(dt):
 	if burst_left>0:
@@ -359,6 +402,10 @@ func foes_tick(dt):
 			e.flash-=dt
 			e.walk=false
 			continue
+		if e.boss==6 and not rain.is_empty():
+			e.walk=false
+			e.flash-=dt
+			continue
 		var dist = e.p.distance_to(player)
 		var dir = e.p.direction_to(player)
 		e.face = 1 if dir.x>0 else -1
@@ -392,8 +439,8 @@ func foes_tick(dt):
 				break_box(c)
 		if not mon.is_empty() and mon.p.distance_to(e.p)<e.r+24:
 			mon_hurt(12 if boss else 8)
-		if dist<e.r+17:
-			hurt(12 if boss else 8)
+		if dist<e.r+17 and rain.is_empty():
+			hurt(12 if boss else 8,e.boss==4,e.boss==6)
 
 func break_box(pos):
 	if pos not in crates:return
@@ -414,9 +461,7 @@ func box_reward(pos,roll):
 func straight_impact(b,from):
 	var point=Geometry2D.get_closest_point_to_segment(player,from,b.p)
 	if point.distance_to(player)<=14+b.r:
-		var guarded=shield
-		hurt(b.power)
-		if not guarded:
+		if hurt(b.power):
 			knockback=b.v.normalized()*1370
 			player_stun=2.0
 			motion.reset()
@@ -437,10 +482,11 @@ func hazards_tick(dt):
 			slow_time=maxf(slow_time,0.28)
 	# Shots released by an expiring warning start moving on the next tick.
 	var active_bullets=bullets.size()
+	if not rain.is_empty():Leaders.tick_rain(self,dt)
 	for w in warnings.duplicate():
 		w.time-=dt
 		if w.get("type","")=="C4" and w.time>1.05:w.p=clamp_pos(player+w.offset,12)
-		if w.time<=0:
+		if w.time<=0.00001:
 			Leaders.resolve(self,w)
 			warnings.erase(w)
 	for i in range(active_bullets-1,-1,-1):
@@ -471,6 +517,6 @@ func hazards_tick(dt):
 				mon_hurt(b.power)
 				b.life=0
 			elif player.distance_to(b.p)<14+b.r:
-				hurt(b.power)
+				hurt(b.power,b.style=="ice",b.style=="fire")
 				b.life=0
 		if b.life<=0:bullets.remove_at(i)

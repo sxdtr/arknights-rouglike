@@ -1,6 +1,8 @@
 extends "res://scripts/game.gd"
 
+const EncounterFX=preload("res://scripts/encounter_fx.gd")
 const VFX=preload("res://scripts/pixel_fx.gd")
+const Equipment=preload("res://scripts/equipment.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
 var halo = GradientTexture2D.new()
@@ -120,7 +122,7 @@ func arena():
 			diamond(CENTER,13,col,true)
 		else:
 			icon({"shop":"shop","treasure":"chest","event":"stone"}[room.kind],CENTER+Vector2(0,-24+sin(clock*3)*3),5)
-		var prompt = ("结束行动" if depth==30 else "进入下一层") if room.exit else {"shop":"浏览商品","treasure":"开启宝箱","event":"调查遗迹"}[room.kind]
+		var prompt = ("结束行动" if depth==D.total_floors() else "进入下一层") if room.exit else {"shop":"浏览商品","treasure":"开启宝箱","event":"调查遗迹"}[room.kind]
 		rect(542,443,196,36,INK)
 		mid(("E    " if nearby() else "靠近后按 E    ")+prompt,640,468,17,col,true)
 	for i in 34:
@@ -293,8 +295,12 @@ func actors():
 				var radial=Vector2.from_angle(j*TAU/6)
 				draw_line(effect.p,effect.p+radial*effect.size,Color(Leaders.ICE,0.6*alpha),3)
 				diamond(effect.p+radial*effect.size*0.74,6,Color(WHITE,0.65*alpha))
+	if not rain.is_empty():EncounterFX.fire_lane(self)
 	for w in warnings:
 		var kind=w.get("type","")
+		if kind=="虫爆":
+			EncounterFX.slug_warning(self,w)
+			continue
 		if kind=="直投" or (kind=="投枪" and w.life-w.time<0.36):continue
 		var col=Leaders.ICE if w.ice else (Leaders.VIOLET if kind=="紫箭" else RED)
 		if kind=="紫箭":
@@ -332,11 +338,8 @@ func actors():
 			rect(x-11,y,22,8,GOLD)
 			for dx in [-11,-2,7]: rect(x+dx,y-5,5,6,GOLD)
 		if e.stun>0:
-			var top=e.p-Vector2(0,69 if not boss else 99)
-			for j in 3:
-				var a=clock*5+j*TAU/3.0
-				diamond(top+Vector2(19*cos(a),7*sin(a)),5,GOLD,true)
-			mid("%.1f"%e.stun,top.x,top.y-11,14,GOLD,true)
+			var height=([106,106,104,100,118,132,114][e.boss]-r+25) if boss else (99 if elite else 70)
+			EncounterFX.stars(self,e.p-Vector2(0,height),e.stun)
 		elif e.cd<0.32 and e.cd>0:
 			diamond(e.p+Vector2(0,-62 if not boss else -92),7,RED,true)
 	if not enemies.is_empty():
@@ -350,47 +353,25 @@ func actors():
 		if w.get("type","") in ["投枪","直投"]:VFX.telegraph(self,w)
 	if not mon.is_empty():draw_mon()
 	shadow(player+Vector2(0,19),30)
-	var wobble=sin(clock*4)*1.6 if motion.frame()==motion.IDLE else 0.0
+	var wobble=sin(clock*4)*1.6 if motion.frame()==motion.IDLE and freeze_left<=0 else 0.0
 	var direction=motion.direction if motion.phase<1.0 else aim
 	var face=signf(direction.x) if absf(direction.x)>0.025 else facing
 	var offset=player-Vector2(0,22+wobble)
-	var mod=Color(1,1,1,0.48) if hurt_time>0 and int(clock*14)%2==1 else Color.WHITE
+	var mod=Color(1,1,1,0.48) if boss_intro<=0 and freeze_left<=0 and hurt_time>0 and int(clock*14)%2==1 else Color.WHITE
 	glow(player,64,tint,0.18)
 	var arts=selected==0 and (buffs[0]>0 or buffs[2]>0 or amiya_cast>0)
 	if arts:VFX.sigil(self,offset)
+	if freeze_left>0:EncounterFX.crystal(self,false)
 	draw_operator(selected,player+Vector2(0,19),84.0,face,mod,wobble)
-	diamond(player-Vector2(0,78+wobble),6,tint,true)
+	if player_stun<=0 and chill_left<=0 and freeze_left<=0 and burn_left<=0:
+		diamond(player-Vector2(0,78+wobble),6,tint,true)
 	if shield:
 		draw_circle(offset,50,Color(WHITE,0.09))
 		draw_arc(offset,50,0,TAU,64,Color.WHITE,3,true)
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
-	if player_stun>0:
-		for j in 4:
-			var angle=clock*6+j*PI*0.5
-			VFX.spark(self,player+Vector2(24*cos(angle),-73+7*sin(angle)),5,GOLD)
-		mid("眩晕 %.1f"%player_stun,player.x,player.y-93,16,GOLD,true)
-	var weapon_angle=direction.angle()
-	if selected==1:weapon_angle+=motion.blade_angle()*face
-	var hand=player+Vector2.from_angle(weapon_angle)*(26+motion.extension())
-	if selected==1 and motion.phase<1.0:
-		# Keep the hilt between the two hands throughout the cut.
-		var grip=Vector2(12,-10).lerp(Vector2(24,-15),smoothstep(0,0.21,motion.phase))
-		grip=grip.lerp(Vector2(13,2),smoothstep(0.51,0.7,motion.phase))
-		hand=(player+Vector2(grip.x*face,grip.y)).lerp(hand,smoothstep(0.8,1,motion.phase))
-	draw_set_transform(hand,weapon_angle)
-	if selected==1:
-		draw_texture_rect(VFX.RED_BLADE,Rect2(-14,-6,75,12),false)
-	elif selected==0:
-		draw_arc(Vector2.ZERO,13,clock,clock+5.35,18,tint,3)
-		diamond(Vector2.ZERO,8,tint,true)
-		diamond(Vector2.ZERO,4,WHITE,true)
-	else:
-		draw_set_transform(Vector2.ZERO)
-		var floating=hand+Vector2(0,-11+sin(clock*4)*3)
-		glow(floating,29,MON_GREEN,0.36)
-		VFX.stamp(self,VFX.CRYSTAL,floating,Vector2(18,38),0.1*sin(clock*3))
-	draw_set_transform(Vector2.ZERO)
+	Equipment.in_battle(self,direction,face,wobble)
+	if freeze_left>0:EncounterFX.crystal(self,true)
 	for b in bullets:
 		if b.style!="":
 			VFX.projectile(self,b)
@@ -426,10 +407,10 @@ func actors():
 					rect(point.x-2,point.y-7,4,14,c)
 			"spear","impact","quake":VFX.strike_ground(self,effect,k)
 			"shatter","inferno":VFX.eruption(self,effect,k)
+			"thaw":EncounterFX.thaw(self,effect,k)
+			"detonate":EncounterFX.detonate(self,effect,k)
 			"medkit":shop_icon(-1,p-Vector2(0,(1-k)*44),r)
-			"sweep":
-				draw_arc(p,r*(1-k*0.26),a-BASIC_HALF_ANGLE,a+BASIC_HALF_ANGLE,30,c,8*k,true)
-				draw_arc(p,r*(1-k*0.21),a-BASIC_HALF_ANGLE,a+BASIC_HALF_ANGLE,30,Color(WHITE,k),3,true)
+			"sweep":Equipment.white_slash(self,effect,k)
 			"ballista":
 				draw_circle(p,r,INK)
 				diamond(p,r,c)
@@ -460,6 +441,7 @@ func actors():
 					var pt=p+Vector2.from_angle(i*TAU/9)*(1-k)*r
 					rect(pt.x,pt.y,7*k,7*k,c)
 	if flash>0: draw_rect(SCREEN,Color(RED,flash))
+	EncounterFX.badge(self)
 
 func mini_map(origin,unit):
 	var low=Vector2i.ZERO
@@ -506,7 +488,7 @@ func hud():
 		rect(ax+armor*12,27-13*advance,9,13*advance,MINT)
 	diamond(Vector2(375,35),10,GOLD,true)
 	label(coins,397,42,21,GOLD,true)
-	mid("%02d    /    %s    ·    %d / 5"%[zone+1,D.THEMES[zone][0],(depth-1)%5+1],630,31,18,WHITE,true)
+	mid("%02d    /    %s    ·    %d / %d"%[zone+1,D.THEMES[zone][0],D.floor_in_theme(depth),D.FLOORS_PER_THEME],630,31,18,WHITE,true)
 	mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
@@ -514,14 +496,6 @@ func hud():
 	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
 	label("TAB  地图 / 暂停",894,54,15,GRAY)
 	mini_map(Vector2(1140,35),9)
-	if room.kind=="boss" and not room.cleared:
-		var width=536.0/enemies.size()
-		for i in enemies.size():
-			var e=enemies[i]
-			var x=372+width*i
-			rect(x,78,width-5,41,Color(INK,0.89))
-			mid(D.BOSSES[e.boss]+("   ◆  "+D.PHASES[e.boss] if e.second else ""),x+width/2,99,16,WHITE,true)
-			rect(x+6,106,(width-17)*e.hp/e.max,7,RED)
 	label("WASD  移动",27,680,16,WHITE,true)
 	label("E  互动",27,703,15,GRAY)
 	for i in 4:
@@ -546,6 +520,8 @@ func hud():
 			if selected==2 and mon.is_empty():
 				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i==2 else "Mon3tr 已退场"
 			mid(active_text,x+131,643,15,col,true)
+	if room.kind=="boss" and not room.cleared:
+		EncounterFX.boss_bar(self)
 
 const CATALOG=preload("res://art/items/catalog.png")
 func shop_icon(id,pos,width=78.0):

@@ -18,7 +18,7 @@ func go():
 	var elites=0
 	var combat=0
 	for i in 3000:
-		var depth=i%30+1
+		var depth=i%18+1
 		var floor_map=Plan.generate(rng,depth)
 		var kinds=floor_map.values().map(func(r):return r.kind)
 		var reached=[Vector2i.ZERO]
@@ -32,7 +32,7 @@ func go():
 		check(kinds.size()>=7 and kinds.size()<=10,"size")
 		check(kinds.count("treasure")==1 and kinds.count("shop")==1,"special rooms")
 		check(kinds.count("event")<=2,"events")
-		check(kinds.count("boss")==int(depth%5==0) and kinds.count("exit")==int(depth%5!=0),"boss")
+		check(kinds.count("boss")==int(depth%3==0) and kinds.count("exit")==int(depth%3!=0),"boss")
 		check(floor_map.values().filter(func(r):return r.exit).size()==1,"exit count")
 		events+=kinds.count("event")
 		elites+=kinds.count("elite")
@@ -60,8 +60,8 @@ func go():
 		check(g.state=="lost","death")
 		g.start_run(hero)
 		check(g.hp==g.max_hp and g.depth==1 and g.inventory.is_empty(),"reset")
-		for depth in range(1,31):
-			check(g.depth==depth,"depth")
+		for depth in range(1,19):
+			check(g.depth==depth and g.zone==floori((depth-1)/3.0),"depth and theme")
 			var dest
 			for p in g.plan:
 				if g.plan[p].exit:
@@ -96,11 +96,15 @@ func go():
 							g.foe_attack(e)
 							g.strike(e,9999)
 						g._physics_process(0.016)
-						check(g.room.cleared and g.bullets.is_empty() and g.warnings.is_empty(),"clear")
+						check(g.room.cleared and g.bullets.is_empty(),"immediate clear")
+						check(g.warnings.all(func(w):return w.get("type","")=="虫爆"),"only slug fuses remain")
 			g.enter_room(dest,g.CENTER)
-			if depth%5==0:
+			if depth%3==0:
+				g._physics_process(g.BOSS_INTRO_TIME)
 				check(not g.can_interact(),"gate locked")
-				check(g.enemies.size()==(2 if depth==15 else 1),"boss count")
+				check(g.enemies.size()==(2 if depth==9 else 1),"boss count")
+				check(g.enemies.map(func(e):return e.boss)==[[0],[1],[2,3],[4],[5],[6]][g.zone],"boss order")
+				check(g.music.current=="theme_%d_boss"%(g.zone+1),"boss track")
 				for e in g.enemies:
 					g.boss_attack(e)
 					e.hp=e.max*0.4
@@ -131,6 +135,6 @@ func go():
 				g._physics_process(1.0/60)
 			check(g.can_interact() and g.nearby(),"gate open")
 			g.interact()
-		check(g.state=="win","victory")
+		check(g.state=="win" and g.depth==18,"victory")
 	print("Three campaigns with simulated clears and nine skills. Failures: ",failures)
 	quit(int(failures>0))

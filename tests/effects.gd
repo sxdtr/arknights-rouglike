@@ -22,11 +22,12 @@ func room_with_boss(floor_id,operator=0):
 		if g.plan[p].exit:
 			g.enter_room(p,Vector2(480,372))
 			break
+	if g.boss_intro>0:g._physics_process(g.boss_intro)
 	g.hurt_time=0
 	return g.enemies[0]
 
 func patriot():
-	var e=room_with_boss(25)
+	var e=room_with_boss(15)
 	g.strike(e,e.max*0.55,g.Damage.TRUE)
 	e.stun=0
 	g.boss_attack(e)
@@ -49,7 +50,7 @@ func patriot():
 	verify(g.bullets.size()==1 and g.bullets[0].style=="javelin" and g.bullets[0].p==w.source,"release on cue")
 	var start=g.player
 	g.hazards_tick(0.81)
-	verify(is_equal_approx(g.player_stun,2.0) and g.armor==g.max_armor-2 and g.bullets.is_empty(),"swept collision and stun")
+	verify(is_equal_approx(g.player_stun,2.0) and g.armor==g.max_armor-3 and g.bullets.is_empty(),"swept collision and stun")
 	g.state="pause"
 	g._physics_process(0.75)
 	verify(g.player_stun==2.0 and g.player==start,"pause freezes knockback")
@@ -62,7 +63,7 @@ func patriot():
 	for i in 4:g.player_tick(STEP)
 	g.cast(0)
 	verify(g.player_stun==0 and g.buffs[0]>0,"stun ends")
-	e=room_with_boss(25)
+	e=room_with_boss(15)
 	e.second=true
 	e.step=1
 	g.boss_attack(e)
@@ -88,16 +89,16 @@ func attacks():
 	e.kind=1
 	g.foe_attack(e)
 	verify(not g.bullets.is_empty() and g.bullets.all(func(b):return b.style=="arrow"),"archer")
-	for pair in [[15,"arrow"],[20,"ice"],[30,"fire"]]:
+	for pair in [[9,"arrow"],[12,"ice"],[18,"fire"]]:
 		e=room_with_boss(pair[0])
 		g.boss_attack(e)
 		verify(not g.bullets.is_empty() and g.bullets.all(func(b):return b.style==pair[1]),pair[1])
 		g.bullets.clear()
 		g.hazards_tick(1.5)
-		if pair[0]!=15:
-			var style="shatter" if pair[0]==20 else "inferno"
+		if pair[0]!=9:
+			var style="shatter" if pair[0]==12 else "inferno"
 			verify(g.fx.any(func(f):return f.kind==style),style)
-	e=room_with_boss(5,1)
+	e=room_with_boss(3,1)
 	g.aim=Vector2.RIGHT
 	verify(g.in_slash(g.player+Vector2.RIGHT*91,0) and not g.in_slash(g.player+Vector2.RIGHT*92,0),"80 percent reach")
 	var half=acos(-0.22)-deg_to_rad(45.0)
@@ -119,7 +120,7 @@ func attacks():
 	g.cast(2)
 	for i in 56:g.special_tick(STEP)
 	verify(g.fx.filter(func(f):return f.kind=="cut").size()==9 and g.fx.any(func(f):return f.kind=="finisher"),"nine cuts and one finisher")
-	e=room_with_boss(5,2)
+	e=room_with_boss(3,2)
 	g.cast(1)
 	for i in 9:g._physics_process(STEP)
 	verify(g.eye_history.is_empty(),"no red trail under coordination")
@@ -140,12 +141,12 @@ func economy():
 	g.start_run(1)
 	verify(g.coins==10 and g.shop_price(0)==12 and g.shop_price(2)==4,"initial economy")
 	var previous=[0,0]
-	for i in range(1,31):
+	for i in range(1,19):
 		g.depth=i
 		var next=[g.shop_price(1),g.shop_price(2)]
 		verify(next[0]>=previous[0] and next[1]>=previous[1] and next[0]==g.shop_price(0),"prices never drop")
 		previous=next
-	verify(previous==[26,11],"final prices")
+	verify(previous==[20,8],"final prices")
 	g.hp=g.max_hp-3
 	for roll in 100:g.box_reward(g.CENTER,roll)
 	verify(g.coins==20 and g.hp==g.max_hp-1 and g.fx.filter(func(f):return f.kind=="medkit").size()==1,"10 coin and 1 medical outcomes per 100")
@@ -160,7 +161,7 @@ func economy():
 	var seed_after=g.rng.state
 	g.break_box(box)
 	verify(box not in g.crates and seed_after==g.rng.state,"single roll per destruction")
-	g.coins=35
+	g.coins=27
 	for p in g.plan:
 		if g.plan[p].kind=="shop":
 			g.enter_room(p,g.CENTER)
@@ -168,12 +169,12 @@ func economy():
 	g.interact()
 	g.choice=1
 	g.confirm_option()
-	verify(g.coins==9 and g.room.stock[1]==-2,"late item price")
+	verify(g.coins==7 and g.room.stock[1]==-2,"late item price")
 	g.hp-=2
 	g.choice=2
 	g.confirm_option()
-	verify(g.coins==9 and g.hp==g.max_hp-2 and g.room.stock[2]==-1,"insufficient funds")
-	g.coins+=2
+	verify(g.coins==7 and g.hp==g.max_hp-2 and g.room.stock[2]==-1,"insufficient funds")
+	g.coins+=1
 	g.confirm_option()
 	verify(g.coins==0 and g.hp==g.max_hp and g.room.stock[2]==-2,"late medkit price")
 

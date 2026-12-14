@@ -1,5 +1,6 @@
 extends RefCounted
 
+const D = preload("res://scripts/data.gd")
 const DIRS = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 const EVENT_RATE = 0.20
 const ELITE_RATE = 0.20
@@ -41,6 +42,7 @@ static func generate(rng: RandomNumberGenerator, depth: int) -> Dictionary:
 			events += 1
 		elif rng.randf() < ELITE_RATE:
 			plan[cell].kind = "elite"
-	plan[last].kind = "boss" if depth % 5 == 0 else "exit"
-	plan[last].cleared = depth % 5 != 0
+	var boss = D.is_boss_floor(depth)
+	plan[last].kind = "boss" if boss else "exit"
+	plan[last].cleared = not boss
 	return plan

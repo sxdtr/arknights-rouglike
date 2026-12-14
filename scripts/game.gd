@@ -50,13 +50,14 @@ func continue_run():
 	next_floor(true)
 
 func next_floor(restoring=false):
-	if depth>30:
-		depth = 30
+	if depth>D.total_floors():
+		depth = D.total_floors()
 		checkpoint.clear()
 		state="win"
+		sync_music()
 		sound("gate")
 		return
-	zone = floori((depth-1)/5.0)
+	zone = D.theme_index(depth)
 	if not restoring:checkpoint.capture(self)
 	plan = Plan.generate(rng,depth)
 	enter_room(Vector2i.ZERO,CENTER)
@@ -68,6 +69,12 @@ func enter_room(pos,origin):
 	room = plan[pos]
 	player = origin
 	motion.reset()
+	boss_intro=0.0
+	rain.clear()
+	chill_left=0.0
+	freeze_left=0.0
+	burn_left=0.0
+	burn_tick=0.0
 	player_stun=0.0
 	knockback=Vector2.ZERO
 	wall_shake=0.0
@@ -87,7 +94,7 @@ func enter_room(pos,origin):
 	warnings.clear()
 	bullets.clear()
 	fx.clear()
-	track(room.kind=="boss" and not room.cleared)
+	sync_music()
 	if not room.seen:
 		room.seen = true
 		if room.kind=="shop":
@@ -97,6 +104,7 @@ func enter_room(pos,origin):
 	if room.cleared:
 		return
 	if room.kind=="boss":
+		boss_intro=BOSS_INTRO_TIME if smooth_camera else 0.0
 		var group = D.THEMES[zone][5]
 		for i in group.size():
 			var offset = -300 if player.x>700 else 300
@@ -126,9 +134,11 @@ func enter_room(pos,origin):
 
 func finish_room():
 	room.cleared = true
+	rain.clear()
 	fx=fx.filter(func(effect):return effect.kind!="frost")
 	bullets.clear()
-	warnings.clear()
+	# The doors open immediately. Only slug fuses remain live until we leave.
+	warnings=warnings.filter(func(w):return w.get("type","")=="虫爆")
 	end_sequence()
 	var reward = 3+floori(zone/2.0)
 	if room.kind=="elite":
@@ -140,7 +150,7 @@ func finish_room():
 		options = roll_items(8,14,3)
 		choice = 0
 		state = "reward"
-		track(false)
+		sync_music()
 	else:
 		toast("区域肃清    +%d 金币"%reward)
 	coins += reward
@@ -223,7 +233,7 @@ func _input(event):
 	var confirm = key in [KEY_ENTER,KEY_SPACE,KEY_J,KEY_E]
 	match state:
 		"play":
-			if player_stun>0 and key not in [KEY_ESCAPE,KEY_TAB]:return
+			if action_locked() and key not in [KEY_ESCAPE,KEY_TAB]:return
 			match key:
 				KEY_ESCAPE,KEY_TAB: state="pause"
 				KEY_E: interact()
@@ -237,7 +247,6 @@ func _input(event):
 			if key==KEY_R: state="abandon"
 			if key==KEY_Q and not checkpoint.data.is_empty():
 				state="title"
-				track(false)
 		"abandon":
 			if key==KEY_ENTER:
 				checkpoint.clear()
@@ -254,6 +263,7 @@ func _input(event):
 			elif key==KEY_ESCAPE and state!="reward": state="play"
 
 func player_tick(dt):
+	if freeze_left>0 or boss_intro>0:return
 	if player_stun>0:
 		player=clamp_pos(player+knockback*dt,17)
 		knockback=knockback.move_toward(Vector2.ZERO,4100*dt)
@@ -287,6 +297,10 @@ func player_tick(dt):
 func _physics_process(dt):
 	if state!="play":
 		return
+	if boss_intro>0:
+		boss_intro=maxf(0.0,boss_intro-dt)
+		if boss_intro<0.00001:boss_intro=0.0
+		return
 	run_time+=dt
 	for i in 3:
 		skill_cd[i]=maxf(0,skill_cd[i]-dt)
@@ -302,14 +316,17 @@ func _physics_process(dt):
 		effect.time -= dt
 		if effect.time<=0: fx.erase(effect)
 	tick_status(dt)
-	player_tick(dt)
-	special_tick(dt)
-	foes_tick(dt)
-	hazards_tick(dt)
+	if hp>0:
+		player_tick(dt)
+		if boss_intro>0:return
+		special_tick(dt)
+		foes_tick(dt)
+		hazards_tick(dt)
 	enemies=enemies.filter(func(e):return e.hp>0)
 	if hp<=0:
 		checkpoint.clear()
 		state="lost"
+		sync_music()
 		sound("over")
 	elif not room.cleared and enemies.is_empty():
 		finish_room()

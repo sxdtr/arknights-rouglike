@@ -5,7 +5,9 @@ extends RefCounted
 const FIELDS = ["selected","depth","hp","max_hp","coins","kills","inventory","stats",
 	"armor","max_armor","armor_wait","shield","buffs","skill_cd","attack_time",
 	"mon","sheath_hits","run_time","aim","facing"]
-const VERSION = 1
+const D = preload("res://scripts/data.gd")
+const VERSION = 2
+const OLD_THEME_LENGTH = 5
 var path := ""
 var data := {}
 var failed := false
@@ -13,6 +15,7 @@ var failed := false
 func open(slot: String):
 	path = slot
 	data = {}
+	failed = false
 	if not FileAccess.file_exists(path):return
 	var file = FileAccess.open(path,FileAccess.READ)
 	failed = true
@@ -21,6 +24,15 @@ func open(slot: String):
 	var payload = file.get_buffer(file.get_length()-32)
 	if checksum(payload)!=digest:return
 	var snapshot = bytes_to_var(payload)
+	# Keep the previous file untouched until the player reaches a new floor.
+	if snapshot is Dictionary and snapshot.get("version")==1:
+		var old_depth=snapshot.get("depth")
+		if not old_depth is int or old_depth<1 or old_depth>D.THEMES.size()*OLD_THEME_LENGTH:return
+		var theme=floori((old_depth-1)/float(OLD_THEME_LENGTH))
+		var stage=(old_depth-1)%OLD_THEME_LENGTH+1
+		var mapped=D.FLOORS_PER_THEME if stage==OLD_THEME_LENGTH else mini(stage,D.FLOORS_PER_THEME-1)
+		snapshot.depth=theme*D.FLOORS_PER_THEME+mapped
+		snapshot.version=VERSION
 	if valid(snapshot):
 		data = snapshot
 		failed = false
@@ -28,7 +40,7 @@ func open(slot: String):
 func valid(s):
 	if not s is Dictionary or s.get("version")!=VERSION or not s.get("rng") is int:return false
 	if not s.has_all(FIELDS):return false
-	if not s.selected in [0,1,2] or not s.depth is int or s.depth<1 or s.depth>30:return false
+	if not s.selected in [0,1,2] or not s.depth is int or s.depth<1 or s.depth>D.total_floors():return false
 	if not s.inventory is Array or not s.mon is Dictionary:return false
 	for key in ["stats","buffs","skill_cd"]:
 		if not s[key] is Array or s[key].size()!=(8 if key=="stats" else 3):return false

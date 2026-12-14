@@ -25,6 +25,55 @@ func press(g,key):
 func _initialize():
 	call_deferred("test")
 
+func write_snapshot(g,record):
+	var payload=var_to_bytes(record)
+	var file=FileAccess.open(slot,FileAccess.WRITE)
+	file.store_buffer(g.checkpoint.checksum(payload))
+	file.store_buffer(payload)
+	file.close()
+
+func legacy(g):
+	g.start_run(1)
+	g.coins=99
+	g.give(6)
+	g.checkpoint.capture(g)
+	var old=g.checkpoint.data.duplicate(true)
+	old.version=1
+	for depth in range(1,31):
+		old.depth=depth
+		write_snapshot(g,old)
+		var hash_before=FileAccess.get_sha256(slot)
+		g.checkpoint.open(slot)
+		var theme=floori((depth-1)/5.0)
+		var expected=theme*3+[1,2,2,2,3][(depth-1)%5]
+		check(not g.checkpoint.failed and g.checkpoint.data.get("depth")==expected,"migrate floor %d"%depth)
+		if g.checkpoint.data.is_empty():continue
+		g.title_action(1)
+		check(g.zone==theme and g.depth==expected and g.coins==99 and g.inventory==[6],"migrate inventory and theme")
+		check(g.plan.values().any(func(r):return r.kind=="boss")==(depth%5==0),"preserve boss floor")
+		check(g.music.current=="theme_%d_field"%(theme+1),"resume with correct music")
+		press(g,KEY_TAB)
+		press(g,KEY_Q)
+		check(g.music.current=="title" and FileAccess.get_sha256(slot)==hash_before,"read-only migration and title music")
+	for pair in [[1,0],[1,31],[2,0],[2,19],[3,1]]:
+		old.version=pair[0]
+		old.depth=pair[1]
+		write_snapshot(g,old)
+		g.checkpoint.open(slot)
+		check(g.checkpoint.failed and g.checkpoint.data.is_empty(),"reject invalid save")
+	old.version=1
+	old.depth=29
+	write_snapshot(g,old)
+	g.checkpoint.open(slot)
+	g.title_action(1)
+	for cell in g.plan:
+		if g.plan[cell].exit:
+			g.enter_room(cell,g.CENTER)
+			break
+	g.interact()
+	g.checkpoint.open(slot)
+	check(g.checkpoint.data.get("version")==2 and g.checkpoint.data.get("depth")==18,"save new version on next floor")
+
 func test():
 	var g=instance()
 	g.title_action(1)
@@ -42,7 +91,7 @@ func test():
 	g.cast(0)
 	g.cast(1)
 	g.mon.hp=31
-	g.depth=15
+	g.depth=9
 	g.next_floor()
 	check(not g.checkpoint.failed,"replace slot")
 	var layout=g.plan.duplicate(true)
@@ -58,11 +107,11 @@ func test():
 	g.room.cleared=true
 	g.free()
 	g=instance()
-	check(g.checkpoint.data.get("depth")==15,"cold load")
+	check(g.checkpoint.data.get("depth")==9,"cold load")
 	if not g.checkpoint.data.is_empty():
 		g.click(g.title_button(1).get_center())
 		check(g.state=="play" and g.player==g.CENTER and g.cell==Vector2i.ZERO,"resume at origin")
-		check(g.zone==2 and g.depth==15 and g.plan==layout and g.enemies==first and g.rng.state==state,"exact map and enemies")
+		check(g.zone==2 and g.depth==9 and g.plan==layout and g.enemies==first and g.rng.state==state,"exact map and enemies")
 		check(g.hero==g.D.HEROES[2] and g.hp==4 and g.max_hp==6 and g.coins==81 and g.kills==51,"operator")
 		check(g.armor==2 and g.armor_wait==2.75 and g.shield,"defenses")
 		check(g.inventory==[7,10] and g.stats[0]==0.03 and g.stats[1]==0.02,"no farming")
@@ -77,9 +126,9 @@ func test():
 		g.deploy()
 		g.deck_pos=g.DOOR
 		press(g,KEY_E)
-		check(g.replace_prompt and g.checkpoint.data.depth==15,"overwrite warning")
+		check(g.replace_prompt and g.checkpoint.data.depth==9,"overwrite warning")
 		press(g,KEY_ESCAPE)
-		check(not g.replace_prompt and g.checkpoint.data.depth==15,"cancel")
+		check(not g.replace_prompt and g.checkpoint.data.depth==9,"cancel")
 		press(g,KEY_E)
 		press(g,KEY_ENTER)
 		check(g.state=="play" and g.checkpoint.data.depth==1,"confirmed replacement")
@@ -88,14 +137,14 @@ func test():
 		check(not FileAccess.file_exists(slot) and g.checkpoint.data.is_empty(),"death")
 	for i in 3:
 		g.start_run(i)
-		for d in range(1,31):
+		for d in range(1,19):
 			g.depth=d
 			g.next_floor()
 			var plan=g.plan.duplicate(true)
 			g.checkpoint.open(slot)
 			g.continue_run()
 			check(g.plan==plan and g.selected==i and g.depth==d and not g.checkpoint.failed,"floor %d"%d)
-		g.depth=31
+		g.depth=19
 		g.next_floor()
 		check(not FileAccess.file_exists(slot),"victory")
 	g.start_run(0)
@@ -103,6 +152,7 @@ func test():
 	press(g,KEY_R)
 	press(g,KEY_ENTER)
 	check(not FileAccess.file_exists(slot),"abandon")
+	legacy(g)
 	var f=FileAccess.open(slot,FileAccess.WRITE)
 	f.store_string("broken")
 	f.close()

@@ -14,7 +14,7 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	await snap("title")
-	g.checkpoint.data={"depth":25}
+	g.checkpoint.data={"depth":15}
 	g.menu_item=1
 	await snap("resume")
 	g.checkpoint.data={}
@@ -64,10 +64,12 @@ func go():
 	for i in 5:g._physics_process(1.0/60)
 	await snap("chen")
 	g.start_run(2)
-	g.depth=15
+	g.depth=9
 	g.next_floor()
 	for p in g.plan:
 		if g.plan[p].exit: g.enter_room(p,Vector2(360,372))
+	await snap("double_intro")
+	g._physics_process(g.BOSS_INTRO_TIME)
 	g.hurt_time=0
 	g.cast(0)
 	g.cast(1)
@@ -87,10 +89,15 @@ func go():
 			break
 	for z in 6:
 		g.start_run(z%3)
-		g.depth=(z+1)*5
+		g.depth=(z+1)*g.D.FLOORS_PER_THEME
 		g.next_floor()
 		for p in g.plan:
 			if g.plan[p].exit:g.enter_room(p,Vector2(384,393))
+		if z==3:
+			await snap("intro")
+			g._physics_process(1.11)
+			await snap("slide")
+		g._physics_process(g.BOSS_INTRO_TIME)
 		g.hurt_time=0
 		g.message_time=0
 		g.aim=Vector2.RIGHT
@@ -109,6 +116,25 @@ func go():
 			g._physics_process(1.0/60)
 			g._process(1.0/60)
 		await snap("leader%d"%z)
+		if z==3:
+			g.hurt(11,true)
+			await snap("chill")
+			g.hurt_time=0
+			g.hurt(11,true)
+			await snap("freeze")
+		if z==5:
+			g.player.y=511
+			g.boss_attack(g.enemies[0])
+			for j in 35:g._physics_process(1.0/60)
+			await snap("channel")
+			g.player.y=g.rain.y
+			for j in 155:g._physics_process(1.0/60)
+			await snap("rain")
+			for j in 160:g._physics_process(1.0/60)
+			g.projectile(g.player+Vector2.RIGHT*64,Vector2.LEFT,256,12,false,g.Leaders.FLAME,9)
+			g.bullets.back().style="fire"
+			for j in 33:g._physics_process(1.0/60)
+			await snap("burn")
 		if z==4:
 			g.player.y+=132
 			for j in 66:
@@ -120,6 +146,39 @@ func go():
 				g._physics_process(1.0/60)
 				g._process(1.0/60)
 			await snap("straight")
+	g.start_run(1)
+	g.depth=4
+	g.next_floor()
+	g.enemies.clear()
+	g.message_time=0
+	g.hurt_time=0
+	g.player=Vector2(378,418)
+	g.spawn(Vector2(530,373),3,-1,3)
+	g.spawn(Vector2(842,360),4,-1,4)
+	g.sheath_hits=5
+	g.cast(0)
+	g.strike(g.enemies.back(),500,g.Damage.TRUE)
+	for j in 64:g._physics_process(1.0/60)
+	await snap("slug")
+	for j in 70:g._physics_process(1.0/60)
+	await snap("detonation")
+	for i in 3:
+		g.start_run(i)
+		g.hurt_time=0
+		g.message_time=0
+		g.enemies[0].p=g.player+Vector2(180,20)
+		g.target()
+		await snap("weapon%d"%i)
+		if i==1:
+			g.enemies[0].p=g.player+Vector2(87,0)
+			g.attack()
+			for j in 7:g._physics_process(1.0/60)
+			await snap("slash")
+			for j in 10:g._physics_process(1.0/60)
+			g.enemies[0].p=g.player-Vector2(93,12)
+			g.attack()
+			for j in 6:g._physics_process(1.0/60)
+			await snap("slash_left")
 	g.music.stop()
 	await create_timer(0.25).timeout
 	quit()

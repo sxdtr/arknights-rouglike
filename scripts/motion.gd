@@ -41,6 +41,8 @@ func extension() -> float:
 	if phase < 0.18: return lerpf(-4.0, 12.0, phase / 0.18)
 	return 12.0 * (1.0 - smoothstep(0.38, 1.0, phase))
 
+static func swing_angle(progress: float) -> float:
+	return lerpf(-1.25,0.90,smoothstep(0.0,0.52,progress))
+
 func blade_angle() -> float:
-	# Pass through the target line quickly, then return to guard.
-	return -1.25 + 2.15 * smoothstep(0.0, 0.52, phase) - 0.9 * smoothstep(0.6, 1.0, phase)
+	return swing_angle(phase) - 0.9 * smoothstep(0.6,1.0,phase)

@@ -4,15 +4,15 @@ const ARMOR = [5,6,4]
 const BODY = 52.0
 const MON_HP = 50
 const HEROES = [
-	["阿米娅","AMIYA","术师","星盘","amiya","65d8ff",4,15,0.29,[
+	["阿米娅","AMIYA","术师","DWDB-221E","amiya","65d8ff",4,15,0.29,[
 		["战术咏唱",15.0,"攻击速度 +30，持续 5 秒。"],
 		["精神爆发",15.0,"连续发射 8 枚黑红法球，逐发瞄准。\n每枚造成攻击力 50% 的法术伤害。"],
 		["奇美拉",60.0,"攻击力 +100%，伤害变为真实伤害。\n持续 10 秒。"]]],
-	["陈","CH'EN","剑士","长刀","chen","ff736c",6,27,0.32,[
+	["陈","CH'EN","剑士","赤霄","chen","ff736c",6,27,0.32,[
 		["鞘击",0.0,"普攻命中 5 次充能，最多存 1 次。\n造成 200% 物理伤害，眩晕 3 秒。"],
 		["赤霄：拔刀",20.0,"前方 5 × 1 身位内清除敌弹，造成\n150% 物理和 150% 法术伤害。"],
 		["赤霄：绝影",30.0,"前 9 刀每刀造成 75% 物理伤害。\n第 10 刀物理和法术伤害各 100%。"]]],
-	["凯尔希","KAL'TSIT","医师","信标","kaltsit","c0eb8b",5,12,0.31,[
+	["凯尔希","KAL'TSIT","医师","Mon2tr","kaltsit","c0eb8b",5,12,0.31,[
 		["指令：加固",20.0,"回复 1 点生命，获得一层白色护盾。\n每层抵挡一次攻击。"],
 		["指令：战术协同",25.0,"召唤 Mon3tr 近战 10 秒，自身攻速\n+30，Mon3tr 攻击力 +25%。"],
 		["指令：熔毁",45.0,"召唤 Mon3tr 近战 15 秒，其攻击力\n+150%，造成真实伤害。"]]]
@@ -26,7 +26,21 @@ const THEMES = [
 	["切尔诺伯格-核心城","181b26","313845","696d7c","f5cb75",[5]],
 	["切尔诺伯格-塔顶","240f27","472237","83314c","ff4665",[6]]
 ]
-const BOSSES = ["W","碎骨","浮士德","梅菲斯特","霜星","爱国者","不死的黑蛇"]
+const FLOORS_PER_THEME = 3
+
+static func total_floors() -> int:
+	return THEMES.size() * FLOORS_PER_THEME
+
+static func theme_index(depth: int) -> int:
+	return floori((depth - 1) / float(FLOORS_PER_THEME))
+
+static func floor_in_theme(depth: int) -> int:
+	return (depth - 1) % FLOORS_PER_THEME + 1
+
+static func is_boss_floor(depth: int) -> bool:
+	return floor_in_theme(depth) == FLOORS_PER_THEME
+
+const BOSSES = ["W","碎骨","浮士德","梅菲斯特","霜星-冬痕","爱国者","不死的黑蛇"]
 const PHASES = ["多重 C4","狂暴","强击","再生","寒潮","毁灭姿态","不息恶火"]
 # Combat archetype per atlas cell: rush, ranged, caster, heavy, area, support.
 const ARCHETYPES = [

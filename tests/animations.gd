@@ -41,6 +41,11 @@ func run():
 		check(m.moving and m.frame()==3 and g.facing==1,"backpedal while aiming")
 		g.attack()
 		check(m.frame()==m.WINDUP,"prepare")
+		if i==1:
+			var sweep=g.fx.back()
+			check(sweep.kind=="sweep" and sweep.color==Color.WHITE,"white normal slash")
+			check(is_equal_approx(sweep.life,m.duration) and sweep.side==1,"slash sync and direction")
+			check(g.Equipment.SWORD.get_width()==100 and g.Equipment.BEACON.get_width()==162 and g.Equipment.DIAL.get_width()==45,"operator equipment atlas")
 		g.state="pause"
 		g._physics_process(0.5)
 		check(m.phase==0,"pause")
@@ -58,6 +63,11 @@ func run():
 		g.stats[1]=0.3
 		g.attack()
 		check(m.duration<seconds,"attack speed")
+		if i==1:
+			check(is_equal_approx(g.fx.back().life,m.duration),"slash follows attack speed")
+			g.enemies[0].p=g.player+Vector2.LEFT*75
+			g.attack()
+			check(g.fx.any(func(effect):return effect.kind=="sweep" and effect.side==-1),"mirrored slash")
 		g.enter_room(g.cell,g.CENTER)
 		check(m.frame()==m.IDLE,"room transition")
 	for dir in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:

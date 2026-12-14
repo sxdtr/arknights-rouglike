@@ -17,7 +17,7 @@ const BLACK = Color("09101b")
 const ORANGE = Color("ffc156")
 const HOME = Vector2(640,360)
 const INFO = [
-	"星盘远程施法，奇美拉可无视防御。",
+	"普攻造成法术伤害，奇美拉无视防御。",
 	"普攻可清除前方敌弹，鞘击可远距眩晕。",
 	"Mon3tr 继承攻击，50 生命，双指令叠加。"
 ]
@@ -30,7 +30,6 @@ const ART = {
 var menu_item=0
 var option=0
 var hover=-1
-var smooth_camera=true
 var focus=0.0
 var camera_pos=HOME
 var camera_from=HOME
@@ -59,12 +58,13 @@ func _ready():
 			if cfg.get_value("display","fullscreen",false):
 				get_window().mode=Window.MODE_FULLSCREEN
 	apply_music()
+	sync_music()
 
 func fullscreen():
 	return get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
 
 func apply_music():
-	music.volume_db=-80.0 if music_level==0 else -12.0+linear_to_db(music_level/8.0)
+	music.set_level(music_level)
 
 func store_preferences():
 	if not pref_enabled:return
@@ -98,6 +98,7 @@ func transition(mode):
 	hover=-1
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	state=mode
+	if mode in MENU:sync_music()
 
 func move_camera(dest,amount):
 	camera_from=camera_pos
@@ -115,7 +116,6 @@ func tick_camera(dt):
 
 func browse():
 	transition("select")
-	track(false)
 	motion.reset()
 	move_camera(HOME,0.0)
 
@@ -389,10 +389,10 @@ func title_view():
 			var detail="存档无法读取" if checkpoint.failed else "暂无存档"
 			if not disabled:
 				var floor_no=checkpoint.data.depth
-				detail="第 %02d 层 · %s"%[floor_no,D.THEMES[floori((floor_no-1)/5.0)][0]]
+				detail="第 %02d 层 · %s"%[floor_no,D.THEMES[D.theme_index(floor_no)][0]]
 			label(detail,981,y+61,14,fg)
 		if active:arrow(Vector2(1170+3*sin(clock*4),y+39),1,fg)
-	label("V 0.5.0    /    同人作品",45,682,15,Color(PAPER,0.85),true)
+	label("V %s    /    同人作品"%ProjectSettings.get_setting("application/config/version"),45,682,15,Color(PAPER,0.85),true)
 	label("↑ ↓   选择      ENTER   确认",984,682,16,PAPER,true)
 
 func settings_view():
@@ -490,6 +490,7 @@ func deck_actor(i,z):
 		draw_operator(i,pos,sz*z*0.91,dir,Color.WHITE,bob*z)
 	else:
 		icon(h[4],center,sz*z/24.0,dir,Color.WHITE if lit else Color(0.78,0.83,0.92))
+	Equipment.in_cabin(self,i,pos,dir,z,bob)
 	if state=="select" and focus<0.05 and active:
 		marker(pos-Vector2(0,140),color)
 	if controlling and focus<0.05 and not near_door():

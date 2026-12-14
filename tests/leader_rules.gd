@@ -14,10 +14,11 @@ func verify(ok,note):
 
 func fight(zone):
 	g.start_run(0)
-	g.depth=(zone+1)*5
+	g.depth=(zone+1)*g.D.FLOORS_PER_THEME
 	g.next_floor()
 	for p in g.plan:
 		if g.plan[p].exit:g.enter_room(p,Vector2(395,375))
+	g._physics_process(g.BOSS_INTRO_TIME)
 	g.hurt_time=0
 	return g.enemies.front()
 
@@ -72,7 +73,7 @@ func go():
 	e=fight(5)
 	g.strike(e,e.max*0.51,g.Damage.TRUE)
 	g.boss_attack(e)
-	verify(g.bullets.filter(func(b):return b.r==18).size()==7,"fire wall with two gaps")
+	verify(g.bullets.size()>40 and g.warnings.front().type=="灼息","fire barrage")
 	g.bullets.clear()
 	g.hazards_tick(1.2)
 	verify(g.warnings.size()==4,"burn spreads in cross")

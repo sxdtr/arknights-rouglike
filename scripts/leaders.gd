@@ -5,6 +5,40 @@ const VIOLET = Color("cf86ff")
 const ICE = Color("95edff")
 const FLAME = Color("ff672e")
 
+# Twelve equal rows span the arena. The two omitted neighbours form
+# one continuous passage, fixed from the first warning frame.
+const RAIN_ROWS=12
+const RAIN_LEAD=1.5
+const RAIN_SPEED=288.0
+
+static func start_rain(g):
+	var width=g.FIELD.size.y/RAIN_ROWS
+	var nearest=roundi((g.player.y-g.FIELD.position.y)/width)-1
+	var gap=g.rng.randi_range(maxi(1,nearest-5),mini(RAIN_ROWS-3,nearest+5))
+	g.rain={"gap":gap,"width":width,"y":g.FIELD.position.y+(gap+1)*width,
+		"time":RAIN_LEAD,"x":g.FIELD.position.x}
+	# Do not strand a targeted shot, cross or fire pool in the indicated gap.
+	g.bullets=g.bullets.filter(func(b):return b.ally)
+	g.warnings.clear()
+	g.sound("bolt",-11)
+
+static func tick_rain(g,dt):
+	var wave=g.rain
+	if wave.time>0:
+		wave.time-=dt
+		if wave.time>0.00001:return
+		wave.time=0.0
+		for row in RAIN_ROWS:
+			if row==wave.gap or row==wave.gap+1:continue
+			var p=Vector2(wave.x,g.FIELD.position.y+(row+0.5)*wave.width)
+			g.projectile(p,Vector2.RIGHT,RAIN_SPEED,15,false,FLAME,wave.width/2.0)
+			g.bullets.back().style="fire"
+			g.add_effect("burst",p,FLAME,25,0.22)
+		g.sound("boom",-13)
+		return
+	wave.x+=RAIN_SPEED*dt
+	if wave.x>g.FIELD.end.x+wave.width:g.rain.clear()
+
 static func change_phase(g,e):
 	if e.boss<0 or e.second or e.hp<=0 or e.hp>e.max*0.5:return
 	e.second=true
@@ -13,7 +47,7 @@ static func change_phase(g,e):
 		e.defense*=0.42
 		e.resistance=1.09
 	if e.boss>=4:
-		e.stun=1.15
+		e.stun=maxf(e.stun,1.15)
 		g.add_effect("ring",e.p,ICE if e.boss==4 else g.GOLD,166,1.1)
 	g.add_effect("skill",e.p+Vector2.UP*90,g.GOLD,19,1.1,g.D.PHASES[e.boss])
 
@@ -102,17 +136,14 @@ static func attack(g,e):
 			g.spiral(e,16+extra,angle,162,g.GOLD)
 			g.fan(e,7,0.34,221,11)
 		6:
+			if hard and n%3==1:
+				start_rain(g)
+				e.push=Vector2.ZERO
+				return
 			g.spiral(e,22+extra,angle,165)
 			g.spiral(e,13+extra,-angle,218,g.GOLD)
 			g.fan(e,5,0.19,236,12)
 			if n%2==0:mark(g,g.player,90,1.14,12,"灼息")
-			if hard and n%3==0:
-				var gap=(n*5+2)%8
-				for row in 9:
-					if row==gap or row==gap+1:continue
-					var p=Vector2(88,148+56*row)
-					g.projectile(p,Vector2.RIGHT,184,15,false,FLAME,18)
-					g.add_effect("burst",p,FLAME,32,0.34)
 	if e.boss in [2,4,6]:
 		var style={2:"arrow",4:"ice",6:"fire"}[e.boss]
 		for j in range(first,g.bullets.size()):g.bullets[j].style=style
@@ -136,13 +167,16 @@ static func resolve(g,w):
 	if kind=="投枪":
 		g.add_effect("spear",impact,g.GOLD,w.r,0.74)
 		g.fx.back().source=w.source
-	if kind in ["灼息","引燃"]:
+	var burning=kind in ["灼息","引燃"]
+	if kind=="虫爆":
+		g.add_effect("detonate",impact,FLAME,w.r,0.62)
+	elif burning:
 		g.add_effect("inferno",impact,FLAME,w.r,0.73)
 	if kind=="C4" or kind=="灼息":
 		g.add_effect("burst",impact,FLAME,w.r*1.3,0.42)
-	if impact.distance_to(g.player)<w.r+9:
-		var vulnerable=g.hurt_time<=0 and not g.shield
-		g.hurt(w.power,w.ice)
+	var reach=w.r if kind=="虫爆" else w.r+9
+	if impact.distance_to(g.player)<=reach:
+		var vulnerable=g.hurt(w.power,w.ice,burning)
 		if vulnerable and kind=="破甲":
 			g.armor_wait=maxf(5.0,g.armor_wait)
 			g.add_effect("skill",g.player+Vector2.UP*64,g.GOLD,17,0.9,"护甲停充 5s")
@@ -150,8 +184,8 @@ static func resolve(g,w):
 			for j in 4:
 				mark(g,g.clamp_pos(impact+Vector2.from_angle(j*PI/2)*85,6),53,1.0,12,"引燃")
 	if not g.mon.is_empty() and impact.distance_to(g.mon.p)<w.r+18:g.mon_hurt(w.power)
-	var color=ICE if w.ice else (FLAME if kind in ["引燃","灼息","C4"] else g.RED)
+	var color=ICE if w.ice else (FLAME if kind in ["引燃","灼息","C4","虫爆"] else g.RED)
 	g.add_effect("ring",impact,color,w.r,0.31)
 	if kind=="震地":g.add_effect("quake",impact,g.GOLD,w.r,0.5)
-	elif kind not in ["ice","灼息","引燃","投枪"]:g.add_effect("beam",impact,color,38,0.3)
+	elif kind not in ["ice","灼息","引燃","投枪","虫爆"]:g.add_effect("beam",impact,color,38,0.3)
 	g.sound("boom",-15)

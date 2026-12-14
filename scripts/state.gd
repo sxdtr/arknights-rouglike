@@ -16,7 +16,7 @@ var checkpoint = preload("res://scripts/checkpoint.gd").new()
 var rng = RandomNumberGenerator.new()
 var pics = {}
 var sounds = {}
-var music = AudioStreamPlayer.new()
+var music = preload("res://scripts/soundtrack.gd").new()
 var muted = DisplayServer.get_name() == "headless"
 var font = SystemFont.new()
 var bold = SystemFont.new()
@@ -71,6 +71,14 @@ const MON_GREEN = Color("baff53")
 var ult_count = 0
 var ult_wait = 0.0
 var slow_time = 0.0
+const BOSS_INTRO_TIME=1.65
+var smooth_camera=true
+var boss_intro=0.0
+var rain={}
+var chill_left=0.0
+var freeze_left=0.0
+var burn_left=0.0
+var burn_tick=0.0
 var player_stun=0.0
 var knockback=Vector2.ZERO
 var wall_shake=0.0
@@ -105,16 +113,15 @@ func _ready():
 	for key in ["hit","shot","slash","hurt","boom","step","cast","bolt","coin","clear","over","heal","gate"]:
 		sounds[key] = load("res://audio/sfx/"+key+".wav")
 	add_child(music)
-	music.volume_db = -12
-	music.finished.connect(func(): music.play())
-	track(false)
 
-func track(boss:bool):
-	if DisplayServer.get_name() == "headless": return
-	var song = load("res://audio/music/"+("siege" if boss else "drift")+".wav")
-	if song != music.stream:
-		music.stream = song
-		music.play()
+func sync_music():
+	match state:
+		"title","settings":music.switch_to("title")
+		"select","profile","deck":music.switch_to("selection")
+		"play","reward","win","lost":
+			var boss = state=="play" and room.get("kind","")=="boss" and not room.get("cleared",true)
+			music.switch_to("theme_%d_%s" % [zone+1,"boss" if boss else "field"])
+		# Pause and in-room menus keep the current music playing.
 
 func sound(key:String, gain = -10.0):
 	if muted or effects_level==0 or get_child_count() > 22:
