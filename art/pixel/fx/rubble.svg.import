@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c65rb1esvvmg2"
-path="res://.godot/imported/flare.svg-c959a8ec9f17ca8291acc7c17b946336.ctex"
+uid="uid://cllcpqg4jl458"
+path="res://.godot/imported/rubble.svg-cd30461b2ae8f32918b05df30bb57b35.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/pixel/flare.svg"
-dest_files=["res://.godot/imported/flare.svg-c959a8ec9f17ca8291acc7c17b946336.ctex"]
+source_file="res://art/pixel/fx/rubble.svg"
+dest_files=["res://.godot/imported/rubble.svg-cd30461b2ae8f32918b05df30bb57b35.ctex"]
 
 [params]
 

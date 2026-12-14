@@ -12,12 +12,14 @@ const BOX_LAYOUTS = [
 ]
 
 func start_run(index):
+	aim = Vector2.RIGHT
+	facing = 1
 	selected = index
 	hero = D.HEROES[index]
 	tint = Color(hero[5])
 	max_hp = hero[6]
 	hp = max_hp
-	coins = 20
+	coins = 10
 	kills = 0
 	depth = 1
 	stats = [0.0,0.0,0,0.0,0.0,0,0.0,0]
@@ -25,32 +27,61 @@ func start_run(index):
 	skill_cd = [0.0,0.0,0.0]
 	attack_time = 0.0
 	run_time = 0.0
-	bird_time = 0.0
+	max_armor = D.ARMOR[index]
+	armor = max_armor
+	armor_wait = 0.0
+	shield = false
+	buffs = [0.0,0.0,0.0]
+	mon = {}
+	sheath_hits = 0
+	ult_wait = 0.0
+	burst_wait = 0.0
 	flash = 0.0
 	state = "play"
 	next_floor()
 
-func next_floor():
+func continue_run():
+	if checkpoint.data.is_empty():return
+	checkpoint.restore(self)
+	hero=D.HEROES[selected]
+	tint=Color(hero[5])
+	flash=0.0
+	state="play"
+	next_floor(true)
+
+func next_floor(restoring=false):
 	if depth>30:
 		depth = 30
+		checkpoint.clear()
 		state="win"
 		sound("gate")
 		return
 	zone = floori((depth-1)/5.0)
+	if not restoring:checkpoint.capture(self)
 	plan = Plan.generate(rng,depth)
 	enter_room(Vector2i.ZERO,CENTER)
-	toast("第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]])
+	toast("存档写入失败，本层仅在本次运行中可继续" if checkpoint.failed else "第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]])
 	sound("gate")
 
 func enter_room(pos,origin):
 	cell = pos
 	room = plan[pos]
 	player = origin
+	motion.reset()
+	player_stun=0.0
+	knockback=Vector2.ZERO
+	wall_shake=0.0
+	eye_history.clear()
+	amiya_cast=0.0
 	door_delay = 0.4
 	slow_time = 0
 	hurt_time = 0.8
 	message_time = 0.0
-	ult_count = 0
+	end_sequence()
+	if not mon.is_empty():
+		mon.p=clamp_pos(origin+Vector2(0,66),26)
+		mon.raise=0.0
+		mon.swipe=Vector2.ZERO
 	enemies.clear()
 	crates.clear()
 	warnings.clear()
@@ -75,6 +106,12 @@ func enter_room(pos,origin):
 		var box = CENTER+Vector2(pair[0],pair[1])
 		if box.distance_to(player)>86:
 			crates.append(box)
+	# Six extra perimeter obstacles leave the door axes and spawn points open.
+	for j in 6:
+		var flank=1 if (j+room.layout)%2==0 else -1
+		var box=CENTER+Vector2([-440,-330,-110,110,330,440][j],flank*183)
+		if box.distance_to(player)>86 and crates.all(func(c):return c.distance_to(box)>54):
+			crates.append(box)
 	var count = 3+mini(4,floori(depth/6.0))+rng.randi_range(0,1)
 	for i in count:
 		var p:Vector2
@@ -82,23 +119,24 @@ func enter_room(pos,origin):
 			p = Vector2(rng.randi_range(126,1154),rng.randi_range(177,573))
 			if p.distance_to(player)>288 and crates.all(func(c):return p.distance_to(c)>60) and enemies.all(func(e):return p.distance_to(e.p)>86):
 				break
-		var kind = rng.randi_range(0,mini(5,2+floori(depth/4.0)))
-		if kind==5 and i>0:
-			kind=1
-		spawn(p,kind)
+		var pool=D.ARCHETYPES[zone]
+		var skin=rng.randi_range(0,pool.size()-1)
+		if pool[skin]==5 and i>0:skin=1
+		spawn(p,pool[skin],-1,skin)
 
 func finish_room():
 	room.cleared = true
+	fx=fx.filter(func(effect):return effect.kind!="frost")
 	bullets.clear()
 	warnings.clear()
-	ult_count = 0
-	var reward = 8+zone
+	end_sequence()
+	var reward = 3+floori(zone/2.0)
 	if room.kind=="elite":
-		reward += 10
+		reward += 4
 		give(rng.randi_range(0,7))
 	elif room.kind=="boss":
-		reward += 32
-		regen(max_hp*0.35)
+		reward += 10
+		regen(1)
 		options = roll_items(8,14,3)
 		choice = 0
 		state = "reward"
@@ -106,7 +144,6 @@ func finish_room():
 	else:
 		toast("区域肃清    +%d 金币"%reward)
 	coins += reward
-	regen(2+stats[7])
 	sound("clear")
 
 func interact():
@@ -123,13 +160,16 @@ func interact():
 		state=room.kind
 		sound("step")
 
+func shop_price(slot):
+	return 4+floori((depth-1)/4.0) if slot==2 else 12+floori((depth-1)/2.0)
+
 func confirm_option():
 	if state=="reward":
 		give(options[choice])
 		state="play"
 	elif state=="shop":
 		var id = room.stock[choice]
-		var price = [30,30,12][choice]
+		var price = shop_price(choice)
 		if id==-2:
 			toast("这件商品已售出")
 		elif coins<price:
@@ -139,31 +179,31 @@ func confirm_option():
 		else:
 			coins-=price
 			if id==-1:
-				regen(max_hp*0.4)
+				regen(2)
 				sound("heal")
-				toast("生命恢复 40%")
+				toast("恢复 2 点生命")
 			else:
 				give(id)
 			room.stock[choice]=-2
 	elif state=="event":
 		if choice!=2:
 			match room.event*2+choice:
-				0: regen(max_hp*0.45)
-				1: coins+=25
+				0: regen(2)
+				1: coins+=10
 				2:
-					if hp<=18:
+					if hp<=1:
 						toast("生命不足，无法交换")
 						return
-					hp-=18
+					hp-=1
 					give(rng.randi_range(0,7))
 				3:
-					if coins<15:
+					if coins<8:
 						toast("金币不足")
 						return
-					coins-=15
+					coins-=8
 					give(rng.randi_range(0,7))
 				4: give(rng.randi_range(0,7))
-				5: coins+=32
+				5: coins+=12
 			sound("coin")
 		room.used=true
 		state="play"
@@ -182,17 +222,8 @@ func _input(event):
 	var change = int(key in [KEY_D,KEY_RIGHT])-int(key in [KEY_A,KEY_LEFT])
 	var confirm = key in [KEY_ENTER,KEY_SPACE,KEY_J,KEY_E]
 	match state:
-		"select":
-			if change:
-				selected=posmod(selected+change,3)
-				sound("step")
-			if key in [KEY_1,KEY_2,KEY_3]:
-				selected=key-KEY_1
-			if confirm:
-				start_run(selected)
-			elif key==KEY_ESCAPE:
-				get_tree().quit()
 		"play":
+			if player_stun>0 and key not in [KEY_ESCAPE,KEY_TAB]:return
 			match key:
 				KEY_ESCAPE,KEY_TAB: state="pause"
 				KEY_E: interact()
@@ -204,8 +235,13 @@ func _input(event):
 		"pause":
 			if key in [KEY_ESCAPE,KEY_TAB,KEY_ENTER]: state="play"
 			if key==KEY_R: state="abandon"
+			if key==KEY_Q and not checkpoint.data.is_empty():
+				state="title"
+				track(false)
 		"abandon":
-			if key==KEY_ENTER: state="select"
+			if key==KEY_ENTER:
+				checkpoint.clear()
+				state="select"
 			elif key==KEY_ESCAPE: state="pause"
 		"win","lost":
 			if key==KEY_ENTER: state="select"
@@ -218,11 +254,17 @@ func _input(event):
 			elif key==KEY_ESCAPE and state!="reward": state="play"
 
 func player_tick(dt):
+	if player_stun>0:
+		player=clamp_pos(player+knockback*dt,17)
+		knockback=knockback.move_toward(Vector2.ZERO,4100*dt)
+		player_stun=maxf(0,player_stun-dt)
+		motion.travel(0)
+		return
 	var move = Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	move += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	move = move.limit_length()
-	walking = move.length_squared()>0.01
-	if walking:
+	var before = player
+	if move.length_squared()>0.01:
 		player = clamp_pos(player+move*speed()*dt,17)
 		for box in crates:
 			if player.distance_to(box)<41:
@@ -238,6 +280,7 @@ func player_tick(dt):
 				sound("step")
 				return
 	target()
+	motion.travel(before.distance_to(player), (player.x-before.x)*facing<0)
 	if Input.is_key_pressed(KEY_J) and attack_time<=0:
 		attack()
 
@@ -247,6 +290,9 @@ func _physics_process(dt):
 	run_time+=dt
 	for i in 3:
 		skill_cd[i]=maxf(0,skill_cd[i]-dt)
+	motion.tick(dt)
+	amiya_cast=maxf(0,amiya_cast-dt)
+	wall_shake=maxf(0,wall_shake-dt)
 	attack_time-=dt
 	hurt_time-=dt
 	slow_time-=dt
@@ -255,19 +301,21 @@ func _physics_process(dt):
 	for effect in fx.duplicate():
 		effect.time -= dt
 		if effect.time<=0: fx.erase(effect)
+	tick_status(dt)
 	player_tick(dt)
 	special_tick(dt)
 	foes_tick(dt)
 	hazards_tick(dt)
 	enemies=enemies.filter(func(e):return e.hp>0)
 	if hp<=0:
+		checkpoint.clear()
 		state="lost"
 		sound("over")
 	elif not room.cleared and enemies.is_empty():
 		finish_room()
 
 func _process(dt):
-	if state in ["select","play"]:
+	if state in ["title","settings","select","profile","play","deck"]:
 		clock+=dt
 	message_time-=dt
 	queue_redraw()

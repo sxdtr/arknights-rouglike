@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bc24hc1wf1d3h"
-path="res://.godot/imported/tide.svg-94202721ea5080af66e57353e3e53b3d.ctex"
+uid="uid://clbhpiiwp2wvq"
+path="res://.godot/imported/squad3.png-b45ecf1471b450872b874832ff2fdbdd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/pixel/tide.svg"
-dest_files=["res://.godot/imported/tide.svg-94202721ea5080af66e57353e3e53b3d.ctex"]
+source_file="res://art/pixel/enemies/squad3.png"
+dest_files=["res://.godot/imported/squad3.png-b45ecf1471b450872b874832ff2fdbdd.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

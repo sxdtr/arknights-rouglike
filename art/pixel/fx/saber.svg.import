@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://buddkgrm2h8gw"
-path="res://.godot/imported/atlas.svg-7a9d9f41af36e8b0931fe52526be1c9f.ctex"
+uid="uid://ctrkktuhr8muh"
+path="res://.godot/imported/saber.svg-52ed5a4fe1f96336cd2d9a685976c56a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/pixel/atlas.svg"
-dest_files=["res://.godot/imported/atlas.svg-7a9d9f41af36e8b0931fe52526be1c9f.ctex"]
+source_file="res://art/pixel/fx/saber.svg"
+dest_files=["res://.godot/imported/saber.svg-52ed5a4fe1f96336cd2d9a685976c56a.ctex"]
 
 [params]
 

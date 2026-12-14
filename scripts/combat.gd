@@ -1,17 +1,42 @@
 extends "res://scripts/state.gd"
 
-func spawn(pos,kind,boss=-1):
+enum Damage { PHYSICAL, ARTS, TRUE }
+const HIT_COLORS = [Color("fff2cf"),Color("95d8ff"),Color("ff91cb")]
+const BASIC_REACH = 114.0*0.8
+const BASIC_HALF_ANGLE = acos(-0.22)-PI/4.0
+const SHEATH_REACH = 114.0*1.5
+const BLADE_LENGTH = D.BODY*5
+const CLAW_PERIOD = 0.42
+const CLAW_RAISE = 0.1
+const MON_SPEED = 390.0
+const ARMOR_DELAY = 3.0
+const ARMOR_STEP = 1.25
+
+const Leaders=preload("res://scripts/leaders.gd")
+
+func spawn(pos,kind,boss=-1,skin=-1):
 	var elite = room.kind == "elite"
-	var life = [26,36,33,68,24,42][kind]*(1.0+depth*0.10+depth*depth*0.003)
+	var life = [32,44,41,82,31,52][kind]*(1.0+depth*0.125+depth*depth*0.0036)
 	var radius = 19
+	var defense = [1,2,1,6,1,2][kind]+depth*0.18
+	var resistance = [1.03,1.08,1.14,1.02,1.17,1.12][kind]+depth*0.009
 	if elite:
-		life *= 1.55
+		life *= 1.65
 		radius = 23
+		defense += 1.5
+		resistance += 0.05
 	if boss >= 0:
-		life = [1040,1790,2920,4580,6900,9650][zone]*(0.62 if zone == 2 else 1.0)
+		life = [1190,2070,3380,5230,7760,10850][zone]*(0.62 if zone == 2 else 1.0)
 		radius = 36
-	enemies.append({"p":pos,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
+		defense=4+depth*0.24
+		resistance=1.12+depth*0.012
+	if boss==5:
+		defense*=1.45
+		resistance+=0.28
+	enemies.append({"p":pos,"skin":maxi(0,skin if skin>=0 else D.ARCHETYPES[zone].find(kind)),
+		"pose":0.0,"second":false,"charged":false,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
 		"cd":rng.randf_range(0.75,1.55),"flash":0.0,"push":Vector2.ZERO,
+		"defense":defense,"resistance":resistance,"stun":0.0,
 		"step":0,"face":-1,"walk":false,"phase":rng.randf()*6.28})
 
 func nearest(pos):
@@ -24,143 +49,263 @@ func nearest(pos):
 			closest = e
 	return closest
 
-func strike(e,amount,knock=0.0):
-	if e.hp <= 0:
-		return
-	e.hp -= amount
-	e.flash = 0.115
-	if knock > 0:
-		e.push = player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
-	add_effect("num",e.p+Vector2(rng.randf_range(-14,14),-35),WHITE,16,0.48,str(roundi(amount)))
-	if e.hp <= 0:
-		kills += 1
+func penetration():
+	return minf(stats[7],1.0)
+
+func damage_to(e,amount,kind):
+	var remaining=1.0-penetration()
+	match kind:
+		Damage.PHYSICAL:return maxf(5.0,amount-e.defense*remaining)
+		Damage.ARTS:return amount/(1.0+(e.resistance-1.0)*remaining)
+	return amount
+
+func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0):
+	if e.hp<=0:return
+	var value=damage_to(e,amount,kind)
+	e.hp-=value
+	Leaders.change_phase(self,e)
+	e.flash=0.115
+	if knock>0:
+		e.push=player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
+	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind],-46-kind*12)
+	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
+	if e.hp<=0:
+		kills+=1
 		add_effect("burst",e.p,RED,55,0.38)
 		sound("hit",-16)
 
 func hurt(raw,ice=false):
-	if hurt_time>0 or hp<=0:
+	if hurt_time>0 or hp<=0:return
+	hurt_time=0.85
+	if shield:
+		shield=false
+		add_effect("ring",player,WHITE,96,0.34)
+		add_effect("num",player-Vector2(0,60),WHITE,19,0.56,"抵挡")
+		sound("step")
 		return
-	var loss = maxf(1,roundf(raw*(1+0.034*depth)*100.0/(100+stats[5])))
-	hp = maxf(0,hp-loss)
-	hurt_time = 0.8
-	flash = 0.2
-	if ice:
-		slow_time = 1.5
+	var loss=1 if raw<13 else 2
+	var absorbed=mini(loss,armor)
+	armor-=absorbed
+	hp=maxi(0,hp-(loss-absorbed))
+	armor_wait=maxf(armor_wait,ARMOR_DELAY)
+	flash=0.16
+	if ice:slow_time=1.5
 	sound("hurt")
-	add_effect("num",player-Vector2(0,52),RED,22,0.72,"-%d"%int(loss))
+	add_effect("num",player-Vector2(0,54),Color.SKY_BLUE if absorbed==loss else RED,22,0.72,"-%d"%loss)
 
-func projectile(origin,dir,velocity,power,ally,color,radius=6,pierce=false):
-	bullets.append({"p":origin,"v":dir*velocity,"power":power,"ally":ally,
-		"color":color,"r":radius,"pierce":pierce,"hits":[],"life":6.0})
+func attack_power():
+	return hero[7]*(1.0+stats[0])*(2.0 if selected==0 and buffs[2]>0 else 1.0)
 
-func target():
-	var e = nearest(player)
-	if e != null:
-		aim = player.direction_to(e.p)
-		if aim.is_zero_approx():
-			aim = Vector2.RIGHT*facing
-		if abs(aim.x)>0.025:
-			facing = 1 if aim.x>0 else -1
+func attack_rate():
+	var boost=(selected==0 and buffs[0]>0) or (selected==2 and buffs[1]>0)
+	return 1.0+stats[1]+(0.30 if boost else 0.0)
 
-func attack():
-	target()
-	attack_time = hero[8]/(1+stats[1])
-	var power = hero[7]*(1+stats[0])
-	if selected == 1:
-		sound("slash",-14)
-		add_effect("arc",player,tint,122,0.20,"",aim.angle())
-		for e in enemies:
-			if player.distance_to(e.p)<114+e.r and player.direction_to(e.p).dot(aim)>-0.22:
-				strike(e,power,210)
-		for c in crates.duplicate():
-			if player.distance_to(c)<128:
-				break_box(c)
-	else:
-		projectile(player,aim,700,power,true,tint,8)
-		sound("shot",-16)
-
-func area(pos,radius,power,knock=0):
-	for e in enemies:
-		if pos.distance_to(e.p)<radius+e.r:
-			strike(e,power,knock)
-	for c in crates.duplicate():
-		if pos.distance_to(c)<radius+18:
-			break_box(c)
-	add_effect("ring",pos,tint,radius,0.36)
-	add_effect("burst",pos,tint,radius*0.78,0.36)
+func spell_type():
+	return Damage.TRUE if selected==0 and buffs[2]>0 else Damage.ARTS
 
 func skill_power():
-	return hero[7]*(1.0+stats[0]+stats[6])
+	return attack_power()*(1.0+stats[6])
+
+func projectile(origin,dir,velocity,power,ally,color,radius=6,orb=false):
+	bullets.append({"p":origin,"v":dir*velocity,"power":power,"ally":ally,
+		"color":color,"r":radius,"style":"","orb":orb,"kind":spell_type() if ally else -1,"life":6.0})
+
+func target():
+	var e=nearest(player)
+	if e!=null:
+		aim=player.direction_to(e.p)
+		if aim.is_zero_approx():aim=Vector2.RIGHT*facing
+		if abs(aim.x)>0.025:facing=1 if aim.x>0 else -1
+
+func in_slash(p,radius):
+	var offset=p-player
+	return offset.length()<=BASIC_REACH+radius and (offset.is_zero_approx() or offset.normalized().dot(aim)>=cos(BASIC_HALF_ANGLE))
+
+func attack():
+	if player_stun>0:return
+	target()
+	attack_time=hero[8]/attack_rate()
+	motion.strike(aim,attack_time*0.73)
+	if selected==1:
+		sound("slash",-14)
+		add_effect("sweep",player,tint,BASIC_REACH,0.2,"",aim.angle())
+		for b in bullets.duplicate():
+			if not b.ally and in_slash(b.p,b.r):
+				add_effect("burst",b.p,WHITE,24,0.18)
+				bullets.erase(b)
+		for e in enemies:
+			if e.hp>0 and in_slash(e.p,e.r):
+				strike(e,attack_power(),Damage.PHYSICAL,170)
+				sheath_hits=mini(5,sheath_hits+1)
+		for c in crates.duplicate():
+			if in_slash(c,20):break_box(c)
+	else:
+		var col=Color("ff4872") if spell_type()==Damage.TRUE else tint
+		projectile(player,aim,700,attack_power(),true,col,8)
+		sound("shot",-16)
+
+func blade_lane(p,radius):
+	# Local coordinates of the 5 x 1 strip, including collision circles at its edges.
+	var local=(p-player).rotated(-aim.angle())
+	var contact=local.clamp(Vector2(0,-D.BODY/2),Vector2(BLADE_LENGTH,D.BODY/2))
+	return local.distance_squared_to(contact)<=radius*radius
+
+func dual_strike(e,amount):
+	strike(e,amount,Damage.PHYSICAL)
+	strike(e,amount,Damage.ARTS)
+
+func draw_blade():
+	add_effect("lane",player,tint,BLADE_LENGTH,0.64,"",aim.angle())
+	for e in enemies:
+		if blade_lane(e.p,e.r):dual_strike(e,skill_power()*1.5)
+	for b in bullets.duplicate():
+		if not b.ally and blade_lane(b.p,b.r):
+			add_effect("burst",b.p,WHITE,24,0.25)
+			bullets.erase(b)
+	sound("slash")
 
 func cast(idx):
-	if skill_cd[idx] > 0 or hp<=0:
-		return
-	if enemies.is_empty() and not (selected==2 and idx==0):
+	if state!="play" or skill_cd[idx]>0 or hp<=0 or player_stun>0:return
+	var e=nearest(player)
+	if selected==1 and idx==0:
+		if sheath_hits<5:
+			toast("鞘击充能    %d / 5"%sheath_hits)
+			return
+		if e==null or e.p.distance_to(player)>SHEATH_REACH+e.r:
+			toast("目标不在鞘击范围内")
+			return
+	if e==null and ((selected==0 and idx==1) or (selected==1 and idx==2)):
 		toast("当前没有目标")
 		return
-	if selected==2 and idx==0 and hp>=max_hp:
-		toast("生命值已满")
-		return
 	target()
-	skill_cd[idx] = hero[9][idx][1]/(1.0+stats[4])
-	var power = skill_power()
+	motion.strike(aim,0.28)
+	if selected==0:amiya_cast=1.05
+	skill_cd[idx]=hero[9][idx][1]/(1.0+stats[4])
 	sound("cast")
-	add_effect("num",player-Vector2(0,55),tint,20,0.8,hero[9][idx][0])
-	if idx == 2:
-		ult_count = [16,12,5][selected]
-		ult_wait = 0.0
-		add_effect("ring",player,tint,215,0.48)
-		return
-	match selected*2+idx:
+	fx=fx.filter(func(f):return f.kind!="skill")
+	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
+	match selected*3+idx:
 		0:
-			for i in range(-3,4):
-				projectile(player,aim.rotated(i*0.15),650,power*1.45,true,tint,10,true)
+			buffs[0]=5.0
+			add_effect("ring",player,tint,90,0.4)
 		1:
-			area(player,188,power*3,680)
-			for i in 20:
-				projectile(player,aim.rotated(i*PI/10),460,power*1.6,true,tint,8,true)
+			burst_left=8
+			burst_wait=0.0
+			emit_orb()
 		2:
-			area(player,182,power*2.65,510)
-			add_effect("arc",player,WHITE,182,0.26,"",aim.angle())
+			buffs[2]=10.0
+			add_effect("burst",player,Color("ff4060"),118,0.46)
 		3:
-			for i in range(-1,2):
-				projectile(player,aim.rotated(i*0.22),730,power*1.45,true,tint,22,true)
-		4:
-			regen(max_hp*0.25)
-			sound("heal")
-			add_effect("ring",player,MINT,100,0.4)
+			sheath_hits=0
+			e.stun=3.0
+			e.push=Vector2.ZERO
+			strike(e,skill_power()*2)
+			add_effect("arc",player,GOLD,SHEATH_REACH,0.28,"",aim.angle())
+			add_effect("burst",e.p,GOLD,56,0.29)
+		4:draw_blade()
 		5:
-			bird_time = 10.0
-			bird_cd = 0.0
+			ult_count=10
+			ult_wait=0
+			slash_target=e
+		6:
+			regen(1)
+			shield=true
+			sound("heal")
+			add_effect("ring",player,WHITE,80,0.32)
+		7,8:
+			buffs[idx]=10.0 if idx==1 else 15.0
+			if mon.is_empty():
+				mon={"p":clamp_pos(player+aim*75,30),"hp":D.MON_HP,"face":facing,"cd":0.0,"immune":0.0,
+					"raise":0.0,"swipe":Vector2.ZERO,"span":0.0}
+			add_effect("burst",mon.p,MON_GREEN,86,0.36)
+
+func emit_orb():
+	target()
+	projectile(player,aim,595,skill_power()*0.5,true,Color("f3294b"),11,true)
+	burst_left-=1
+	burst_wait+=0.105
+	sound("shot",-18)
+
+func end_sequence():
+	burst_left=0
+	ult_count=0
+	slash_target=null
+
+func tick_status(dt):
+	for i in 3:buffs[i]=maxf(0,buffs[i]-dt)
+	if armor<max_armor:
+		armor_wait-=dt
+		if armor_wait<=0:
+			armor+=1
+			armor_wait=ARMOR_STEP/(1.0+stats[5]) if armor<max_armor else 0.0
+			add_effect("ring",player,Color.SKY_BLUE,36,0.19)
 
 func special_tick(dt):
-	ult_wait -= dt
-	if ult_count>0 and ult_wait<=0:
-		ult_count -= 1
-		ult_wait = [0.16,0.13,0.45][selected]
-		var e = nearest(player)
-		if e != null:
-			match selected:
-				0:
-					var mark = enemies[rng.randi_range(0,enemies.size()-1)].p
-					area(mark,84,skill_power()*1.12)
-					add_effect("beam",mark,tint,17,0.26)
-				1:
-					strike(e,skill_power()*0.88)
-					add_effect("cut",e.p,tint,99,0.19,"",rng.randf_range(-PI,PI))
-				2:
-					for other in enemies:
-						add_effect("beam",other.p,tint,30,0.33)
-						add_effect("ring",other.p,tint,74,0.38)
-						strike(other,skill_power()*4.25)
-			sound("slash" if selected==1 else "boom",-17)
-	if bird_time > 0:
-		bird_time -= dt
-		bird_cd -= dt
-		var e = nearest(bird_pos())
-		if bird_cd<=0 and e!=null:
-			bird_cd=0.32
-			projectile(bird_pos(),bird_pos().direction_to(e.p),730,skill_power()*1.30,true,MINT,7)
+	if burst_left>0:
+		burst_wait-=dt
+		if burst_wait<=0:emit_orb()
+	if ult_count>0:
+		ult_wait-=dt
+		if ult_wait<=0:
+			if slash_target==null or slash_target.hp<=0:slash_target=nearest(player)
+			if slash_target!=null:
+				var pos=slash_target.p
+				if ult_count==1:
+					dual_strike(slash_target,skill_power())
+					add_effect("burst",pos,GOLD,98,0.29)
+				else:
+					strike(slash_target,skill_power()*0.75)
+				add_effect("finisher" if ult_count==1 else "cut",pos,tint,137 if ult_count==1 else 94,0.62 if ult_count==1 else 0.35,"",ult_count*1.83)
+				sound("slash",-15)
+			ult_count-=1
+			ult_wait+=0.095
+			if ult_count==0:slash_target=null
+	if not mon.is_empty():mon_tick(dt)
+	if mon.is_empty() or buffs[2]<=0:eye_history.clear()
+
+func mon_power():
+	var bonus=0.25 if buffs[1]>0 else 0.0
+	if buffs[2]>0:bonus+=1.5
+	return attack_power()*(1.0+bonus)
+
+func mon_tick(dt):
+	if buffs[1]<=0 and buffs[2]<=0:
+		dismiss_mon()
+		return
+	mon.immune-=dt
+	mon.cd-=dt
+	var e=nearest(mon.p)
+	var goal=player+Vector2(-74*facing,0) if e==null else e.p
+	var dir=mon.p.direction_to(goal)
+	if abs(dir.x)>0.02:mon.face=1 if dir.x>0 else -1
+	var reach=0 if e==null else 47+e.r
+	var distance=mon.p.distance_to(goal)
+	# Raise the claws on the approach or during the last part of recovery.
+	if e!=null and mon.cd<=CLAW_RAISE and distance<=reach+MON_SPEED*CLAW_RAISE:
+		mon.raise=minf(CLAW_RAISE,mon.raise+dt)
+	else:
+		mon.raise=0.0
+	if distance>reach:
+		mon.p=clamp_pos(mon.p.move_toward(goal,MON_SPEED*dt),28)
+	elif e!=null and mon.cd<=0 and is_equal_approx(mon.raise,CLAW_RAISE):
+		mon.cd=CLAW_PERIOD
+		mon.raise=0.0
+		mon.span=distance
+		mon.swipe=dir if not dir.is_zero_approx() else Vector2.RIGHT*mon.face
+		strike(e,mon_power()*(1.0+stats[6]),Damage.TRUE if buffs[2]>0 else Damage.PHYSICAL)
+		add_effect("claw",e.p,MON_GREEN,40,0.19,"",mon.swipe.angle())
+		sound("slash",-17)
+
+func mon_hurt(raw):
+	if mon.is_empty() or mon.immune>0:return
+	mon.hp=maxi(0,mon.hp-maxi(1,roundi(raw*0.45)))
+	mon.immune=0.48
+	if mon.hp<=0:dismiss_mon()
+
+func dismiss_mon():
+	eye_history.clear()
+	add_effect("burst",mon.p,MON_GREEN,74,0.33)
+	mon={}
 
 func mark_ground(pos,radius,delay,damage,ice=false):
 	warnings.append({"p":pos,"r":radius,"time":delay,"life":delay,"power":damage,"ice":ice})
@@ -171,64 +316,48 @@ func fan(e,count,spread,velocity,power,color=RED):
 		var offset = (j-(count-1)/2.0)*spread
 		projectile(e.p,Vector2.from_angle(angle+offset),velocity,power,false,color,7)
 
+func spiral(e,count,angle,velocity,color=RED):
+	for i in count:
+		projectile(e.p,Vector2.from_angle(angle+i*TAU/count),velocity,10,false,color,7)
+
 func boss_attack(e):
-	var hard = e.hp < e.max*0.5
-	var n = e.step
-	e.cd = (1.42 if hard else 1.96)
-	e.step += 1
-	var extra = 2 if hard else 0
-	var dir = e.p.direction_to(player)
-	match e.boss:
-		0:
-			for i in 3+extra:
-				mark_ground(clamp_pos(player+dir.orthogonal()*(i-1-extra/2.0)*97,12),75,0.98+i*0.06,14)
-			if n%2==1:
-				fan(e,5,0.29,198,10)
-		1:
-			fan(e,12+extra,TAU/(12+extra),170,11,GOLD)
-			if n%2==0:
-				mark_ground(player,104,1.1,14)
-		2:
-			fan(e,3+extra,0.175,320,10,Color("f9a9ff"))
-		3:
-			mark_ground(player,95,1.08,13)
-			if enemies.size()==1 or n%2==1:
-				fan(e,8,PI/4,156,9)
-		4:
-			fan(e,7+extra,0.26,198,11,Color("a6e6ff"))
-			for i in 3:
-				mark_ground(clamp_pos(player+Vector2(0,(i-1)*124),16),85,1.24,11,true)
-		5:
-			mark_ground(e.p,168,1.15,17)
-			for i in 6:
-				mark_ground(e.p+dir*105*(i+1),66,0.83+0.09*i,15)
-			if hard:
-				fan(e,5,0.46,210,13)
-		6:
-			fan(e,14+extra,TAU/(14+extra),175+(n%2)*48,11)
-			for i in 4+extra:
-				mark_ground(player if i==0 else Vector2(rng.randf_range(128,1152),rng.randf_range(170,574)),90,1.18+i*0.08,15)
-	sound("bolt",-13)
+	Leaders.attack(self,e)
 
 func foe_attack(e):
-	e.cd = rng.randf_range(1.9,2.7)*(0.83 if room.kind=="elite" else 1.0)
+	e.pose=0.21
+	var elite=room.kind=="elite"
+	e.cd=rng.randf_range(1.8,2.4)*(0.86 if elite else 1.0)/(1.0+0.005*depth)
+	var extra=(2 if elite else 0)+(2 if depth>=16 else 0)
 	match e.kind:
-		0: e.push = e.p.direction_to(player)*335
-		1: fan(e,1,0,226,8)
-		2: fan(e,3,0.29,164,7,Color("e7a4ff"))
-		3: mark_ground(e.p,105,0.9,12)
-		4: mark_ground(player,66,1.04,9)
+		0:e.push=e.p.direction_to(player)*352
+		1:
+			var first=bullets.size()
+			fan(e,3+extra,0.27,231,8)
+			for i in range(first,bullets.size()):bullets[i].style="arrow"
+		2:fan(e,5+extra,0.31,172,7,Color("e7a4ff"))
+		3:
+			mark_ground(e.p,105,0.9,12)
+			spiral(e,6+extra,e.phase,149)
+		4:
+			mark_ground(player,66,1.04,9)
+			fan(e,3+extra,0.44,165,8)
 		5:
 			for ally in enemies:
-				if ally != e and ally.hp>0:
-					ally.hp = minf(ally.max,ally.hp+ally.max*0.06)
+				if ally!=e and ally.hp>0:
+					ally.hp=minf(ally.max,ally.hp+ally.max*0.05)
 					add_effect("ring",ally.p,MINT,38,0.32)
-			fan(e,1,0,188,7)
+			fan(e,3+extra,0.29,194,7)
 	sound("bolt",-21)
 
 func foes_tick(dt):
 	for e in enemies:
 		if e.hp <= 0:
+			continue
+		e.pose=maxf(0,e.pose-dt)
+		if e.stun>0:
+			e.stun=maxf(0,e.stun-dt)
+			e.flash-=dt
+			e.walk=false
 			continue
 		var dist = e.p.distance_to(player)
 		var dir = e.p.direction_to(player)
@@ -236,11 +365,11 @@ func foes_tick(dt):
 		e.cd -= dt
 		e.flash -= dt
 		var boss = e.boss>=0
-		var velocity = [107,65,59,58,76,63][e.kind]+depth*0.88
+		var velocity = [113,69,64,62,81,69][e.kind]+depth*1.06
 		var desired = [0,265,300,0,275,315][e.kind]
 		if boss:
-			velocity = 74+zone*5
-			desired = 30 if e.boss==5 else 231
+			velocity = (54 if not e.second else 106) if e.boss==5 else 78+zone*6
+			desired = [231,118,322,306,231,30,175][e.boss]
 		var move = dir if dist>desired else dir.orthogonal()*0.47*sin(clock+e.phase)
 		if dist<desired*0.65:
 			move -= dir*0.62
@@ -252,52 +381,96 @@ func foes_tick(dt):
 				boss_attack(e)
 			elif e.kind not in [0,3] or dist<150:
 				foe_attack(e)
+		if e.boss==5 and warnings.any(func(w):return w.get("type","")=="直投"):
+			move=Vector2.ZERO
+			e.push=Vector2.ZERO
 		e.walk = move.length()>0.3
 		e.p = clamp_pos(e.p+(move.limit_length()*velocity+e.push)*dt,e.r)
 		e.push = e.push.lerp(Vector2.ZERO,minf(1,dt*6))
 		for c in crates.duplicate():
 			if e.p.distance_to(c)<e.r+23:
 				break_box(c)
+		if not mon.is_empty() and mon.p.distance_to(e.p)<e.r+24:
+			mon_hurt(12 if boss else 8)
 		if dist<e.r+17:
 			hurt(12 if boss else 8)
 
 func break_box(pos):
+	if pos not in crates:return
 	crates.erase(pos)
 	add_effect("burst",pos,GOLD,38,0.25)
+	box_reward(pos,rng.randi_range(0,99))
+
+func box_reward(pos,roll):
+	if roll==0:
+		regen(2)
+		add_effect("medkit",pos,MINT,42,0.75)
+		sound("heal")
+	elif roll<=10:
+		coins+=1
+		add_effect("num",pos,GOLD,19,0.7,"金币 +1")
+		sound("coin")
+
+func straight_impact(b,from):
+	var point=Geometry2D.get_closest_point_to_segment(player,from,b.p)
+	if point.distance_to(player)<=14+b.r:
+		var guarded=shield
+		hurt(b.power)
+		if not guarded:
+			knockback=b.v.normalized()*1370
+			player_stun=2.0
+			motion.reset()
+			end_sequence()
+		add_effect("burst",point,RED,60,0.31)
+		return true
+	if not FIELD.has_point(b.p):
+		var edge=b.p.clamp(FIELD.position,FIELD.end)
+		wall_shake=0.32
+		add_effect("impact",edge,GOLD,64,0.46)
+		sound("boom")
+		return true
+	return false
 
 func hazards_tick(dt):
+	for effect in fx:
+		if effect.kind=="frost" and effect.p.distance_to(player)<effect.size:
+			slow_time=maxf(slow_time,0.28)
+	# Shots released by an expiring warning start moving on the next tick.
+	var active_bullets=bullets.size()
 	for w in warnings.duplicate():
-		w.time -= dt
+		w.time-=dt
+		if w.get("type","")=="C4" and w.time>1.05:w.p=clamp_pos(player+w.offset,12)
 		if w.time<=0:
-			if w.p.distance_to(player)<w.r+9:
-				hurt(w.power,w.ice)
-			add_effect("ring",w.p,Color.SKY_BLUE if w.ice else RED,w.r,0.31)
-			add_effect("beam",w.p,Color.SKY_BLUE if w.ice else RED,38,0.3)
-			sound("boom",-15)
+			Leaders.resolve(self,w)
 			warnings.erase(w)
-	for b in bullets.duplicate():
-		b.p += b.v*dt
-		b.life -= dt
-		if b.life<=0 or not FIELD.grow(12).has_point(b.p):
-			bullets.erase(b)
+	for i in range(active_bullets-1,-1,-1):
+		var b=bullets[i]
+		var previous=b.p
+		b.p+=b.v*dt
+		b.life-=dt
+		if b.style=="javelin":
+			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
 			continue
-		for c in crates.duplicate():
+		if b.life<=0 or not FIELD.grow(12).has_point(b.p):
+			bullets.remove_at(i)
+			continue
+		for c in crates:
 			if c.distance_to(b.p)<24+b.r:
 				break_box(c)
-				if not b.pierce:
-					b.life=0
+				b.life=0
 				break
-		if b.life<=0:
-			continue
-		if b.ally:
-			for e in enemies:
-				if e.hp>0 and e not in b.hits and e.p.distance_to(b.p)<e.r+b.r:
-					strike(e,b.power)
-					add_effect("burst",b.p,b.color,24,0.21)
-					b.hits.append(e)
-					if not b.pierce:
-						bullets.erase(b)
+		if b.life>0:
+			if b.ally:
+				for e in enemies:
+					if e.hp>0 and e.p.distance_to(b.p)<e.r+b.r:
+						strike(e,b.power,b.kind)
+						add_effect("burst",b.p,b.color,24,0.21)
+						b.life=0
 						break
-		elif player.distance_to(b.p)<14+b.r:
-			hurt(b.power)
-			bullets.erase(b)
+			elif not mon.is_empty() and mon.p.distance_to(b.p)<22+b.r:
+				mon_hurt(b.power)
+				b.life=0
+			elif player.distance_to(b.p)<14+b.r:
+				hurt(b.power)
+				b.life=0
+		if b.life<=0:bullets.remove_at(i)

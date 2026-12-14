@@ -1,0 +1,87 @@
+extends SceneTree
+var g
+var failures=0
+var checks=0
+
+func check(ok,detail):
+	checks+=1
+	if not ok:
+		failures+=1
+		printerr("FAIL ",detail)
+
+func _initialize():
+	call_deferred("run")
+
+func run():
+	g=load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	g.set_physics_process(false)
+	g.rng.seed=622
+	var m=g.motion
+	for i in 3:
+		g.profile(i)
+		g.deploy()
+		check(m.frame()==m.IDLE,"deploy rests")
+		var seen={}
+		for j in 18:
+			g.step_deck(Vector2.LEFT,1.0/60)
+			seen[m.frame()]=true
+		check(seen.size()==4 and g.deck_facing==-1,"four deck steps")
+		g.step_deck(Vector2.ZERO,1.0/60)
+		check(m.frame()==m.IDLE,"stop")
+		g.deck_pos=Vector2(165,360)
+		g.step_deck(Vector2.LEFT,1.0/60)
+		check(m.frame()==m.IDLE,"no sliding at wall")
+		g.start_run(i)
+		g.enemies.clear()
+		g.crates.clear()
+		g.spawn(g.player+Vector2.RIGHT*320,3)
+		Input.action_press("ui_left")
+		g.player_tick(0.02)
+		check(m.moving and m.frame()==3 and g.facing==1,"backpedal while aiming")
+		g.attack()
+		check(m.frame()==m.WINDUP,"prepare")
+		g.state="pause"
+		g._physics_process(0.5)
+		check(m.phase==0,"pause")
+		g.state="play"
+		g._physics_process(m.duration*0.4)
+		check(m.frame()==m.RELEASE,"release")
+		g._physics_process(m.duration*0.35)
+		check(m.frame()==m.RECOVER,"recovery")
+		g._physics_process(m.duration*0.3)
+		check(m.frame()<4,"resume walking")
+		Input.action_release("ui_left")
+		g.player_tick(0.01)
+		check(m.frame()==m.IDLE,"idle")
+		var seconds=m.duration
+		g.stats[1]=0.3
+		g.attack()
+		check(m.duration<seconds,"attack speed")
+		g.enter_room(g.cell,g.CENTER)
+		check(m.frame()==m.IDLE,"room transition")
+	for dir in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		g.start_run(2)
+		g.enemies.clear()
+		g.cast(1)
+		g.mon.p=g.CENTER
+		g.spawn(g.mon.p+dir*60,3)
+		var enemy=g.enemies[0]
+		var initial=enemy.hp
+		for j in 5:g.mon_tick(1.0/60)
+		check(g.mon.raise>0 and enemy.hp==initial,"wind-up does not hit")
+		g.mon_tick(1.0/60)
+		check(enemy.hp<initial and g.mon.raise==0 and g.mon.swipe==dir,"claw impact")
+		check(g.fx.back().kind=="claw" and g.fx.back().p==enemy.p,"marks align with target")
+		var remaining=enemy.hp
+		for j in 25:g.mon_tick(1.0/60)
+		check(enemy.hp==remaining,"no extra hits")
+		g.mon_tick(1.0/60)
+		check(enemy.hp<remaining,"second swipe")
+		g.mon.cd=0
+		g.mon_tick(0.04)
+		enemy.p+=dir*130
+		g.mon_tick(0.08)
+		check(g.mon.raise==0 and g.mon.cd<=0,"cancel raised claw out of reach")
+	print("Animation assertions: ",checks,"  Failures: ",failures)
+	quit(int(failures>0))

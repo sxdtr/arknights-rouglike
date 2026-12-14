@@ -12,6 +12,7 @@ const WHITE = Color("f7f4eb")
 const GRAY = Color("9faab9")
 const INK = Color("0e111a")
 const SCREEN = Rect2(0,0,1280,720)
+var checkpoint = preload("res://scripts/checkpoint.gd").new()
 var rng = RandomNumberGenerator.new()
 var pics = {}
 var sounds = {}
@@ -19,8 +20,14 @@ var music = AudioStreamPlayer.new()
 var muted = DisplayServer.get_name() == "headless"
 var font = SystemFont.new()
 var bold = SystemFont.new()
-var team = preload("res://art/portraits/team.png")
-var state = "select"
+var portraits = {
+	"amiya":preload("res://art/portraits/amiya.png"),
+	"chen":preload("res://art/portraits/chen.png"),
+	"kaltsit":preload("res://art/portraits/kaltsit.png")
+}
+var music_level = 8
+var effects_level = 8
+var state = "title"
 var clock = 0.0
 var selected = 0
 var choice = 0
@@ -32,12 +39,17 @@ var plan = {}
 var room = {}
 var cell = Vector2i.ZERO
 var player = CENTER
-var walking = false
+var motion = preload("res://scripts/motion.gd").new()
 var aim = Vector2.RIGHT
 var facing = 1
-var hp = 100.0
-var max_hp = 100.0
+var hp = 4
+var max_hp = 4
+var armor = 0
+var max_armor = 0
+var armor_wait = 0.0
+var shield = false
 var coins = 0
+var item_icons={}
 var kills = 0
 var stats = []
 var inventory = []
@@ -49,11 +61,21 @@ var fx = []
 var attack_time = 0.0
 var skill_cd = [0.0,0.0,0.0]
 var hurt_time = 0.0
-var bird_time = 0.0
-var bird_cd = 0.0
+var buffs = [0.0,0.0,0.0]
+var sheath_hits = 0
+var burst_left = 0
+var burst_wait = 0.0
+var slash_target = null
+var mon = {}
+const MON_GREEN = Color("baff53")
 var ult_count = 0
 var ult_wait = 0.0
 var slow_time = 0.0
+var player_stun=0.0
+var knockback=Vector2.ZERO
+var wall_shake=0.0
+var eye_history=[]
+var amiya_cast=0.0
 var door_delay = 0.0
 var message = ""
 var message_time = 0.0
@@ -66,11 +88,20 @@ func _ready():
 	for f in [font,bold]:
 		f.font_names = PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei","Arial"])
 	bold.font_weight = 700
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for key in D.FOES + ["atlas","flare","tide","bird","chest","shop","crate","stone","mine","port","ivy","ice","fort","lava"]:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	for operator in D.HEROES:
+		var id = operator[4]
+		pics[id] = load("res://art/pixel/"+id+".tres")
+	for id in range(-1,D.ITEMS.size()):
+		var name_in_shop="medkit" if id==-1 else "item_%02d"%id
+		var override_path="res://art/items/"+name_in_shop+".png"
+		if ResourceLoader.exists(override_path):item_icons[id]=load(override_path)
+	for i in 6:
+		var squad="squad"+str(i)
+		var path="res://art/pixel/enemies/"+squad+".png"
+		pics[squad]=load(path)
+	for key in ["chest","shop","crate","stone"]:
 		pics[key] = load("res://art/pixel/"+key+".svg")
-	for i in 7:
-		pics["boss"+str(i)] = load("res://art/pixel/boss%d.svg"%i)
 	for key in ["hit","shot","slash","hurt","boom","step","cast","bolt","coin","clear","over","heal","gate"]:
 		sounds[key] = load("res://audio/sfx/"+key+".wav")
 	add_child(music)
@@ -86,12 +117,12 @@ func track(boss:bool):
 		music.play()
 
 func sound(key:String, gain = -10.0):
-	if muted or get_child_count() > 22:
+	if muted or effects_level==0 or get_child_count() > 22:
 		return
 	var s = AudioStreamPlayer.new()
 	add_child(s)
 	s.stream = sounds[key]
-	s.volume_db = gain
+	s.volume_db = gain + linear_to_db(effects_level/8.0)
 	s.finished.connect(s.queue_free)
 	s.play()
 
@@ -104,14 +135,16 @@ func add_effect(kind,pos,color,size,duration,text="",angle=0.0):
 
 func regen(amount):
 	var before = hp
-	hp = minf(max_hp,hp+amount)
+	hp = mini(max_hp,hp+amount)
 	if hp > before:
 		add_effect("num",player-Vector2(0,42),MINT,20,0.75,"+%d"%roundi(hp-before))
 
 func give(id):
+	if id==10 and id in inventory:return
 	var item = D.ITEMS[id]
 	stats[item[2]] += item[3]
 	inventory.append(id)
+	if id==7:stats[1]+=0.02
 	if item[2] == 2:
 		max_hp += item[3]
 		regen(item[3])
@@ -120,6 +153,7 @@ func give(id):
 
 func roll_items(first,last,n):
 	var pool = range(first,last+1)
+	if 10 in inventory:pool.erase(10)
 	var result = []
 	for i in n:
 		result.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
@@ -127,9 +161,6 @@ func roll_items(first,last,n):
 
 func speed():
 	return (260 if selected == 1 else 240)*(1.0+stats[3])*(0.64 if slow_time>0 else 1.0)
-
-func bird_pos():
-	return player + Vector2(-42*facing,-36+sin(clock*5)*8)
 
 func clamp_pos(pos:Vector2,rad:float):
 	return pos.clamp(FIELD.position+Vector2.ONE*rad, FIELD.end-Vector2.ONE*rad)

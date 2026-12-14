@@ -43,16 +43,19 @@ func go():
 	g.rng.seed=8211
 	for hero in 3:
 		g.start_run(hero)
-		g.hp-=40
+		g.hp-=1
 		g.attack()
 		for i in 3:
 			g.cast(i)
-			check(g.skill_cd[i]>0,"cooldown")
-		if hero==2:check(g.bird_time>0 and g.hp>70,"summon/heal")
+			if hero!=1 or i!=0:check(g.skill_cd[i]>0,"cooldown")
+		if hero==2:check(not g.mon.is_empty() and g.hp==g.max_hp and g.shield,"summon/heal")
 		for i in 220: g._physics_process(1.0/60)
 		if hero==1: check(g.skill_cd[0]==0 and g.skill_cd[1]>0 and g.skill_cd[2]>0,"independent cooldown")
 		g.hurt_time=0
-		g.hurt(9999)
+		g.hp=1
+		g.armor=0
+		g.shield=false
+		g.hurt(9)
 		g._physics_process(0.016)
 		check(g.state=="lost","death")
 		g.start_run(hero)
@@ -72,10 +75,14 @@ func go():
 						g.choice=1
 						g.confirm_option()
 						g.confirm_option()
-						check(g.coins==70 and g.room.stock[1]==-2,"shop")
+						check(g.coins==100-g.shop_price(1) and g.room.stock[1]==-2,"shop")
 						g.state="play"
 					"event":
 						g.interact()
+						if g.room.event==1 and g.hp<=1:
+							g.confirm_option()
+							check(g.state=="event" and g.hp==1,"survive sacrifice")
+							g.choice=1
 						g.confirm_option()
 						check(g.state=="play" and g.room.used,"event")
 					"treasure":
@@ -99,13 +106,30 @@ func go():
 					e.hp=e.max*0.4
 					g.boss_attack(e)
 				for i in 100: g._physics_process(0.016)
-				for e in g.enemies: g.strike(e,99999)
+				for e in g.enemies:g.strike(e,99999)
 				g._physics_process(0.016)
 				check(g.state=="reward" and g.options.min()>=8,"rare offer")
 				g.confirm_option()
+				# The straight throw can push the test pilot away from the exit.
+				for step in 125:
+					if g.player_stun<=0:break
+					g._physics_process(1.0/60)
+				check(g.player_stun<=0,"recovered after boss")
+				if not g.nearby():
+					var move="ui_right" if g.player.x<g.CENTER.x else "ui_left"
+					Input.action_press(move)
+					for step in 90:
+						if g.nearby():break
+						g._physics_process(1.0/60)
+					Input.action_release(move)
 			else:
 				check(g.enemies.is_empty(),"empty exit")
-			check(g.can_interact(),"gate open")
+			# Simulated clears skip all traversal. Wait in the open exit room
+			# until the same passive armor recovery an exploring player gets.
+			for step in 900:
+				if g.armor>=g.max_armor:break
+				g._physics_process(1.0/60)
+			check(g.can_interact() and g.nearby(),"gate open")
 			g.interact()
 		check(g.state=="win","victory")
 	print("Three campaigns with simulated clears and nine skills. Failures: ",failures)
