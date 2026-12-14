@@ -4,7 +4,7 @@ extends RefCounted
 # its sign. Replay the same generator and initial spawn without saving a live room.
 const FIELDS = ["selected","depth","hp","max_hp","coins","kills","inventory","stats",
 	"armor","max_armor","armor_wait","shield","buffs","skill_cd","attack_time",
-	"mon","sheath_hits","run_time","aim","facing"]
+	"mon","run_time","aim","facing"]
 const D = preload("res://scripts/data.gd")
 const VERSION = 2
 const OLD_THEME_LENGTH = 5
@@ -40,7 +40,8 @@ func open(slot: String):
 func valid(s):
 	if not s is Dictionary or s.get("version")!=VERSION or not s.get("rng") is int:return false
 	if not s.has_all(FIELDS):return false
-	if not s.selected in [0,1,2] or not s.depth is int or s.depth<1 or s.depth>D.total_floors():return false
+	if not s.selected is int or s.selected<0 or s.selected>=D.HEROES.size():return false
+	if not s.depth is int or s.depth<1 or s.depth>D.total_floors():return false
 	if not s.inventory is Array or not s.mon is Dictionary:return false
 	for key in ["stats","buffs","skill_cd"]:
 		if not s[key] is Array or s[key].size()!=(8 if key=="stats" else 3):return false

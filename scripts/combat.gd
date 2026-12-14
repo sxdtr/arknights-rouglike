@@ -13,6 +13,7 @@ const ARMOR_DELAY = 3.0
 const ARMOR_STEP = 1.25
 
 const Leaders=preload("res://scripts/leaders.gd")
+var texas=preload("res://scripts/texas.gd").new()
 
 func spawn(pos,kind,boss=-1,skin=-1):
 	var elite = room.kind == "elite"
@@ -36,7 +37,7 @@ func spawn(pos,kind,boss=-1,skin=-1):
 	enemies.append({"p":pos,"skin":maxi(0,skin if skin>=0 else D.ARCHETYPES[zone].find(kind)),
 		"pose":0.0,"second":false,"charged":false,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
 		"cd":rng.randf_range(0.75,1.55),"flash":0.0,"push":Vector2.ZERO,
-		"defense":defense,"resistance":resistance,"stun":0.0,
+		"defense":defense,"resistance":resistance,"stun":0.0,"silence":0.0,"arts_down":0.0,
 		"step":0,"face":-1,"walk":false,"phase":rng.randf()*6.28})
 
 func nearest(pos):
@@ -56,23 +57,29 @@ func damage_to(e,amount,kind):
 	var remaining=1.0-penetration()
 	match kind:
 		Damage.PHYSICAL:return maxf(5.0,amount-e.defense*remaining)
-		Damage.ARTS:return amount/(1.0+(e.resistance-1.0)*remaining)
+		Damage.ARTS:
+			# 1.0 is the neutral damage multiplier, only the excess is resistance.
+			if e.get("arts_down",0.0)>0:remaining*=0.70
+			return amount/(1.0+(e.resistance-1.0)*remaining)
 	return amount
 
-func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0):
+func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
 	if e.hp<=0:return
+	# Apply on hit before checking deaths, including a lethal first hit.
+	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0
 	var value=damage_to(e,amount,kind)
 	e.hp-=value
 	Leaders.change_phase(self,e)
 	e.flash=0.115
 	if knock>0:
 		e.push=player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
-	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind],-46-kind*12)
+	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
+	if e.stun>0:p.x+=58 if e.p.x>=player.x else -58
 	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
 		# Slot 4 is an explosive slug only in the Outskirts and Underground.
-		if zone in [1,3] and e.boss<0 and e.skin==4:
+		if zone in [1,3] and e.boss<0 and e.skin==4 and e.silence<=0:
 			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆",zone==3)
 		add_effect("burst",e.p,RED,55,0.38)
 		sound("hit",-16)
@@ -118,11 +125,16 @@ func take_points(loss):
 	add_effect("num",player+Vector2(side,-41),Color.SKY_BLUE if absorbed==loss else RED,22,0.72,"-%d"%loss)
 
 func attack_power():
-	return hero[7]*(1.0+stats[0])*(2.0 if selected==0 and buffs[2]>0 else 1.0)
+	var bonus=1.5 if selected==0 and buffs[2]>0 else 0.0
+	if selected==D.TEXAS:
+		if buffs[0]>0:bonus+=0.70
+		if buffs[1]>0:bonus+=0.50
+	return hero[7]*(1.0+stats[0])*(1.0+bonus)
 
 func attack_rate():
 	var boost=(selected==0 and buffs[0]>0) or (selected==2 and buffs[1]>0)
-	return 1.0+stats[1]+(0.30 if boost else 0.0)
+	var reinforce=selected==2 and buffs[0]>0
+	return 1.0+stats[1]+(0.30 if boost else 0.0)+(0.20 if reinforce else 0.0)
 
 func spell_type():
 	return Damage.TRUE if selected==0 and buffs[2]>0 else Damage.ARTS
@@ -149,25 +161,30 @@ func attack():
 	if action_locked():return
 	target()
 	attack_time=hero[8]/attack_rate()
+	if selected==D.TEXAS:
+		texas.attack(self)
+		return
 	motion.strike(aim,attack_time*0.73)
 	if selected==1:
 		sound("slash",-14)
 		add_effect("sweep",player,Color.WHITE,BASIC_REACH,motion.duration,"",aim.angle())
 		fx.back().side=signf(aim.x) if absf(aim.x)>0.025 else facing
-		for b in bullets.duplicate():
-			if not b.ally and in_slash(b.p,b.r):
-				add_effect("burst",b.p,WHITE,24,0.18)
-				bullets.erase(b)
-		for e in enemies:
-			if e.hp>0 and in_slash(e.p,e.r):
-				strike(e,attack_power(),Damage.PHYSICAL,170)
-				sheath_hits=mini(5,sheath_hits+1)
-		for c in crates.duplicate():
-			if in_slash(c,20):break_box(c)
+		melee_sweep(attack_power(),Damage.PHYSICAL,170)
 	else:
 		var col=Color("ff4872") if spell_type()==Damage.TRUE else tint
 		projectile(player,aim,700,attack_power(),true,col,8)
 		sound("shot",-16)
+
+func melee_sweep(power,kind,knock):
+	for b in bullets.duplicate():
+		if not b.ally and in_slash(b.p,b.r):
+			add_effect("burst",b.p,WHITE,24,0.18)
+			bullets.erase(b)
+	for e in enemies:
+		if e.hp>0 and in_slash(e.p,e.r):
+			strike(e,power,kind,knock)
+	for c in crates.duplicate():
+		if in_slash(c,20):break_box(c)
 
 func blade_lane(p,radius):
 	# Local coordinates of the 5 x 1 strip, including collision circles at its edges.
@@ -192,13 +209,9 @@ func draw_blade():
 func cast(idx):
 	if state!="play" or skill_cd[idx]>0 or hp<=0 or action_locked():return
 	var e=nearest(player)
-	if selected==1 and idx==0:
-		if sheath_hits<5:
-			toast("鞘击充能    %d / 5"%sheath_hits)
-			return
-		if e==null or e.p.distance_to(player)>SHEATH_REACH+e.r:
-			toast("目标不在鞘击范围内")
-			return
+	if selected==1 and idx==0 and (e==null or e.p.distance_to(player)>SHEATH_REACH+e.r):
+		toast("目标不在鞘击范围内")
+		return
 	if e==null and ((selected==0 and idx==1) or (selected==1 and idx==2)):
 		toast("当前没有目标")
 		return
@@ -209,6 +222,9 @@ func cast(idx):
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
 	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
+	if selected==D.TEXAS:
+		texas.cast(self,idx)
+		return
 	match selected*3+idx:
 		0:
 			buffs[0]=5.0
@@ -221,12 +237,12 @@ func cast(idx):
 			buffs[2]=10.0
 			add_effect("burst",player,Color("ff4060"),118,0.46)
 		3:
-			sheath_hits=0
 			e.stun=3.0
 			e.push=Vector2.ZERO
 			strike(e,skill_power()*2)
-			add_effect("arc",player,GOLD,SHEATH_REACH,0.28,"",aim.angle())
-			add_effect("burst",e.p,GOLD,56,0.29)
+			add_effect("sheath",player,Color("ffe11b"),SHEATH_REACH,motion.duration,"",aim.angle())
+			fx.back().side=facing
+			fx.back().hit=e.p
 		4:draw_blade()
 		5:
 			ult_count=10
@@ -235,6 +251,14 @@ func cast(idx):
 		6:
 			regen(1)
 			shield=true
+			buffs[0]=10.0
+			if not mon.is_empty():
+				var restored=mini(D.MON_HP-mon.hp,30)
+				mon.hp+=restored
+				if restored>0:
+					add_effect("num",mon.p+Vector2.UP*90,MON_GREEN,18,0.72,"+%d"%restored)
+					add_effect("heal",mon.p+Vector2.UP*36,MINT,32,0.48)
+					fx.back().source=player+Vector2.UP*18
 			sound("heal")
 			add_effect("ring",player,WHITE,80,0.32)
 		7,8:
@@ -246,18 +270,24 @@ func cast(idx):
 
 func emit_orb():
 	target()
-	projectile(player,aim,595,skill_power()*0.5,true,Color("f3294b"),11,true)
+	projectile(player,aim,595,skill_power()*0.75,true,Color("f3294b"),11,true)
 	burst_left-=1
 	burst_wait+=0.105
 	sound("shot",-18)
 
 func end_sequence():
+	texas.reset()
 	burst_left=0
 	ult_count=0
 	slash_target=null
 
 func tick_status(dt):
-	for i in 3:buffs[i]=maxf(0,buffs[i]-dt)
+	var previous_rain=buffs[2]
+	for i in 3:
+		buffs[i]-=dt
+		if buffs[i]<0.00001:buffs[i]=0.0
+	if selected==D.TEXAS and previous_rain>0:
+		texas.tick_rain(self,previous_rain,buffs[2])
 	chill_left=maxf(0,chill_left-dt)
 	if chill_left<0.00001:chill_left=0.0
 	if freeze_left>0:
@@ -284,6 +314,7 @@ func tick_status(dt):
 			burn_tick=0.0
 
 func special_tick(dt):
+	if selected==D.TEXAS:texas.tick_combo(self,dt)
 	if burst_left>0:
 		burst_wait-=dt
 		if burst_wait<=0:emit_orb()
@@ -308,7 +339,7 @@ func special_tick(dt):
 
 func mon_power():
 	var bonus=0.25 if buffs[1]>0 else 0.0
-	if buffs[2]>0:bonus+=1.5
+	if buffs[2]>0:bonus+=3.0
 	return attack_power()*(1.0+bonus)
 
 func mon_tick(dt):
@@ -397,8 +428,13 @@ func foes_tick(dt):
 		if e.hp <= 0:
 			continue
 		e.pose=maxf(0,e.pose-dt)
+		for key in ["silence","arts_down"]:
+			if e[key]>0:
+				e[key]-=dt
+				if e[key]<0.00001:e[key]=0.0
 		if e.stun>0:
 			e.stun=maxf(0,e.stun-dt)
+			if e.stun<0.00001:e.stun=0.0
 			e.flash-=dt
 			e.walk=false
 			continue

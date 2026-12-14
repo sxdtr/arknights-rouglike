@@ -41,16 +41,19 @@ func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=8211
-	for hero in 3:
+	for hero in g.D.HEROES.size():
 		g.start_run(hero)
 		g.hp-=1
+		if hero==1:
+			g.enemies[0].p=g.player+Vector2.RIGHT*125
+			g.enemies[0].hp=500
 		g.attack()
 		for i in 3:
 			g.cast(i)
-			if hero!=1 or i!=0:check(g.skill_cd[i]>0,"cooldown")
+			check(g.skill_cd[i]>0,"cooldown")
 		if hero==2:check(not g.mon.is_empty() and g.hp==g.max_hp and g.shield,"summon/heal")
 		for i in 220: g._physics_process(1.0/60)
-		if hero==1: check(g.skill_cd[0]==0 and g.skill_cd[1]>0 and g.skill_cd[2]>0,"independent cooldown")
+		if hero==1:check(0<g.skill_cd[0] and g.skill_cd[0]<g.skill_cd[1] and g.skill_cd[1]<g.skill_cd[2],"independent cooldowns")
 		g.hurt_time=0
 		g.hp=1
 		g.armor=0
@@ -136,5 +139,5 @@ func go():
 			check(g.can_interact() and g.nearby(),"gate open")
 			g.interact()
 		check(g.state=="win" and g.depth==18,"victory")
-	print("Three campaigns with simulated clears and nine skills. Failures: ",failures)
+	print("Four campaigns with simulated clears and twelve skills. Failures: ",failures)
 	quit(int(failures>0))

@@ -33,7 +33,6 @@ func start_run(index):
 	shield = false
 	buffs = [0.0,0.0,0.0]
 	mon = {}
-	sheath_hits = 0
 	ult_wait = 0.0
 	burst_wait = 0.0
 	flash = 0.0
@@ -252,9 +251,6 @@ func _input(event):
 				checkpoint.clear()
 				state="select"
 			elif key==KEY_ESCAPE: state="pause"
-		"win","lost":
-			if key==KEY_ENTER: state="select"
-			elif key==KEY_R: start_run(selected)
 		"reward","event","shop":
 			if change:
 				choice=posmod(choice+change,3)
@@ -303,7 +299,8 @@ func _physics_process(dt):
 		return
 	run_time+=dt
 	for i in 3:
-		skill_cd[i]=maxf(0,skill_cd[i]-dt)
+		skill_cd[i]-=dt
+		if skill_cd[i]<0.00001:skill_cd[i]=0.0
 	motion.tick(dt)
 	amiya_cast=maxf(0,amiya_cast-dt)
 	wall_shake=maxf(0,wall_shake-dt)
@@ -314,7 +311,7 @@ func _physics_process(dt):
 	door_delay-=dt
 	for effect in fx.duplicate():
 		effect.time -= dt
-		if effect.time<=0: fx.erase(effect)
+		if effect.time<=0.00001: fx.erase(effect)
 	tick_status(dt)
 	if hp>0:
 		player_tick(dt)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Motion=preload("res://scripts/motion.gd")
+const TexasFX=preload("res://scripts/texas_fx.gd")
 const FX=preload("res://scripts/pixel_fx.gd")
 const DWDB=preload("res://art/pixel/equipment/dwdb_221e.svg")
 const SWORD=preload("res://art/pixel/equipment/chixiao.svg")
@@ -79,7 +80,9 @@ static func in_battle(g,direction,face,wobble):
 	var m=g.motion
 	var pulse=clampf(m.extension()/12.0,0,1)
 	var t=g.clock
-	if g.selected==1:
+	if g.selected==g.D.TEXAS:
+		TexasFX.held(g,direction,face,wobble)
+	elif g.selected==1:
 		var angle=direction.angle()+m.blade_angle()*face
 		sword(g,g.player+sword_grip(m.phase,face,wobble),angle,face,0.85,pulse,t)
 	else:
@@ -90,6 +93,12 @@ static func in_battle(g,direction,face,wobble):
 static func in_cabin(g,id,pos,face,zoom,bob):
 	var t=g.clock if g.smooth_camera else 0.0
 	var origin=pos-Vector2(0,bob*zoom)
+	if id==g.D.TEXAS:
+		var walking=g.state=="deck" and g.selected==id
+		var frame=g.motion.frame() if walking else Motion.IDLE
+		var height=123.0*0.91 if walking else (131.0 if g.state=="select" and id==g.selected else 123.0)
+		TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
+		return
 	match id:
 		0:dwdb(g,origin+Vector2(46*face,-30)*zoom,0.89*zoom,0,t)
 		1:sword(g,origin+Vector2(24*face,-27)*zoom,0.49 if face>0 else PI-0.49,face,0.75*zoom,0,t)
@@ -113,6 +122,64 @@ static func crescent(g,origin,angle,side,half_arc,start,end,radius,width,color):
 	inner.reverse()
 	outer.append_array(inner)
 	g.draw_colored_polygon(outer,color)
+
+# A bright edge follows the same swing as Chixiao. Its outer trail can reach
+# beyond the normal slash, and the small impact flash stays at the hit point.
+static func sheath_slash(g,e,k):
+	var phase=1.0-k
+	var side=e.side
+	var axis=Vector2.from_angle(e.angle)
+	var gold=e.color
+	var core=Color("fff9a0")
+	var hit=e.hit-Vector2(0,13)
+	var flash=1.0-smoothstep(0.32,0.96,phase)
+	g.glow(hit,44,gold,0.37*flash)
+	var flare=0.35+0.65*sin(PI*minf(phase*1.45,1.0))
+	FX.spark(g,hit,roundf(16*flare),Color(core,flash))
+	for j in 11:
+		var ray=axis.rotated(side*(j*2.4+0.32))
+		var p=hit+ray*((18+j%5*7)*sqrt(phase)+4)
+		var size=(5+j%3*4)*k
+		g.draw_line(p.round(),(p+ray*size).round(),Color(gold if j%2 else core,flash),2.0)
+	var head=Motion.swing_angle(phase)
+	var start=Motion.swing_angle(0.0)
+	var half_arc=(Motion.swing_angle(1.0)-start)*0.5
+	var rotation=e.angle+side*(start+half_arc)
+	var lead=(head-start)/(2.0*half_arc)
+	var tail=smoothstep(0.34,0.98,phase)
+	var span=lead-tail
+	if span<0.01:return
+	var base=g.player+sword_grip(phase,side)
+	var length=0.85*(SWORD.get_width()-11)
+	var radius=length+8.0+8.0*span
+	var wave=clampf(e.p.distance_to(e.hit)-8.0,radius+9.0,e.size)
+	var alpha=smoothstep(0.0,0.13,phase)*(1.0-smoothstep(0.50,0.98,phase))
+	var w=8+17*span
+	# Amber wake, saturated yellow blade and a thin, hot cutting edge.
+	crescent(g,base,rotation,side,half_arc,tail,lead,radius+3,w+13,Color("ff8c00",alpha*0.34))
+	crescent(g,base,rotation,side,half_arc,tail,lead,radius+1,w+4,Color("ffaa09",alpha*0.82))
+	crescent(g,base,rotation,side,half_arc,tail,lead,radius,w*0.90,Color(gold,alpha))
+	crescent(g,base,rotation,side,half_arc,tail,lead,radius-1,w*0.32,Color(core,alpha))
+	crescent(g,base,rotation,side,half_arc,tail+span*0.18,lead-span*0.06,radius-w-6,4,Color(gold,alpha))
+	crescent(g,base,rotation,side,half_arc,tail,lead-span*0.23,radius+7,2.5,Color(gold,alpha*0.88))
+	crescent(g,base,rotation,side,half_arc,tail+span*0.11,lead-span*0.09,wave,5,Color(gold,alpha*0.72))
+	var blade_dir=Vector2.from_angle(e.angle+side*head)
+	var tip=base+blade_dir*radius
+	var edge=base+blade_dir*16
+	g.draw_line(edge,tip,Color(gold,alpha*0.4),9,true)
+	g.draw_line(edge,tip,Color(gold,alpha),4,true)
+	g.draw_line(edge,tip,Color(core,alpha),1.5,true)
+	g.glow(tip,32,gold,alpha*0.64)
+	FX.spark(g,tip,10,Color(core,alpha))
+	# Small stepped flecks peel off the crescent without consuming gameplay RNG.
+	for j in 13:
+		var u=(j+0.4)/13.0
+		if u<tail or u>lead:continue
+		var dir=Vector2.from_angle(rotation+side*half_arc*(u*2-1))
+		var p=base+dir*(radius+6+(lead-u)*(18+j%5*6))
+		var tint=Color(core if j%3==0 else gold,alpha*0.9)
+		if j%4==0:FX.spark(g,p,4,tint)
+		else:g.diamond(p.round(),2+j%2,tint,true)
 
 static func white_slash(g,e,k):
 	var phase=1.0-k

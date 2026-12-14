@@ -12,6 +12,30 @@ func check(ok,detail):
 func _initialize():
 	call_deferred("run")
 
+func check_sheath():
+	for direction in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		g.start_run(1)
+		g.crates.clear()
+		g.enemies.clear()
+		var hit=g.player+direction*133
+		g.spawn(hit,3)
+		g.enemies[0].hp=300
+		g.cast(0)
+		var trails=g.fx.filter(func(f):return f.kind=="sheath")
+		check(trails.size()==1,"one sheath stroke per hit")
+		if trails.is_empty():continue
+		var trail=trails[0]
+		check(trail.color==Color("ffe11b") and trail.hit==hit,"yellow impact at target")
+		check(is_equal_approx(trail.life,g.motion.duration) and trail.side==g.facing,"sheath direction and timing")
+		check(Vector2.from_angle(trail.angle).is_equal_approx(direction),"sheath follows aim")
+		g._physics_process(0.14)
+		g.state="pause"
+		g._physics_process(0.5)
+		check(is_equal_approx(trail.time,0.14) and is_equal_approx(g.motion.phase,0.5),"pause holds sheath and motion together")
+		g.state="play"
+		g._physics_process(0.15)
+		check(not g.fx.has(trail) and g.motion.phase==1.0,"sheath fades with recovery")
+
 func run():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -21,7 +45,8 @@ func run():
 	var dwdb=g.Equipment.DWDB.get_image()
 	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
-	for i in 3:
+	for i in g.D.HEROES.size():
+		if i==g.D.TEXAS:g.hall="penguin"
 		g.profile(i)
 		g.deploy()
 		check(m.frame()==m.IDLE,"deploy rests")
@@ -44,6 +69,10 @@ func run():
 		check(m.moving and m.frame()==3 and g.facing==1,"backpedal while aiming")
 		g.attack()
 		check(m.frame()==m.WINDUP,"prepare")
+		if i==g.D.TEXAS:
+			check(g.fx.back().kind=="twin_slash" and g.fx.back().color==g.texas.GOLD_EDGE,"gold to white slash")
+			check(g.TexasFX.BLADES.all(func(b):return b.get_size()==Vector2(96,25)),"both sword textures")
+			check(g.WALK_SHEETS[i].get_size()==Vector2(1774,887) and g.PIVOTS[i].size()==8,"Texas animation sheet")
 		if i==1:
 			var sweep=g.fx.back()
 			check(sweep.kind=="sweep" and sweep.color==Color.WHITE,"white normal slash")
@@ -96,5 +125,6 @@ func run():
 		enemy.p+=dir*130
 		g.mon_tick(0.08)
 		check(g.mon.raise==0 and g.mon.cd<=0,"cancel raised claw out of reach")
+	check_sheath()
 	print("Animation assertions: ",checks,"  Failures: ",failures)
 	quit(int(failures>0))

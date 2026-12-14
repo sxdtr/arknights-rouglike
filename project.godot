@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="明日方舟 · 陷阵协议"
-config/version="0.7.2"
+config/version="0.10.0"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://art/portraits/amiya.png"
 

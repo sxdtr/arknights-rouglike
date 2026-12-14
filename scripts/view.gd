@@ -3,6 +3,7 @@ extends "res://scripts/game.gd"
 const EncounterFX=preload("res://scripts/encounter_fx.gd")
 const VFX=preload("res://scripts/pixel_fx.gd")
 const Equipment=preload("res://scripts/equipment.gd")
+const TexasFX=preload("res://scripts/texas_fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
 var halo = GradientTexture2D.new()
@@ -140,7 +141,8 @@ func room_color(kind):
 const WALK_SHEETS = [
 	preload("res://art/pixel/animations/amiya.png"),
 	preload("res://art/pixel/animations/chen.png"),
-	preload("res://art/pixel/animations/kaltsit.png")
+	preload("res://art/pixel/animations/kaltsit.png"),
+	preload("res://art/pixel/animations/texas.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -149,9 +151,11 @@ const PIVOTS = [
 	[Vector2(251,416),Vector2(697,416),Vector2(1141,416),Vector2(1584,416),
 	Vector2(247,865),Vector2(690,865),Vector2(1112,865),Vector2(1555,865)],
 	[Vector2(226,414),Vector2(671,414),Vector2(1113,414),Vector2(1559,414),
-	Vector2(226,860),Vector2(655,860),Vector2(1088,860),Vector2(1525,860)]
+	Vector2(226,860),Vector2(655,860),Vector2(1088,860),Vector2(1525,860)],
+	[Vector2(248,419),Vector2(694,418),Vector2(1139,419),Vector2(1582,418),
+	Vector2(247,867),Vector2(689,864),Vector2(1106,865),Vector2(1553,865)]
 ]
-const HEIGHTS = [432.0,410.0,405.0]
+const HEIGHTS = [432.0,410.0,405.0,398.0]
 
 func draw_operator(i,feet,height,face,mod,idle_lift):
 	var frame=motion.frame()
@@ -287,7 +291,11 @@ func enemy_sprite(e,foot,bob,mod):
 
 
 func actors():
+	if selected==D.TEXAS:TexasFX.field(self)
 	for effect in fx:
+		if effect.kind=="storm":TexasFX.storm(self,effect)
+		if effect.kind=="sword_rain":TexasFX.rain(self,effect)
+		if effect.kind=="drizzle":TexasFX.drizzle(self,effect)
 		if effect.kind=="frost":
 			var alpha=minf(effect.time,1.0)
 			draw_circle(effect.p,effect.size,Color(Leaders.ICE,0.23*alpha))
@@ -337,10 +345,7 @@ func actors():
 			var y=e.p.y-77
 			rect(x-11,y,22,8,GOLD)
 			for dx in [-11,-2,7]: rect(x+dx,y-5,5,6,GOLD)
-		if e.stun>0:
-			var height=([106,106,104,100,118,132,114][e.boss]-r+25) if boss else (99 if elite else 70)
-			EncounterFX.stars(self,e.p-Vector2(0,height),e.stun)
-		elif e.cd<0.32 and e.cd>0:
+		if e.stun<=0 and e.cd<0.32 and e.cd>0:
 			diamond(e.p+Vector2(0,-62 if not boss else -92),7,RED,true)
 	if not enemies.is_empty():
 		var target_e=nearest(player)
@@ -371,6 +376,9 @@ func actors():
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
 	Equipment.in_battle(self,direction,face,wobble)
+	for effect in fx:
+		if effect.kind=="sheath":Equipment.sheath_slash(self,effect,effect.time/effect.life)
+		if effect.kind=="twin_slash":TexasFX.swipe(self,effect,effect.time/effect.life)
 	if freeze_left>0:EncounterFX.crystal(self,true)
 	for b in bullets:
 		if b.style!="":
@@ -428,9 +436,6 @@ func actors():
 					draw_colored_polygon(edge,c)
 					draw_line(Vector2(x-5,-r*k*0.68),Vector2(x+12,end*0.86),Color(WHITE,k),3*k,true)
 				draw_set_transform(Vector2.ZERO)
-			"arc":
-				draw_arc(p,r*(1-k*0.32),a-1.69,a+1.69,30,c,10*k,true)
-				draw_arc(p,r*(1-k*0.26),a-1.3,a+1.3,30,Color(WHITE,k),4,true)
 			"ring":
 				draw_arc(p,r*(1-k*k),0,TAU,48,c,6*k,true)
 			"lane","cut","finisher":VFX.blade(self,effect,k)
@@ -442,6 +447,13 @@ func actors():
 					var pt=p+Vector2.from_angle(i*TAU/9)*(1-k)*r
 					rect(pt.x,pt.y,7*k,7*k,c)
 	if flash>0: draw_rect(SCREEN,Color(RED,flash))
+	# Keep the stun stars and timer legible above the slash.
+	for e in enemies:
+		if e.silence>0 or e.arts_down>0:
+			TexasFX.status(self,e,e.p-Vector2(0,e.r+26+(13 if room.kind=="elite" else 0)))
+		if e.stun<=0:continue
+		var height=([106,106,104,100,118,132,114][e.boss]-e.r+25) if e.boss>=0 else (99 if room.kind=="elite" else 70)
+		EncounterFX.stars(self,e.p-Vector2(0,height),e.stun)
 	EncounterFX.badge(self)
 
 func mini_map(origin,unit):
@@ -479,9 +491,10 @@ func hud():
 	label("生命 %d/%d"%[hp,max_hp],91,54,15,RED,true)
 	label("护甲 %d/%d"%[armor,max_armor],183,54,15,Color.SKY_BLUE,true)
 	if shield:label("护盾",293,54,15,WHITE,true)
+	var bar_start=maxi(166,104+ceili(bold.get_string_size(hero[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x))
 	for i in max_hp:
-		rect(166+i*14,14,11,13,RED if i<hp else Color("502d3c"))
-	var ax=173+14*max_hp
+		rect(bar_start+i*14,14,11,13,RED if i<hp else Color("502d3c"))
+	var ax=bar_start+7+14*max_hp
 	for i in max_armor:
 		rect(ax+i*12,14,9,13,Color.SKY_BLUE if i<armor else Color("32435e"))
 	if armor<max_armor:
@@ -493,7 +506,7 @@ func hud():
 	mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
-		mid("%d / 50"%mon.hp,826,54,16,WHITE,true)
+		mid("%d / %d"%[mon.hp,D.MON_HP],826,54,16,WHITE,true)
 	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
 	label("TAB  地图 / 暂停",894,54,15,GRAY)
 	mini_map(Vector2(1140,35),9)
@@ -504,11 +517,9 @@ func hud():
 		var col=tint if i<3 else GOLD
 		var cd=skill_cd[i-1] if i>0 else attack_time
 		var total=hero[9][i-1][1]/(1+stats[4]) if i>0 else hero[8]/attack_rate()
-		var charged=i==1 and selected==1
-		var ready=sheath_hits==5 if charged else cd<=0
-		var progress=sheath_hits/5.0 if charged else clampf(1-cd/total,0,1)
+		var ready=cd<=0
+		var progress=clampf(1-cd/total,0,1)
 		var status="按住" if i==0 else ("%.1f 秒"%cd if cd>0 else "就绪")
-		if charged:status="就绪" if ready else "%d / 5"%sheath_hits
 		rect(x,661,262,48,Color("202633"))
 		rect(x,661,42,44,col if ready else Color("414957"))
 		mid("JUIO"[i],x+21,691,21,INK if ready else WHITE,true)
@@ -518,20 +529,21 @@ func hud():
 		if i>0 and buffs[i-1]>0:
 			rect(x+25,625,212,25,Color(INK,0.92))
 			var active_text="生效中  %.1f 秒"%buffs[i-1]
-			if selected==2 and mon.is_empty():
-				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i==2 else "Mon3tr 已退场"
+			if selected==2 and (i==1 or mon.is_empty()):
+				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i<=2 else "Mon3tr 已退场"
 			mid(active_text,x+131,643,15,col,true)
 	if room.kind=="boss" and not room.cleared:
 		EncounterFX.boss_bar(self)
 
 const CATALOG=preload("res://art/items/catalog.png")
-func shop_icon(id,pos,width=78.0):
+func shop_icon(id,pos,width=78.0,canvas:CanvasItem=null):
+	if canvas==null:canvas=self
 	var box=Rect2(pos-Vector2.ONE*width/2,Vector2.ONE*width)
 	if id==-2:
-		draw_line(pos-Vector2(13,0),pos+Vector2(-3,11),GRAY,4)
-		draw_line(pos+Vector2(-3,11),pos+Vector2(17,-12),GRAY,4)
+		canvas.draw_line(pos-Vector2(13,0),pos+Vector2(-3,11),GRAY,4)
+		canvas.draw_line(pos+Vector2(-3,11),pos+Vector2(17,-12),GRAY,4)
 	elif item_icons.has(id):
-		draw_texture_rect(item_icons[id],box,false)
+		canvas.draw_texture_rect(item_icons[id],box,false)
 	else:
 		var cell=15 if id==-1 else id
 		var cols=[4,322,616,935,1249]
@@ -539,7 +551,7 @@ func shop_icon(id,pos,width=78.0):
 		var col=cell%4
 		var row=floori(cell/4.0)
 		var source=Rect2(cols[col],rows[row],cols[col+1]-cols[col],rows[row+1]-rows[row])
-		draw_texture_rect_region(CATALOG,box,source)
+		canvas.draw_texture_rect_region(CATALOG,box,source)
 
 func overlay():
 	draw_rect(SCREEN,Color(INK,0.86))
@@ -559,11 +571,10 @@ func overlay():
 				label(D.ITEMS[id][0]+"  × %d"%inventory.count(id),660+idx%2*254,357+floori(idx/2.0)*31,16,GOLD if id>=8 else WHITE)
 				idx+=1
 		mid("TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局",640,663,18,GRAY)
-	elif state in ["win","lost","abandon"]:
-		var title={"win":"全域通关","lost":"行动终止","abandon":"确定放弃本局？"}[state]
-		mid(title,640,297,46,GOLD if state=="win" else WHITE,true)
+	elif state=="abandon":
+		mid("确定放弃本局？",640,297,46,WHITE,true)
 		mid("%s     /     第 %02d 层     /     击败 %d     /     藏品 %d     /     %02d:%02d"%[hero[0],depth,kills,inventory.size(),floori(run_time/60),int(run_time)%60],640,368,21,WHITE)
-		mid("ENTER    放弃并返回选角           ESC    取消" if state=="abandon" else "ENTER    返回选角          R    再来一局",640,468,19,tint,true)
+		mid("ENTER    放弃并返回选角           ESC    取消",640,468,19,tint,true)
 	else:
 		var title="首领藏品"
 		var subtitle="选择一件稀有藏品，随后前往出口"

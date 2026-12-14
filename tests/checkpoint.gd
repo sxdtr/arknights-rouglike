@@ -32,6 +32,28 @@ func write_snapshot(g,record):
 	file.store_buffer(payload)
 	file.close()
 
+func chen_cooldown(g):
+	g.start_run(1)
+	g.enemies[0].p=g.player+Vector2.RIGHT*120
+	press(g,KEY_U)
+	g._physics_process(0.25)
+	g.depth=2
+	g.next_floor()
+	g.checkpoint.open(slot)
+	check(not g.checkpoint.data.has("sheath_hits"),"no hit counter in new snapshots")
+	g.skill_cd[0]=0
+	g.continue_run()
+	check(g.selected==1 and g.skill_cd[0]==9.75,"restore remaining sheath cooldown")
+	var old=g.checkpoint.data.duplicate(true)
+	old["sheath_hits"]=3
+	old.skill_cd[0]=0.0
+	write_snapshot(g,old)
+	g.checkpoint.open(slot)
+	g.continue_run()
+	g.enemies[0].p=g.player+Vector2.RIGHT*100
+	press(g,KEY_U)
+	check(not g.checkpoint.failed and g.skill_cd[0]==10,"legacy partial charge does not block sheath")
+
 func legacy(g):
 	g.start_run(1)
 	g.coins=99
@@ -135,7 +157,7 @@ func test():
 		g.hp=0
 		g._physics_process(0.01)
 		check(not FileAccess.file_exists(slot) and g.checkpoint.data.is_empty(),"death")
-	for i in 3:
+	for i in g.D.HEROES.size():
 		g.start_run(i)
 		for d in range(1,19):
 			g.depth=d
@@ -152,6 +174,7 @@ func test():
 	press(g,KEY_R)
 	press(g,KEY_ENTER)
 	check(not FileAccess.file_exists(slot),"abandon")
+	chen_cooldown(g)
 	legacy(g)
 	var f=FileAccess.open(slot,FileAccess.WRITE)
 	f.store_string("broken")

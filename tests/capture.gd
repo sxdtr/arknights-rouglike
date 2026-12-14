@@ -1,14 +1,243 @@
 extends SceneTree
 var g
+var failures=0
 func _initialize():
 	call_deferred("go")
 func snap(id):
+	g.queue_redraw()
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img = root.get_texture().get_image()
-	img.save_png(OS.get_environment("SHOTS")+"/"+id+".png")
+	if img.save_png(OS.get_environment("SHOTS")+"/"+id+".png")!=OK:
+		failures+=1
+		printerr("FAIL: could not save ",id)
+	return img
+
+func same_region(a,b,rect):
+	return a.get_region(rect).get_data()==b.get_region(rect).get_data()
+
+func check_hover(base,hot,side):
+	var area=Rect2i(g.Halls.guide_rect(side))
+	var gain=Vector3.ZERO
+	for y in range(area.position.y,area.end.y,2):
+		for x in range(area.position.x,area.end.x,2):
+			var d=hot.get_pixel(x,y)-base.get_pixel(x,y)
+			gain+=Vector3(d.r,d.g,d.b)
+	if gain[gain.min_axis_index()]<12 or not same_region(base,hot,Rect2i(g.Halls.guide_rect(-side))):
+		printerr("FAIL: expected brighter white guide only on side ",side)
+		failures+=1
+
+func tap_key(code):
+	var event=InputEventKey.new()
+	event.keycode=code
+	event.pressed=true
+	g._input(event)
+
+func capture_halls():
+	# Freeze the ambient animation for exact before/after hover comparisons.
+	g.set_process(false)
+	var left=g.Halls.guide_rect(-1).get_center()
+	var right=g.Halls.guide_rect(1).get_center()
+	var base=await snap("select")
+	g.mouse_over(right)
+	var hover=await snap("select_hover")
+	check_hover(base,hover,1)
+	g.mouse_over(left)
+	hover=await snap("select_left_hover")
+	check_hover(base,hover,-1)
+	g.click(left)
+	await snap("lungmen_notice")
+	tap_key(KEY_S)
+	var last_choice=g.selected
+	tap_key(KEY_D)
+	g._process(0.5)
+	if g.hall!="penguin" or g.selected!=g.D.TEXAS or not g.roster().has(g.D.TEXAS):
+		printerr("FAIL: D did not select the safehouse operator")
+		failures+=1
+	var penguin=await snap("penguin")
+	g.mouse_over(left)
+	g._process(0.6)
+	var returning=await snap("penguin_return")
+	for lights in [Rect2i(185,42,237,53),Rect2i(950,133,129,57),Rect2i(816,140,50,55),Rect2i(538,110,35,74)]:
+		if same_region(penguin,returning,lights):
+			printerr("FAIL: missing ambient light in ",lights)
+			failures+=1
+	g.click(Vector2(294,258))
+	g.tick_camera(1.0)
+	await snap("operator3")
+	g.deploy()
+	g.tick_camera(1.0)
+	g.set_physics_process(false)
+	for i in 34:g.step_deck(Vector2.RIGHT,1.0/60)
+	await snap("texas_walk")
+	g.back()
+	g.tick_camera(1.0)
+	g.set_physics_process(true)
+	tap_key(KEY_A)
+	g._process(0.5)
+	await snap("select_return")
+	g.set_process(true)
+	if g.hall!=g.Halls.HOME or g.state!="select" or g.selected!=last_choice:
+		printerr("FAIL: hall return before portraits")
+		failures+=1
+
+func capture_visit():
+	g.set_physics_process(false)
+	g.deck_pos=Vector2(1034,409)
+	await snap("deck_passage")
+	tap_key(KEY_E)
+	g._process(0.5)
+	for i in 42:g.step_deck(Vector2.RIGHT,1.0/60)
+	await snap("penguin_walk")
+	var dest=Vector2(640,265)
+	for i in 90:
+		if g.deck_pos.distance_to(dest)<=5:break
+		g.step_deck(g.deck_pos.direction_to(dest),1.0/60)
+	g.step_deck(Vector2.ZERO,0)
+	await snap("penguin_door")
+	if g.hall!="penguin" or not g.near_door() or g.state!="deck":
+		printerr("FAIL: safehouse visit")
+		failures+=1
+	tap_key(KEY_E)
+	if g.state!="play" or g.depth!=1:
+		printerr("FAIL: safehouse departure")
+		failures+=1
+	print("Hall render checks: ",failures," failures")
+
+func texas_room():
+	g.start_run(g.D.TEXAS)
+	g.message_time=0
+	g.hurt_time=0
+	g.crates=g.crates.filter(func(c):return c.distance_to(g.player)>275)
+	g.enemies.clear()
+	for p in [Vector2(91,14),Vector2(-134,-58),Vector2(-65,149),Vector2(112,-142),Vector2(205,76)]:
+		g.spawn(g.player+p,3)
+		var e=g.enemies.back()
+		e.hp=680
+		e.max=680
+		e.cd=9
+	g.target()
+
+func advance(frames):
+	for i in frames:g._physics_process(1.0/60)
+
+func capture_texas():
+	g.set_process(false)
+	texas_room()
+	await snap("texas_idle")
+	tap_key(KEY_J)
+	advance(6)
+	await snap("texas_basic")
+	texas_room()
+	tap_key(KEY_U)
+	advance(19)
+	tap_key(KEY_J)
+	advance(6)
+	await snap("texas_silence")
+	texas_room()
+	tap_key(KEY_I)
+	advance(12)
+	await snap("texas_storm")
+	advance(27)
+	tap_key(KEY_J)
+	advance(4)
+	await snap("texas_red")
+	advance(8)
+	await snap("texas_blue")
+	texas_room()
+	tap_key(KEY_O)
+	advance(19)
+	await snap("texas_rain")
+	advance(23)
+	await snap("texas_fade")
+	advance(17)
+	g.player+=Vector2(106,0)
+	advance(17)
+	await snap("texas_follow")
+	g.hp=0
+	g._physics_process(0.016)
+	await snap("texas_results")
+	g.set_process(true)
+
+func capture_sheath():
+	for side in [1,-1]:
+		g.start_run(1)
+		g.message_time=0
+		g.hurt_time=0
+		g.enemies.clear()
+		g.crates=g.crates.filter(func(box):return box.distance_to(g.player)>248)
+		g.spawn(g.player+Vector2(132*side,0),3)
+		g.enemies[0].hp=200
+		g.enemies[0].max=200
+		g.target()
+		if side==1:await snap("sheath_ready")
+		tap_key(KEY_U)
+		if side==1:await snap("sheath_cast")
+		for i in 8:g._physics_process(1.0/60)
+		var img=await snap("sheath_right" if side==1 else "sheath_left")
+		var yellow=0
+		for dx in range(57,202,2):
+			for dy in range(-162,153,2):
+				var color=img.get_pixel(int(g.player.x)+side*dx,int(g.player.y)+dy)
+				if color.r>0.90 and color.g>0.78 and color.b<0.32:yellow+=1
+		if yellow<180:
+			printerr("FAIL: missing yellow sheath trail on side ",side)
+			failures+=1
+		print("Yellow sheath samples on side ",side,": ",yellow)
+
+func capture_results():
+	g.start_run(0)
+	g.depth=g.D.total_floors()
+	g.zone=g.D.theme_index(g.depth)
+	g.kills=286
+	g.run_time=2557.8
+	g.coins=139
+	g.inventory=[0,2,0,8,4,7,3,4,10,6,2,9,5,0,11,1,12,14,7,7]
+	g.depth+=1
+	g.next_floor()
+	var top=await snap("win")
+	g.results.scroll_to(366)
+	var mid_scroll=await snap("win_scroll")
+	g.results.scroll_to(g.results.max_scroll)
+	var bottom=await snap("win_bottom")
+	g.state="lost"
+	var failed=await snap("lost")
+	# Compare actual rendered pixels. Only the title is allowed to change.
+	if not same_region(top,failed,Rect2i(0,130,1280,590)):
+		printerr("FAIL: result layout changed between outcomes")
+		failures+=1
+	# Test a partially visible row at each edge, not just aligned rows.
+	for other in [mid_scroll,bottom]:
+		for rect in [Rect2i(0,0,1280,198),Rect2i(0,674,1280,46),Rect2i(0,198,512,476),Rect2i(964,198,16,476),Rect2i(991,198,289,476)]:
+			if not same_region(top,other,rect):
+				printerr("FAIL: overflow outside scroll panel ",rect)
+				failures+=1
+		if same_region(top,other,Rect2i(g.results.VIEW)):
+			printerr("FAIL: scroll did not move rendered content")
+			failures+=1
+	g.start_run(1)
+	g.depth=2
+	g.kills=13
+	g.run_time=129.4
+	g.coins=19
+	g.hp=0
+	g._physics_process(0.01)
+	await snap("lost_empty")
+	g.start_run(2)
+	g.depth=12
+	g.kills=154
+	g.run_time=1802.0
+	g.coins=31
+	g.inventory=[6,2,10,6]
+	g.hp=0
+	g._physics_process(0.01)
+	g.results.update_pointer(g.results.RETURN_BUTTON.get_center())
+	await snap("lost_hover")
+	print("Results render checks: ",failures," failures")
+
 func go():
+	root.size=Vector2i(1280,720)
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.muted=true
@@ -23,7 +252,7 @@ func go():
 	g.back()
 	g.title_action(0)
 	g.opening=0
-	await snap("select")
+	await capture_halls()
 	for i in 3:
 		g.profile(i)
 		g.tick_camera(1.0)
@@ -37,8 +266,7 @@ func go():
 	await snap("deck")
 	g.deck_pos=Vector2(640,265)
 	await snap("door")
-	g.set_physics_process(false)
-	g.start_run(0)
+	await capture_visit()
 	g.message_time=0
 	g.hurt_time=0
 	for i in 28: g._physics_process(0.016)
@@ -58,8 +286,7 @@ func go():
 	g.enemies[1].p=Vector2(644,303)
 	g.enemies[0].hp=190
 	g.enemies[0].max=190
-	g.sheath_hits=5
-	g.cast(0)
+	tap_key(KEY_U)
 	g.cast(1)
 	for i in 5:g._physics_process(1.0/60)
 	await snap("chen")
@@ -155,7 +382,6 @@ func go():
 	g.player=Vector2(378,418)
 	g.spawn(Vector2(530,373),3,-1,3)
 	g.spawn(Vector2(842,360),4,-1,4)
-	g.sheath_hits=5
 	g.cast(0)
 	g.strike(g.enemies.back(),500,g.Damage.TRUE)
 	for j in 64:g._physics_process(1.0/60)
@@ -199,6 +425,9 @@ func go():
 			g.attack()
 			for j in 6:g._physics_process(1.0/60)
 			await snap("slash_left")
+	await capture_sheath()
+	await capture_texas()
+	await capture_results()
 	g.music.stop()
 	await create_timer(0.25).timeout
-	quit()
+	quit(int(failures>0))

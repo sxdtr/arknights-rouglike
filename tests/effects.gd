@@ -108,13 +108,12 @@ func attacks():
 	g.projectile(g.player+Vector2(60,0),Vector2.RIGHT,200,1,true,g.WHITE)
 	g.attack()
 	verify(g.bullets.size()==4 and g.bullets.back().ally and not g.bullets.any(func(b):return b.p==g.player+Vector2(70,0)),"clear only front enemy shots")
-	g.sheath_hits=5
 	e.p=g.player+Vector2.RIGHT*(171+e.r+1)
 	g.cast(0)
-	verify(e.stun==0 and g.sheath_hits==5,"keep charge if out of reach")
+	verify(e.stun==0 and g.skill_cd[0]==0,"out of reach does not start cooldown")
 	e.p.x-=2
 	g.cast(0)
-	verify(e.stun==3 and g.sheath_hits==0,"extended sheath reach")
+	verify(e.stun==3 and g.skill_cd[0]==10,"extended sheath reach and cooldown")
 	g.cast(1)
 	verify(g.fx.any(func(f):return f.kind=="lane"),"blade lane")
 	g.cast(2)

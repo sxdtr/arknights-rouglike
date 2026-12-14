@@ -1,7 +1,10 @@
 extends "res://scripts/view.gd"
 
 const SKY = preload("res://art/menu/horizon.png")
-const CABIN = preload("res://art/menu/cabin.png")
+const Halls = preload("res://scripts/halls.gd")
+const HIT_BACK = -2
+const HIT_LEFT = -3
+const HIT_RIGHT = -4
 const MENU = ["title","settings","select","profile","deck"]
 const TITLE_ACTIONS = ["开始游戏","继续游戏","设置","退出游戏"]
 const SETTINGS = ["音乐音量","音效音量","全屏显示","镜头动效"]
@@ -19,14 +22,17 @@ const HOME = Vector2(640,360)
 const INFO = [
 	"普攻造成法术伤害，奇美拉无视防御。",
 	"普攻可清除前方敌弹，鞘击可远距眩晕。",
-	"Mon3tr 继承攻击，50 生命，双指令叠加。"
+	"Mon3tr 继承攻击，150 生命，指令可叠加。",
+	"双剑普攻可清除前方敌弹，擅长范围控制。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
 	"chen": Rect2(146,0,570,1024),
-	"kaltsit": Rect2(700,48,674,1900)
+	"kaltsit": Rect2(700,48,674,1900),
+	"texas": Rect2(330,0,1536,2020)
 }
 
+var results=preload("res://scripts/results.gd").new()
 var menu_item=0
 var option=0
 var hover=-1
@@ -37,6 +43,13 @@ var camera_to=HOME
 var camera_start=0.0
 var camera_goal=0.0
 var camera_t=1.0
+var hall=Halls.HOME
+var hall_choices={}
+var previous_hall=Halls.HOME
+var previous_foot=Vector2.ZERO
+var hall_slide=0.0
+var slide_direction=0
+var pending_pointer=Vector2(-1,-1)
 var deck_pos=Vector2.ZERO
 var deck_facing=1
 var opening=0.0
@@ -46,6 +59,7 @@ var pref_enabled=false
 
 func _ready():
 	super()
+	add_child(results)
 	pref_enabled=DisplayServer.get_name()!="headless" and OS.get_environment("SHOTS").is_empty() and not OS.get_cmdline_args().has("--quit-after")
 	if pref_enabled:
 		if not OS.get_cmdline_args().has("--script"):checkpoint.open("user://floor.save")
@@ -114,20 +128,91 @@ func tick_camera(dt):
 	focus=lerpf(camera_start,camera_goal,eased)
 	camera_pos=camera_from.lerp(camera_to,eased)
 
+func roster():
+	return Halls.ROOMS[hall].operators
+
+func hall_selection():
+	var residents=roster()
+	if residents.is_empty():return -1
+	var saved=hall_choices.get(hall,-1)
+	return saved if residents.has(saved) else residents.keys()[0]
+
+func guides_visible():
+	return state in ["select","deck"] and focus<0.08 and not replace_prompt and hall_slide<=0.0
+
+func near_passage():
+	if state!="deck" or not guides_visible():return 0
+	if absf(deck_pos.y-Halls.GUIDE_Y)>110 or absf(deck_pos.x-HOME.x)<388:return 0
+	var side=signi(int(deck_pos.x-HOME.x))
+	return side if Halls.ROOMS[hall].links.has(side) else 0
+
+func switch_hall(side):
+	if not guides_visible():return
+	var destination=Halls.ROOMS[hall].links.get(side)
+	if destination==null:return
+	var next=Halls.ROOMS[destination]
+	if next.art==null:
+		toast(next.title+"区域筹备中")
+		sound("step")
+		return
+	if state=="select" and roster().has(selected):
+		hall_choices[hall]=selected
+	previous_hall=hall
+	previous_foot=deck_pos
+	hall=destination
+	slide_direction=side
+	hall_slide=Halls.SLIDE_TIME if smooth_camera else 0.0
+	pending_pointer=Vector2(-1,-1)
+	message_time=0.0
+	hover=-1
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	move_camera(HOME,0.0)
+	tick_camera(1.0)
+	if state=="deck":
+		# Enter just inside the opposite passage without covering its sign.
+		deck_pos=Vector2(HOME.x-side*287,Halls.GUIDE_Y+42)
+		deck_facing=side
+		motion.reset()
+	else:
+		selected=hall_selection()
+	sound("gate",-15.0)
+
 func browse():
+	if state!="profile":
+		hall=Halls.HOME
+		if state in ["deck","win","lost"] and not roster().has(selected):
+			for id in Halls.ROOMS:
+				if Halls.ROOMS[id].operators.has(selected):
+					hall=id
+					break
+	if not roster().has(selected):selected=hall_selection()
+	hall_slide=0.0
+	message_time=0.0
 	transition("select")
 	motion.reset()
 	move_camera(HOME,0.0)
 
+func cycle_operator(step):
+	var ids=roster().keys()
+	if ids.size()<2:return
+	var index=ids[posmod(ids.find(selected)+step,ids.size())]
+	if state=="profile":
+		profile(index)
+	else:
+		selected=index
+		sound("step")
+
 func profile(index):
+	if not roster().has(index):return
 	transition("profile")
-	selected=posmod(index,3)
+	selected=index
 	sound("step")
-	move_camera(SPOTS[selected]-Vector2(0,55),1.0)
+	move_camera(roster()[selected]-Vector2(0,55),1.0)
 
 func deploy():
+	if not roster().has(selected):return
 	transition("deck")
-	deck_pos=SPOTS[selected]
+	deck_pos=roster()[selected]
 	deck_facing=-1 if selected==2 else 1
 	motion.reset()
 	move_camera(HOME,0.0)
@@ -150,6 +235,11 @@ func title_action(index):
 		3: get_tree().quit()
 
 func back():
+	if state=="select" and hall!=Halls.HOME:
+		var side=Halls.ROOMS[hall].links.find_key(Halls.HOME)
+		if side!=null:switch_hall(side)
+		else:browse()
+		return
 	sound("step")
 	match state:
 		"profile","deck":browse()
@@ -165,6 +255,11 @@ func setting_row(i):
 	return Rect2(430,212+i*72,420,60)
 
 func hit(p):
+	if hall_slide>0 or replace_prompt:return -1
+	if guides_visible():
+		for side in Halls.ROOMS[hall].links:
+			if Halls.guide_rect(side).has_point(p):
+				return HIT_LEFT if side<0 else HIT_RIGHT
 	match state:
 		"title":
 			for i in 4:
@@ -175,30 +270,36 @@ func hit(p):
 			for i in 4:
 				if setting_row(i).has_point(p) and (i>=2 or p.x>=576):return i
 		"select":
-			if CROSS.has_point(p):return 3
-			for i in 3:
-				var a=world(SPOTS[i])
+			if CROSS.has_point(p):return HIT_BACK
+			for i in roster():
+				var a=world(roster()[i])
 				if Rect2(a+Vector2(-62,-139),Vector2(124,150)).has_point(p):return i
 		"profile":
-			if CROSS.has_point(p):return 3
+			if CROSS.has_point(p):return HIT_BACK
 			if focus<0.99:return -1
-			if PREV.has_point(p):return 1
-			if NEXT.has_point(p):return 2
+			if roster().size()>1:
+				if PREV.has_point(p):return 1
+				if NEXT.has_point(p):return 2
 			if ACCEPT.has_point(p):return 0
 		"deck":
-			if CROSS.has_point(p):return 3
+			if CROSS.has_point(p):return HIT_BACK
 	return -1
 
 func mouse_over(p):
 	hover=hit(p)
 	if state=="title" and hover>=0:menu_item=hover
 	if state=="settings" and hover>=0:option=hover
-	if state=="select" and hover in [0,1,2]:selected=hover
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover>=0 else Input.CURSOR_ARROW)
+	if state=="select" and hover>=0:selected=hover
+	update_cursor()
+
+func update_cursor():
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover!=-1 or near_passage()!=0 else Input.CURSOR_ARROW)
 
 func click(p):
 	mouse_over(p)
 	var item=hover
+	if item==HIT_BACK:back()
+	elif item in [HIT_LEFT,HIT_RIGHT]:switch_hall(-1 if item==HIT_LEFT else 1)
 	if item<0:return
 	match state:
 		"title":title_action(item)
@@ -208,16 +309,12 @@ func click(p):
 				dragging=item
 				adjust(item,0,roundi((p.x-588)/19.0))
 			else:adjust(item)
-		"select":
-			if item==3:back()
-			else:profile(item)
+		"select":profile(item)
 		"profile":
 			match item:
 				0:deploy()
-				1:profile(selected-1)
-				2:profile(selected+1)
-				3:back()
-		"deck":back()
+				1:cycle_operator(-1)
+				2:cycle_operator(1)
 
 func _input(event):
 	if replace_prompt:
@@ -233,6 +330,18 @@ func _input(event):
 			super(event)
 			if event.keycode==KEY_F11:store_preferences()
 			return
+	if hall_slide>0:
+		if event is InputEventMouseMotion:pending_pointer=event.position
+		return
+	if results.visible:
+		if results.handle_input(event):
+			browse()
+			opening=0.0
+			tick_camera(1.0)
+			sound("step")
+		elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_R:
+			start_run(selected)
+		return
 	if state not in MENU:
 		super(event)
 		if state=="select":browse()
@@ -256,7 +365,7 @@ func _input(event):
 	if not (event is InputEventKey and event.pressed and not event.echo):return
 	var key=event.keycode
 	hover=-1
-	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	update_cursor()
 	if key==KEY_ESCAPE:
 		back()
 		return
@@ -276,20 +385,26 @@ func _input(event):
 				if option==4:back()
 				elif option>=2:adjust(option)
 		"select","profile":
-			if key in [KEY_1,KEY_2,KEY_3]:profile(key-KEY_1)
+			# Navigation stays available even in a hall without residents.
+			if state=="select" and key in [KEY_A,KEY_D]:
+				switch_hall(side)
+				return
+			var ids=roster().keys()
+			if ids.is_empty():return
+			if key>=KEY_1 and key<=KEY_9:
+				if key-KEY_1<ids.size():profile(ids[key-KEY_1])
 			elif side or step:
-				var index=posmod(selected+(side if side else step),3)
-				if state=="profile":profile(index)
-				else:
-					selected=index
-					sound("step")
+				cycle_operator(side if side else step)
 			elif confirm:
 				if state=="select":profile(selected)
 				else:deploy()
 		"deck":
-			if key==KEY_E and near_door():
+			if key==KEY_E and near_passage():
+				switch_hall(near_passage())
+			elif key==KEY_E and near_door():
 				if not checkpoint.data.is_empty():
 					replace_prompt=true
+					update_cursor()
 					return
 				transition("play")
 				start_run(selected)
@@ -301,9 +416,17 @@ func _process(dt):
 	if state in MENU:
 		tick_camera(dt)
 		opening=maxf(0,opening-dt)
+		if hall_slide>0:
+			hall_slide=maxf(0.0,hall_slide-dt)
+			if state=="deck":motion.travel(302.0*dt if hall_slide>0 else 0.0)
+			if hall_slide<=0 and pending_pointer.x>=0:mouse_over(pending_pointer)
 	super(dt)
 
 func _draw():
+	if results.visible:
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		results.draw_shell()
+		return
 	if state not in MENU:
 		super()
 		return
@@ -425,7 +548,7 @@ func settings_view():
 	mid("← → 调整     ·     自动保存     ·     ESC 返回",640,610,15,GRAY)
 
 # All deck positions are measured at the character's feet in the unzoomed cabin.
-const SPOTS=[Vector2(287,365),Vector2(580,541),Vector2(974,376)]
+const SPOTS=Halls.ROOMS[Halls.HOME].operators
 const DOOR=Vector2(640,218)
 
 func world(p):
@@ -438,7 +561,7 @@ func _physics_process(dt):
 	if state!="deck":
 		super(dt)
 		return
-	if replace_prompt:return
+	if replace_prompt or hall_slide>0:return
 	var walk=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	walk+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	step_deck(walk,dt)
@@ -453,8 +576,10 @@ func step_deck(direction,dt):
 	# Cabinets flank the central deck. The threshold is recessed into the back wall.
 	pos=pos.clamp(Vector2(165,247),Vector2(1115,652))
 	if absf(pos.x-DOOR.x)>85:pos.y=maxf(pos.y,270)
+	var old_passage=near_passage()
 	motion.travel(deck_pos.distance_to(pos))
 	deck_pos=pos
+	if near_passage()!=old_passage:update_cursor()
 
 func marker(p,col):
 	var pulse=sin(clock*4)*3 if smooth_camera else 0.0
@@ -462,14 +587,11 @@ func marker(p,col):
 	draw_colored_polygon(PackedVector2Array([point+Vector2(-11,-12),point+Vector2(11,-12),point]),col)
 	draw_line(point+Vector2(-11,-17),point+Vector2(11,-17),col,2)
 
-func deck_actor(i,z):
+func deck_actor(i,z,pos,active):
 	var h=D.HEROES[i]
 	var color=Color(h[5])
 	var controlling=state=="deck" and i==selected
-	var foot=actor_foot(i)
-	var pos=world(foot)
 	var dir=deck_facing if controlling else (-1 if i==2 else 1)
-	var active=i==selected
 	var idle=sin(clock*2.8+i)*1.6 if smooth_camera else 0.0
 	var bob=0.0 if controlling and motion.moving else idle
 	var sz=131 if active and state=="select" else 123
@@ -496,41 +618,68 @@ func deck_actor(i,z):
 	if controlling and focus<0.05 and not near_door():
 		marker(pos-Vector2(0,128),color)
 
-func actor_foot(i):
-	return deck_pos if state=="deck" and i==selected else SPOTS[i]
-
 func cross_view():
-	var selected_x=hover==3
+	var selected_x=hover==HIT_BACK
 	plate(CROSS,ORANGE if selected_x else Color(BLACK,0.92),8)
 	var p=CROSS.get_center()
 	for i in [1,-1]:
 		var v=Vector2(10,10*i)
 		draw_line(p-v,p+v,BLACK if selected_x else WHITE,3,true)
 
-func cabin_view():
+func draw_hall(id,offset):
+	var room_data=Halls.ROOMS[id]
 	var z=1.0+focus*1.75
-	draw_rect(SCREEN,BLACK)
-	draw_texture_rect(CABIN,Rect2(world(Vector2.ZERO),SCREEN.size*z),false)
-	var pulse=sin(clock*3) if smooth_camera else 0.0
-	for light in [Vector2(470,135),Vector2(810,135),Vector2(640,30)]:
-		glow(world(light),z*64,ORANGE,0.22+0.07*pulse)
-	glow(world(Vector2(1127,226)),z*51,MINT,0.18+0.05*pulse)
+	draw_texture_rect(room_data.art,Rect2(world(Vector2.ZERO)+offset,SCREEN.size*z),false)
+	Halls.light_room(self,id,offset,z)
 	if focus>0:
 		draw_rect(SCREEN,Color(BLACK,0.48*focus))
-	var order=[0,1,2]
-	order.sort_custom(func(a,b):return actor_foot(a).y<actor_foot(b).y)
+	if guides_visible():
+		var close=near_passage()
+		for side in room_data.links:
+			var dest=Halls.ROOMS[room_data.links[side]]
+			var hot=close==side or hover==(HIT_LEFT if side<0 else HIT_RIGHT)
+			Halls.draw_guide(self,side,dest.guide,hot)
+	# A visiting operator walks independently of this room's resident roster.
+	var feet=room_data.operators.duplicate()
+	if state=="deck":
+		if hall_slide>0:feet.erase(selected)
+		else:feet[selected]=deck_pos
+	# Keep the outgoing hall's own highlight until it leaves the screen.
+	var active_id=hall_choices.get(id,-1) if state=="select" and id!=hall else selected
+	var order=feet.keys()
+	order.sort_custom(func(a,b):return feet[a].y<feet[b].y)
 	for i in order:
-		if (focus>0.4 and i!=selected):continue
-		deck_actor(i,z)
+		if focus>0.4 and i!=selected:continue
+		deck_actor(i,z,world(feet[i])+offset,i==active_id)
+
+func cabin_view():
+	draw_rect(SCREEN,BLACK)
+	if hall_slide>0:
+		var progress=smoothstep(0.0,1.0,1.0-hall_slide/Halls.SLIDE_TIME)
+		var distance=Vector2.RIGHT*SCREEN.size.x*slide_direction
+		var offset=-(progress*distance).round()
+		draw_hall(previous_hall,offset)
+		draw_hall(hall,offset+distance)
+		draw_rect(SCREEN,Color(BLACK,0.2*sin(PI*progress)))
+		# During the pan the controlled operator crosses the join exactly once.
+		if state=="deck":deck_actor(selected,1.0,previous_foot.lerp(deck_pos,progress),true)
+		return
+	draw_hall(hall,Vector2.ZERO)
 	if state=="profile":
 		if focus>0.6:details()
 	elif focus<0.08:
 		if state=="deck":
 			door_prompt()
 		else:
-			plate(Rect2(423,23,434,58),Color(BLACK,0.91))
-			mid("选择出战干员",640,62,27,PAPER,true)
-			footer("点击干员查看详情      /      A  D  切换      ENTER  查看      ESC  返回")
+			plate(Rect2(459,23,362,58),Color(BLACK,0.92))
+			mid(Halls.ROOMS[hall].title,640,62,27,PAPER,true)
+			if roster().is_empty():
+				footer("暂无驻场干员      /      按 A 或点击左侧箭头返回罗德舰舱")
+			else:
+				footer("A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情")
+		if message_time>0 and not replace_prompt:
+			plate(Rect2(476,595,328,45),Color(BLACK,0.95),8)
+			mid(message,640,624,19,PAPER,true)
 	cross_view()
 
 func footer(s):
@@ -549,7 +698,12 @@ func door_prompt():
 	for j in 2:
 		var tip=DOOR+Vector2(0,-75+j*16-(sin(clock*4)*4 if smooth_camera else 0.0))
 		draw_polyline(PackedVector2Array([tip+Vector2(-14,10),tip,tip+Vector2(14,10)]),col,4,true)
-	footer("WASD  移动      /      走到上方舱门按 E 出击      /      ESC  重新选人")
+	var side=near_passage()
+	if side:
+		var guide=Halls.ROOMS[Halls.ROOMS[hall].links[side]].guide
+		footer("E   "+"".join(guide)+"      /      WASD  移动      /      ESC  重新选人")
+	else:
+		footer("WASD  移动    /    靠近舱门按 E 出击    /    侧边按 E 切换大厅    /    ESC  选人")
 
 func details():
 	var h=D.HEROES[selected]
@@ -563,13 +717,13 @@ func details():
 	for i in 13:
 		rect(x+16,132+i*40,12 if i%3==0 else 5,2,Color(c,0.62))
 	var src=ART[h[4]]
-	var w=568.0*src.size.x/src.size.y
-	draw_texture_rect_region(portraits[h[4]],Rect2(x+180-w*0.5,105,w,568),src)
+	var size=src.size*minf(568.0/src.size.y,350.0/src.size.x)
+	draw_texture_rect_region(portraits[h[4]],Rect2(Vector2(x+180,389)-size/2,size),src)
 	plate(Rect2(437,49,406,113),Color(BLACK,0.9))
 	rect(437,49,370,3,c)
 	mid(h[0],640,109,43,WHITE,true)
 	mid(h[1]+"     /     "+h[2]+"     /     "+h[3],640,142,19,c,true)
-	for j in 2:
+	for j in (2 if roster().size()>1 else 0):
 		var box=[PREV,NEXT][j]
 		plate(box,c if hover==j+1 else Color(BLACK,0.84),7)
 		arrow(box.get_center(),-1 if j==0 else 1,BLACK if hover==j+1 else WHITE,13)
@@ -592,11 +746,12 @@ func details():
 		mid("UIO"[j],right+36,y+40,20,BLACK,true)
 		label(skill[0],right+66,y+40,19,PAPER,true)
 		if j==2:label("终结技",right+185,y+39,14,ORANGE,true)
-		var cd="命中充能" if skill[1]==0 else str(skill[1]).trim_suffix(".0")+" 秒"
+		var cd=str(skill[1]).trim_suffix(".0")+" 秒"
 		label(cd,right+241,y+38,15,accent,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 		var lines=skill[2].split("\n")
 		for line in lines.size():
-			label(lines[line],right+19,y+78+line*24,16,Color("d7e2ec"))
+			var baseline=65+line*23 if lines.size()>2 else 78+line*24
+			label(lines[line],right+19,y+baseline,16,Color("d7e2ec"))
 	var btn=Rect2(right,ACCEPT.position.y,350,76)
 	plate(btn,PAPER if hover==0 else c,15)
 	label("确定选择",right+32,632,28,BLACK,true)

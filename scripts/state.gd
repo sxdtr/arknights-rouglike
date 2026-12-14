@@ -23,11 +23,17 @@ var bold = SystemFont.new()
 var portraits = {
 	"amiya":preload("res://art/portraits/amiya.png"),
 	"chen":preload("res://art/portraits/chen.png"),
-	"kaltsit":preload("res://art/portraits/kaltsit.png")
+	"kaltsit":preload("res://art/portraits/kaltsit.png"),
+	"texas":preload("res://art/portraits/texas.png")
 }
 var music_level = 8
 var effects_level = 8
-var state = "title"
+signal state_changed
+var state = "title":
+	set(value):
+		if value==state:return
+		state=value
+		state_changed.emit()
 var clock = 0.0
 var selected = 0
 var choice = 0
@@ -62,7 +68,6 @@ var attack_time = 0.0
 var skill_cd = [0.0,0.0,0.0]
 var hurt_time = 0.0
 var buffs = [0.0,0.0,0.0]
-var sheath_hits = 0
 var burst_left = 0
 var burst_wait = 0.0
 var slash_target = null
