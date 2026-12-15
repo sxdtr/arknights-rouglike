@@ -2,6 +2,9 @@ extends RefCounted
 
 const D=preload("res://scripts/data.gd")
 const STORM_RADIUS=4.0*D.BODY
+const STORM_DELAY=0.30
+const STORM_SWEEP=0.20
+const STORM_LIFE=1.50
 const RAIN_RADIUS=5.0*D.BODY
 const RED_EDGE=Color("ff214b")
 const BLUE_EDGE=Color("288aff")
@@ -11,6 +14,7 @@ const GOLD_EDGE=Color("ffbf43")
 # the operator through doors and are already saved in the floor checkpoint.
 var follow_wait=0.0
 var follow_damage=0.0
+var follow_span=0.0
 var hand=0
 var next_hand=0
 var action=""
@@ -26,7 +30,8 @@ func attack(g):
 	var paired=g.buffs[1]>0
 	var power=g.attack_power()
 	if paired:
-		follow_wait=g.attack_time*0.5
+		follow_span=g.attack_time*0.5
+		follow_wait=follow_span
 		follow_damage=power
 		next_hand=0
 	slash(g,paired,power,g.attack_time*(0.50 if paired else 0.82))
@@ -51,7 +56,7 @@ func tick_combo(g,dt):
 	if g.action_locked():return
 	# Both strokes belong to one basic attack, but the second can retarget.
 	g.target()
-	slash(g,true,follow_damage,g.attack_time*0.5)
+	slash(g,true,follow_damage,follow_span)
 
 func cast(g,slot):
 	match slot:
@@ -61,15 +66,15 @@ func cast(g,slot):
 			g.add_effect("drizzle",g.player,GOLD_EDGE,86,0.54)
 		1:
 			action="storm"
+			hand=0
 			# Only the opening impact deals area damage. Its two trails stay
 			# at this world position, with no further collision or damage.
 			var power=2.0*g.skill_power()
-			g.add_effect("storm",g.player,RED_EDGE,STORM_RADIUS,1.5,"",g.aim.angle())
-			g.fx.back().side=g.facing
+			g.add_effect("storm",g.player,RED_EDGE,STORM_RADIUS,STORM_LIFE)
 			for e in g.enemies:
 				if e.hp>0 and g.player.distance_squared_to(e.p)<=STORM_RADIUS*STORM_RADIUS:
 					g.strike(e,power,g.Damage.ARTS)
-					e.arts_down=10.0
+					e.arts_down=10.0*g.ctrl_scale()
 			g.buffs[1]=10.0
 			g.sound("slash",-10)
 		2:
@@ -77,6 +82,13 @@ func cast(g,slot):
 			g.buffs[2]=8.0
 			rain_hit(g,0)
 			rain_hit(g,1)
+
+func storm_return(g):
+	# The second cut is visual only. Never replace a newer attack or cast.
+	g.sound("slash",-12)
+	if action=="storm" and not g.action_locked():
+		hand=1
+		g.motion.strike(g.motion.direction,0.28)
 
 func tick_rain(g,before,after):
 	# Count 8 -> 7, ... 1 -> 0 exactly once, even on a long simulation step.
@@ -89,7 +101,7 @@ func tick_rain(g,before,after):
 func rain_hit(g,wave):
 	var opening=wave<2
 	var power=g.skill_power()*(1.65 if opening else 1.30)
-	var duration=2.0 if opening else 0.2
+	var duration=(2.0 if opening else 0.2)*g.ctrl_scale()
 	var hits=[]
 	for e in g.enemies:
 		if e.hp<=0 or g.player.distance_squared_to(e.p)>RAIN_RADIUS*RAIN_RADIUS:continue

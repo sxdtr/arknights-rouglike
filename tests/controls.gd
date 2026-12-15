@@ -57,14 +57,14 @@ func result_controls():
 	g.tick_camera(1.0)
 	g.deploy()
 	g.start_run(1)
-	g.inventory=range(g.D.ITEMS.size())+[2,0,0,3]
+	g.inventory=range(15)
 	g.kills=317
 	g.run_time=2405.9
 	g.depth=g.D.total_floors()+1
 	g.next_floor()
 	check(g.state=="win" and panel.visible and panel.scroll_y==0,"enter win at top")
 	check(panel.clip_contents and panel.sheet.get_parent()==panel and panel.sheet.size.y>panel.size.y,"clipped long content")
-	check(panel.counts.size()==15 and panel.counts[0]==3 and panel.counts[2]==2 and g.inventory.size()==19,"aggregate all copies")
+	check(panel.counts.size()==15 and g.inventory.size()==15,"15 unique collectibles")
 	check(panel.elapsed_text()=="40:05" and g.depth==18,"minutes, seconds and final floor")
 	var limit=panel.max_scroll
 	check(limit>0 and panel.thumb_rect().position.y==panel.TRACK.position.y,"thumb starts at top")
@@ -114,7 +114,7 @@ func result_controls():
 	check_return("click after win")
 	# Death during play uses the same panel with a fresh run's inventory.
 	g.start_run(2)
-	g.inventory=[4,4,8,6,9,14]
+	g.inventory=[4,8,6,9,14]
 	g.hp=0
 	g._physics_process(0.016)
 	check(g.state=="lost" and panel.visible and panel.scroll_y==0,"death at top")
@@ -136,7 +136,7 @@ func result_controls():
 	click(button)
 	check_return("click after empty loss")
 	g.start_run(0)
-	g.inventory=[4,11,9,5,11]
+	g.inventory=[4,11,9,5]
 	g.depth=g.D.total_floors()+1
 	g.next_floor()
 	check(panel.counts.size()==4 and panel.max_scroll==0,"exact fit without scrolling")
@@ -288,6 +288,87 @@ func hall_controls():
 	check_return("safehouse run returns to selection")
 	check(g.hall==halls.HOME and g.roster().has(g.selected),"results reset to populated hall")
 
+func dash_controls():
+	g.start_run(1)
+	g.room.cleared=true
+	g.enemies.clear()
+	g.crates.clear()
+	var start=g.player
+	check(g.dash_cd==0 and g.dash_time==0,"new run starts with dash ready")
+	tap(KEY_SPACE)
+	check(g.dash_time==0 and g.dash_cd==0,"Space no longer dashes")
+	key(KEY_W,true)
+	key(KEY_RIGHT,true)
+	tap(KEY_SHIFT)
+	key(KEY_W,false)
+	key(KEY_RIGHT,false)
+	var diagonal=Vector2(1,-1).normalized()
+	check(g.dash_dir.is_equal_approx(diagonal),"Shift combines WASD and arrow keys")
+	for i in 7:g._physics_process(1.0/60)
+	check(g.player.is_equal_approx(start+diagonal*52.0) and g.dash_time==0,"normalized direction locked for 52 pixels")
+	tap(KEY_SHIFT)
+	check(g.dash_time==0,"Shift respects cooldown")
+	for i in 41:g._physics_process(1.0/60)
+	key(KEY_S,true)
+	g._physics_process(1.0/60)
+	key(KEY_S,false)
+	g.facing=-1
+	start=g.player
+	tap(KEY_SHIFT)
+	g._physics_process(0.11)
+	check(g.player.is_equal_approx(start+Vector2.DOWN*52),"last walk overrides facing")
+	g.start_run(0)
+	g.crates.clear()
+	g.enemies.clear()
+	g.room.cleared=true
+	g.door_delay=0
+	for i in 4:
+		var next=g.cell+g.Plan.DIRS[i]
+		if next not in g.plan:continue
+		g.player=g.DOORS[i]-Vector2(g.Plan.DIRS[i])*90
+		var code=[KEY_D,KEY_S,KEY_A,KEY_W][i]
+		key(code,true)
+		tap(KEY_SHIFT)
+		key(code,false)
+		for frame in 7:g._physics_process(1.0/60)
+		check(g.cell==next and g.dash_time==0 and g.dash_cd>0,"dash through an open door without carrying the displacement")
+		break
+	for lock in ["freeze_left","player_stun","boss_intro"]:
+		g.start_run(0)
+		g.set(lock,1.0)
+		tap(KEY_SHIFT)
+		check(g.dash_time==0 and g.dash_cd==0,"Shift blocked during "+lock)
+	g.start_run(0)
+	g.choice=0
+	g.options=[0,1,2]
+	g.state="reward"
+	tap(KEY_SPACE)
+	check(g.state=="play" and g.inventory==[0] and g.dash_cd==0,"Space confirms reward")
+	for p in g.plan:
+		if g.plan[p].kind=="shop":
+			g.enter_room(p,g.CENTER)
+			break
+	g.coins=100
+	var stock=g.room.stock.duplicate()
+	tap(KEY_E)
+	check(g.state=="play" and g.room.stock==stock,"merchant does not open a modal or sell from a distance")
+	g.player=g.Shop.SLOTS[1]
+	tap(KEY_SPACE)
+	check(g.room.stock==stock and g.dash_cd==0,"Space cannot buy or dash in shop")
+	var price=g.shop_price(1)
+	tap(KEY_E)
+	check(g.room.stock[1]==-2 and stock[1] in g.inventory and g.state=="play" and price>0,"walk up and buy with E")
+	var paid=g.coins
+	tap(KEY_E)
+	check(g.coins==paid and g.inventory.size()==2,"cannot repeat a sale")
+	tap(KEY_SHIFT)
+	check(g.dash_time>0,"Shift remains available in the shop")
+	g.start_run(0)
+	g.state="event"
+	g.choice=2
+	tap(KEY_SPACE)
+	check(g.room.used and g.state=="play" and g.dash_time==0,"Space confirms event")
+
 func _initialize():
 	call_deferred("go")
 
@@ -409,5 +490,6 @@ func go():
 	check(g.depth==2,"E early exit")
 	result_controls()
 	hall_controls()
+	dash_controls()
 	print("Input, results, halls and transitions. Failures: ",failures)
 	quit(int(failures>0))

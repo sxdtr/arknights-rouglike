@@ -71,6 +71,10 @@ func run():
 		check(m.frame()==m.WINDUP,"prepare")
 		if i==g.D.TEXAS:
 			check(g.fx.back().kind=="twin_slash" and g.fx.back().color==g.texas.GOLD_EDGE,"gold to white slash")
+			var f=g.TexasFX
+			check(is_equal_approx(f.storm_opacity(0.20,0.0),0.90) and is_equal_approx(f.storm_opacity(0.20,1.0),0.90),"both blades initially at 90 percent opacity")
+			check(f.storm_opacity(0.70,0.05)<f.storm_opacity(0.70,0.5) and f.storm_opacity(0.70,0.5)<f.storm_opacity(0.70,0.95),"fade moves from the trailing edge to the tip")
+			check(f.storm_opacity(0.80,0.0)==0 and f.storm_opacity(0.80,1.0)>0.5 and is_zero_approx(f.storm_opacity(1.20,1.0)),"last part of each blade fades out fully")
 			check(g.TexasFX.BLADES.all(func(b):return b.get_size()==Vector2(96,25)),"both sword textures")
 			check(g.WALK_SHEETS[i].get_size()==Vector2(1774,887) and g.PIVOTS[i].size()==8,"Texas animation sheet")
 		if i==1:
@@ -110,16 +114,16 @@ func run():
 		g.spawn(g.mon.p+dir*60,3)
 		var enemy=g.enemies[0]
 		var initial=enemy.hp
-		for j in 5:g.mon_tick(1.0/60)
+		for j in 3:g.mon_tick(1.0/60)
 		check(g.mon.raise>0 and enemy.hp==initial,"wind-up does not hit")
 		g.mon_tick(1.0/60)
 		check(enemy.hp<initial and g.mon.raise==0 and g.mon.swipe==dir,"claw impact")
 		check(g.fx.back().kind=="claw" and g.fx.back().p==enemy.p,"marks align with target")
 		var remaining=enemy.hp
-		for j in 25:g.mon_tick(1.0/60)
+		for j in 16:g.mon_tick(1.0/60)
 		check(enemy.hp==remaining,"no extra hits")
 		g.mon_tick(1.0/60)
-		check(enemy.hp<remaining,"second swipe")
+		check(enemy.hp<remaining,"second swipe after 17 frames with +50 haste")
 		g.mon.cd=0
 		g.mon_tick(0.04)
 		enemy.p+=dir*130

@@ -175,15 +175,18 @@ static func resolve(g,w):
 	if kind=="C4" or kind=="灼息":
 		g.add_effect("burst",impact,FLAME,w.r*1.3,0.42)
 	var reach=w.r if kind=="虫爆" else w.r+9
+	var is_explosion=not burning and kind!="ice"
 	if impact.distance_to(g.player)<=reach:
-		var vulnerable=g.hurt(w.power,w.ice,burning)
-		if vulnerable and kind=="破甲":
+		var vulnerable=g.hurt(w.power,w.ice,burning,is_explosion)
+		if vulnerable and kind=="破甲" and not g.rstats.get("fire_blast_ward",false):
 			g.armor_wait=maxf(5.0,g.armor_wait)
 			g.add_effect("skill",g.player+Vector2.UP*64,g.GOLD,17,0.9,"护甲停充 5s")
 		if vulnerable and kind=="灼息":
 			for j in 4:
 				mark(g,g.clamp_pos(impact+Vector2.from_angle(j*PI/2)*85,6),53,1.0,12,"引燃")
-	if not g.mon.is_empty() and impact.distance_to(g.mon.p)<w.r+18:g.mon_hurt(w.power)
+	if not g.mon.is_empty() and impact.distance_to(g.mon.p)<w.r+18:
+		var mon_raw=w.power*(1.0-g.D.Relics.BLAST_REDUCTION) if (is_explosion and g.rstats.get("fire_blast_ward",false)) else w.power
+		g.mon_hurt(mon_raw)
 	var color=ICE if w.ice else (FLAME if kind in ["引燃","灼息","C4","虫爆"] else g.RED)
 	g.add_effect("ring",impact,color,w.r,0.31)
 	if kind=="震地":g.add_effect("quake",impact,g.GOLD,w.r,0.5)

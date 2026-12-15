@@ -41,8 +41,14 @@ func valid(s):
 	if not s is Dictionary or s.get("version")!=VERSION or not s.get("rng") is int:return false
 	if not s.has_all(FIELDS):return false
 	if not s.selected is int or s.selected<0 or s.selected>=D.HEROES.size():return false
+	var cooldown=s.get("dash_cd",0.0)
+	if not cooldown is float or not is_finite(cooldown) or cooldown<0.0:return false
+	var rev=s.get("revive_used",0)
+	if not rev is int or rev<0:return false
 	if not s.depth is int or s.depth<1 or s.depth>D.total_floors():return false
 	if not s.inventory is Array or not s.mon is Dictionary:return false
+	for item_id in s.inventory:
+		if not item_id is int or item_id<0 or item_id>=D.ITEMS.size():return false
 	for key in ["stats","buffs","skill_cd"]:
 		if not s[key] is Array or s[key].size()!=(8 if key=="stats" else 3):return false
 	return s.hp>0 and s.hp<=s.max_hp and s.armor>=0 and s.armor<=s.max_armor
@@ -55,7 +61,7 @@ func checksum(payload):
 
 func capture(game):
 	if path.is_empty():return
-	var record = {"version":VERSION, "rng":game.rng.state}
+	var record = {"version":VERSION, "rng":game.rng.state, "dash_cd":game.dash_cd, "revive_used":game.revive_used}
 	for key in FIELDS:record[key]=game.get(key)
 	data=record.duplicate(true)
 	var payload=var_to_bytes(record)
@@ -72,6 +78,11 @@ func capture(game):
 func restore(game):
 	var copy=data.duplicate(true)
 	for key in FIELDS:game.set(key,copy[key])
+	game.dash_cd=copy.get("dash_cd",0.0)
+	game.revive_used=copy.get("revive_used",0)
+	game.rebuild_relics()
+	game.hp=mini(copy.hp, game.max_hp)
+	game.armor=mini(copy.armor, game.max_armor)
 	game.rng.state=copy.rng
 
 func clear():

@@ -74,12 +74,15 @@ func go():
 				match g.room.kind:
 					"shop":
 						g.coins=100
+						g.player=g.Shop.SLOTS[1]
+						var bought_id=g.room.stock[1]
+						var paid=g.shop_price(1)
+						var bonus_coins=int(g.D.item_eff(bought_id).get("coins",0))
 						g.interact()
-						g.choice=1
-						g.confirm_option()
-						g.confirm_option()
-						check(g.coins==100-g.shop_price(1) and g.room.stock[1]==-2,"shop")
-						g.state="play"
+						g.interact()
+						var loss=roundi((100-paid)*float(g.D.item_eff(bought_id).get("coin_loss",0.0)))
+						var expected=100-paid-loss+bonus_coins
+						check(g.coins==expected and g.room.stock[1]==-2 and g.state=="play","shop")
 					"event":
 						g.interact()
 						if g.room.event==1 and g.hp<=1:
@@ -90,9 +93,11 @@ func go():
 						check(g.state=="play" and g.room.used,"event")
 					"treasure":
 						var n=g.inventory.size()
+						var coins=g.coins
 						g.interact()
+						var after=g.coins
 						g.interact()
-						check(g.inventory.size()==n+1,"chest")
+						check(g.room.used and g.coins==after and (g.inventory.size()==n+1 or (g.inventory.size()==n and after-coins in range(8,16))),"single chest reward")
 					_:
 						check(g.enemies.size()>=3,"combat")
 						for e in g.enemies:
@@ -115,7 +120,7 @@ func go():
 				for i in 100: g._physics_process(0.016)
 				for e in g.enemies:g.strike(e,99999)
 				g._physics_process(0.016)
-				check(g.state=="reward" and g.options.min()>=8,"rare offer")
+				check(g.state=="reward" and g.options.size()==3 and g.options.all(func(id):return g.D.item_tier(id)>=2),"rare offer")
 				g.confirm_option()
 				# The straight throw can push the test pilot away from the exit.
 				for step in 125:

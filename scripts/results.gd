@@ -269,20 +269,27 @@ func draw_content():
 
 func draw_item(id,y):
 	var item=g.D.ITEMS[id]
-	var rare=id>=8
-	var color=g.GOLD if rare else FROST
+	var tier=g.D.item_tier(id)
+	var color=g.D.TIER_COLORS[tier]
+	var tier_label=g.D.TIER_NAMES[tier]
 	var size_px=VIEW.size.x
-	sheet.draw_rect(Rect2(0,y+2,size_px,ROW-5),Color(color,0.057))
-	sheet.draw_rect(Rect2(0,y+2,3,ROW-5),Color(color,0.68))
+	sheet.draw_rect(Rect2(0,y+2,size_px,ROW-5),Color(color,0.062))
+	sheet.draw_rect(Rect2(0,y+2,3,ROW-5),Color(color,0.75))
 	sheet.draw_rect(Rect2(12,y+10,52,52),Color(g.BLACK,0.84))
 	g.shop_icon(id,Vector2(38,y+36),48,sheet)
-	text_line(item[0],79,y+30,19,color,true)
+	var name_px=19
+	while name_px>13 and g.bold.get_string_size(str(item[0]),HORIZONTAL_ALIGNMENT_LEFT,-1,name_px).x>265:
+		name_px-=1
+	text_line(item[0],79,y+30,name_px,color,true)
 	if counts[id]>1:
-		var name_w=g.bold.get_string_size(item[0],HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
-		text_line("×%d"%counts[id],89+name_w,y+30,17,g.PAPER,true)
-	text_line(item[1],79,y+55,16,Color("cad8e8"))
-	sheet.draw_rect(Rect2(size_px-60,y+14,48,23),Color(color,0.10))
-	text_line("稀有" if rare else "普通",size_px-60,y+31,14,color,true,48,HORIZONTAL_ALIGNMENT_CENTER)
+		var name_w=g.bold.get_string_size(str(item[0]),HORIZONTAL_ALIGNMENT_LEFT,-1,name_px).x
+		text_line("×%d"%counts[id],88+name_w,y+30,16,g.PAPER,true)
+	var desc_px=15
+	while desc_px>11 and g.font.get_string_size(str(item[1]),HORIZONTAL_ALIGNMENT_LEFT,-1,desc_px).x>356:
+		desc_px-=1
+	text_line(item[1],79,y+55,desc_px,Color("cad8e8"))
+	sheet.draw_rect(Rect2(size_px-62,y+14,50,23),Color(color,0.13))
+	text_line(tier_label,size_px-62,y+31,14,color,true,50,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_empty():
 	var p=Vector2(VIEW.size.x/2,302)

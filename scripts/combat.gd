@@ -8,6 +8,7 @@ const SHEATH_REACH = 114.0*1.5
 const BLADE_LENGTH = D.BODY*5
 const CLAW_PERIOD = 0.42
 const CLAW_RAISE = 0.1
+const SYNERGY_HASTE = 0.50
 const MON_SPEED = 390.0
 const ARMOR_DELAY = 3.0
 const ARMOR_STEP = 1.25
@@ -51,9 +52,27 @@ func nearest(pos):
 	return closest
 
 func penetration():
-	return minf(stats[7],1.0)
+	return clampf(stats[7],-0.50,1.0)
+
+func ctrl_scale() -> float:
+	return maxf(0.35,1.0+float(rstats.get("ctrl_dur",0.0)))
+
+func mon_max_hp() -> int:
+	return maxi(1,roundi(D.MON_HP*maxf(0.35,1.0+float(rstats.get("summon",0.0)))))
 
 func damage_to(e,amount,kind):
+	var mult=1.0
+	match kind:
+		Damage.PHYSICAL:mult=maxf(0.25,1.0+float(rstats.get("phys_dmg",0.0)))
+		Damage.ARTS:mult=maxf(0.25,1.0+float(rstats.get("arts_dmg",0.0)))
+		Damage.TRUE:mult=maxf(0.25,1.0+float(rstats.get("true_dmg",0.0)))
+	if room.get("kind","")=="elite" or e.get("boss",-1)>=0:
+		mult*=maxf(0.25,1.0+float(rstats.get("elite_dmg",0.0)))
+	if e.get("stun",0.0)>0 or e.get("silence",0.0)>0 or e.get("arts_down",0.0)>0:
+		mult*=maxf(0.25,1.0+float(rstats.get("ctrl_dmg",0.0)))
+	if armor>0 or shield:
+		mult*=maxf(0.25,1.0+float(rstats.get("armor_dmg",0.0)))
+	amount*=mult
 	var remaining=1.0-penetration()
 	match kind:
 		Damage.PHYSICAL:return maxf(5.0,amount-e.defense*remaining)
@@ -66,7 +85,7 @@ func damage_to(e,amount,kind):
 func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
 	if e.hp<=0:return
 	# Apply on hit before checking deaths, including a lethal first hit.
-	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0
+	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0*ctrl_scale()
 	var value=damage_to(e,amount,kind)
 	e.hp-=value
 	Leaders.change_phase(self,e)
@@ -78,6 +97,9 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
 	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
+		var kh=float(rstats.get("kill_haste",0.0))
+		if kh>0:
+			for si in 3:skill_cd[si]=maxf(0.0,skill_cd[si]-kh)
 		# Slot 4 is an explosive slug only in the Outskirts and Underground.
 		if zone in [1,3] and e.boss<0 and e.skin==4 and e.silence<=0:
 			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆",zone==3)
@@ -89,8 +111,11 @@ func action_locked():
 
 # Only a direct hit that passes the guard can apply a status. Projectile
 # power still scales damage to Mon3tr, while operators use the theme tier.
-func hurt(_raw,ice=false,fire=false) -> bool:
-	if hurt_time>0 or hp<=0 or boss_intro>0:return false
+func hurt(_raw,ice=false,fire=false,explosion=false) -> bool:
+	if dash_time>0 or hurt_time>0 or hp<=0 or boss_intro>0:return false
+	if fire and rstats.get("fire_blast_ward",false):
+		add_effect("num",player-Vector2(0,58),GOLD,17,0.48,"免疫火焰")
+		return false
 	hurt_time=0.85
 	if shield:
 		shield=false
@@ -98,53 +123,97 @@ func hurt(_raw,ice=false,fire=false) -> bool:
 		add_effect("num",player-Vector2(0,60),WHITE,19,0.56,"抵挡")
 		sound("step")
 		return false
-	take_points(1+floori(zone/2.0))
-	if ice and freeze_left<=0:
+	var base_loss=1+floori(zone/2.0)
+	var loss=base_loss
+	var keep_armor_timer=false
+	if explosion and rstats.get("fire_blast_ward",false):
+		loss=maxi(1,roundi(base_loss*(1.0-D.Relics.BLAST_REDUCTION)))
+		keep_armor_timer=(base_loss==1)
+	take_points(loss,keep_armor_timer)
+	if ice and freeze_left<=0 and not rstats.get("frost_immune",false):
 		if chill_left>0:
 			chill_left=0.0
-			freeze_left=3.0
+			freeze_left=FREEZE_DURATION
 			motion.reset()
 			end_sequence()
 			add_effect("burst",player+Vector2.UP*23,Leaders.ICE,58,0.3)
 		else:
 			chill_left=5.0
 			slow_time=1.5
-	if fire:
+	if fire and not rstats.get("fire_blast_ward",false):
 		if burn_left<=0:burn_tick=2.0
 		burn_left=4.0
 	return true
 
-func take_points(loss):
+func take_points(loss,keep_armor_timer=false):
+	if dash_time>0:return
+	var had_armor=armor>0
 	var absorbed=mini(loss,armor)
 	armor-=absorbed
-	hp=maxi(0,hp-(loss-absorbed))
-	armor_wait=maxf(armor_wait,ARMOR_DELAY)
+	var hp_loss=loss-absorbed
+	var gated=false
+	if had_armor and hp_loss>0 and rstats.get("shield_gate",false):
+		hp_loss=0
+		gated=true
+	hp=maxi(0,hp-hp_loss)
+	if not keep_armor_timer:
+		armor_wait=maxf(armor_wait,ARMOR_DELAY)
 	flash=0.16
 	sound("hurt")
+	var shown=absorbed+hp_loss
 	var side=58 if player.x<640 else -58
-	add_effect("num",player+Vector2(side,-41),Color.SKY_BLUE if absorbed==loss else RED,22,0.72,"-%d"%loss)
+	add_effect("num",player+Vector2(side,-41),Color.SKY_BLUE if hp_loss==0 else RED,22,0.72,"-%d"%shown)
+	if gated:
+		add_effect("num",player-Vector2(0,62),MINT,18,0.68,"护盾抵消")
+	if hp<=0 and revive_charges_left()>0:
+		trigger_revive()
+
+func trigger_revive():
+	revive_used+=1
+	hp=maxi(1,ceili(max_hp*D.Relics.REVIVE_FRACTION))
+	armor=mini(max_armor,maxi(armor,ceili(max_armor*D.Relics.REVIVE_FRACTION)))
+	chill_left=0.0
+	freeze_left=0.0
+	burn_left=0.0
+	burn_tick=0.0
+	player_stun=0.0
+	knockback=Vector2.ZERO
+	slow_time=0.0
+	hurt_time=D.Relics.REVIVE_GRACE
+	add_effect("ring",player,GOLD,132,0.55)
+	add_effect("num",player-Vector2(0,66),GOLD,22,0.95,"绝境复苏")
+	sound("heal")
 
 func attack_power():
-	var bonus=1.5 if selected==0 and buffs[2]>0 else 0.0
+	var bonus=2.5 if selected==0 and buffs[2]>0 else 0.0
 	if selected==D.TEXAS:
 		if buffs[0]>0:bonus+=0.70
 		if buffs[1]>0:bonus+=0.50
-	return hero[7]*(1.0+stats[0])*(1.0+bonus)
+	var atk_pct=stats[0]+floori(coins/5.0)*float(rstats.get("coin_atk",0.0))
+	if hp*2<=max_hp:atk_pct+=float(rstats.get("low_hp_atk",0.0))
+	return hero[7]*maxf(0.25,1.0+atk_pct)*(1.0+bonus)
 
 func attack_rate():
-	var boost=(selected==0 and buffs[0]>0) or (selected==2 and buffs[1]>0)
-	var reinforce=selected==2 and buffs[0]>0
-	return 1.0+stats[1]+(0.30 if boost else 0.0)+(0.20 if reinforce else 0.0)
+	var rate=1.0+stats[1]+floori(coins/5.0)*float(rstats.get("coin_aspd",0.0))
+	if selected==0 and buffs[0]>0:rate+=0.30
+	if selected==2:
+		if buffs[0]>0:rate+=0.20
+		if buffs[1]>0:rate+=SYNERGY_HASTE
+	return maxf(0.35,rate)
 
 func spell_type():
 	return Damage.TRUE if selected==0 and buffs[2]>0 else Damage.ARTS
 
 func skill_power():
-	return attack_power()*(1.0+stats[6])
+	return attack_power()*skill_dmg_scale()
 
 func projectile(origin,dir,velocity,power,ally,color,radius=6,orb=false):
+	var chimera=ally and selected==0 and buffs[2]>0
+	if chimera:
+		radius*=1.5
+		color=Color("ff143e")
 	bullets.append({"p":origin,"v":dir*velocity,"power":power,"ally":ally,
-		"color":color,"r":radius,"style":"","orb":orb,"kind":spell_type() if ally else -1,"life":6.0})
+		"color":color,"r":radius,"style":"","orb":orb,"chimera":chimera,"kind":spell_type() if ally else -1,"life":6.0})
 
 func target():
 	var e=nearest(player)
@@ -171,13 +240,12 @@ func attack():
 		fx.back().side=signf(aim.x) if absf(aim.x)>0.025 else facing
 		melee_sweep(attack_power(),Damage.PHYSICAL,170)
 	else:
-		var col=Color("ff4872") if spell_type()==Damage.TRUE else tint
-		projectile(player,aim,700,attack_power(),true,col,8)
+		projectile(player,aim,700,attack_power(),true,tint,8)
 		sound("shot",-16)
 
 func melee_sweep(power,kind,knock):
 	for b in bullets.duplicate():
-		if not b.ally and in_slash(b.p,b.r):
+		if dash_time<=0 and not b.ally and in_slash(b.p,b.r):
 			add_effect("burst",b.p,WHITE,24,0.18)
 			bullets.erase(b)
 	for e in enemies:
@@ -201,7 +269,7 @@ func draw_blade():
 	for e in enemies:
 		if blade_lane(e.p,e.r):dual_strike(e,skill_power()*1.5)
 	for b in bullets.duplicate():
-		if not b.ally and blade_lane(b.p,b.r):
+		if dash_time<=0 and not b.ally and blade_lane(b.p,b.r):
 			add_effect("burst",b.p,WHITE,24,0.25)
 			bullets.erase(b)
 	sound("slash")
@@ -218,7 +286,7 @@ func cast(idx):
 	target()
 	motion.strike(aim,0.28)
 	if selected==0:amiya_cast=1.05
-	skill_cd[idx]=hero[9][idx][1]/(1.0+stats[4])
+	skill_cd[idx]=hero[9][idx][1]/haste_scale()
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
 	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
@@ -237,7 +305,7 @@ func cast(idx):
 			buffs[2]=10.0
 			add_effect("burst",player,Color("ff4060"),118,0.46)
 		3:
-			e.stun=3.0
+			e.stun=3.0*ctrl_scale()
 			e.push=Vector2.ZERO
 			strike(e,skill_power()*2)
 			add_effect("sheath",player,Color("ffe11b"),SHEATH_REACH,motion.duration,"",aim.angle())
@@ -253,7 +321,8 @@ func cast(idx):
 			shield=true
 			buffs[0]=10.0
 			if not mon.is_empty():
-				var restored=mini(D.MON_HP-mon.hp,30)
+				var cap=mon_max_hp()
+				var restored=mini(cap-mon.hp,30)
 				mon.hp+=restored
 				if restored>0:
 					add_effect("num",mon.p+Vector2.UP*90,MON_GREEN,18,0.72,"+%d"%restored)
@@ -264,13 +333,13 @@ func cast(idx):
 		7,8:
 			buffs[idx]=10.0 if idx==1 else 15.0
 			if mon.is_empty():
-				mon={"p":clamp_pos(player+aim*75,30),"hp":D.MON_HP,"face":facing,"cd":0.0,"immune":0.0,
+				mon={"p":clamp_pos(player+aim*75,30),"hp":mon_max_hp(),"face":facing,"cd":0.0,"immune":0.0,
 					"raise":0.0,"swipe":Vector2.ZERO,"span":0.0}
 			add_effect("burst",mon.p,MON_GREEN,86,0.36)
 
 func emit_orb():
 	target()
-	projectile(player,aim,595,skill_power()*0.75,true,Color("f3294b"),11,true)
+	projectile(player,aim,595,skill_power()*0.90,true,Color("f3294b"),11,true)
 	burst_left-=1
 	burst_wait+=0.105
 	sound("shot",-18)
@@ -299,19 +368,23 @@ func tick_status(dt):
 		armor_wait-=dt
 		if armor_wait<=0:
 			armor+=1
-			armor_wait=ARMOR_STEP/(1.0+stats[5]) if armor<max_armor else 0.0
+			armor_wait=ARMOR_STEP/armor_regen_scale() if armor<max_armor else 0.0
 			add_effect("ring",player,Color.SKY_BLUE,36,0.19)
 
 	# Keep the tick cadence across refreshes. Include the final tick at 4 s.
 	if burn_left>0:
-		burn_tick-=minf(burn_left,dt)
-		burn_left-=dt
-		while burn_tick<=0.00001 and hp>0:
-			take_points(1)
-			burn_tick+=2.0
-		if burn_left<=0.00001:
+		if rstats.get("fire_blast_ward",false):
 			burn_left=0.0
 			burn_tick=0.0
+		else:
+			burn_tick-=minf(burn_left,dt)
+			burn_left-=dt
+			while burn_tick<=0.00001 and hp>0:
+				take_points(1)
+				burn_tick+=2.0
+			if burn_left<=0.00001:
+				burn_left=0.0
+				burn_tick=0.0
 
 func special_tick(dt):
 	if selected==D.TEXAS:texas.tick_combo(self,dt)
@@ -339,15 +412,17 @@ func special_tick(dt):
 
 func mon_power():
 	var bonus=0.25 if buffs[1]>0 else 0.0
-	if buffs[2]>0:bonus+=3.0
-	return attack_power()*(1.0+bonus)
+	if buffs[2]>0:bonus+=4.0
+	return attack_power()*(1.0+bonus)*maxf(0.35,1.0+float(rstats.get("summon",0.0)))
 
 func mon_tick(dt):
 	if buffs[1]<=0 and buffs[2]<=0:
 		dismiss_mon()
 		return
 	mon.immune-=dt
-	mon.cd-=dt
+	# Scale only the claw animation and its cooldown, never flight or immunity.
+	var claw_dt=dt*(1.0+SYNERGY_HASTE if buffs[1]>0 else 1.0)
+	mon.cd-=claw_dt
 	var e=nearest(mon.p)
 	var goal=player+Vector2(-74*facing,0) if e==null else e.p
 	var dir=mon.p.direction_to(goal)
@@ -356,7 +431,7 @@ func mon_tick(dt):
 	var distance=mon.p.distance_to(goal)
 	# Raise the claws on the approach or during the last part of recovery.
 	if e!=null and mon.cd<=CLAW_RAISE and distance<=reach+MON_SPEED*CLAW_RAISE:
-		mon.raise=minf(CLAW_RAISE,mon.raise+dt)
+		mon.raise=minf(CLAW_RAISE,mon.raise+claw_dt)
 	else:
 		mon.raise=0.0
 	if distance>reach:
@@ -366,7 +441,7 @@ func mon_tick(dt):
 		mon.raise=0.0
 		mon.span=distance
 		mon.swipe=dir if not dir.is_zero_approx() else Vector2.RIGHT*mon.face
-		strike(e,mon_power()*(1.0+stats[6]),Damage.TRUE if buffs[2]>0 else Damage.PHYSICAL)
+		strike(e,mon_power()*skill_dmg_scale(),Damage.TRUE if buffs[2]>0 else Damage.PHYSICAL)
 		add_effect("claw",e.p,MON_GREEN,40,0.19,"",mon.swipe.angle())
 		sound("slash",-17)
 
@@ -485,18 +560,21 @@ func break_box(pos):
 	box_reward(pos,rng.randi_range(0,99))
 
 func box_reward(pos,roll):
-	if roll==0:
+	var mult=maxf(0.0,1.0+float(rstats.get("crate_bonus",0.0)))
+	var med_cap=roundi(1.0*mult)-1
+	var coin_cap=mini(95,roundi(11.0*mult)-1)
+	if roll<=med_cap:
 		regen(2)
 		add_effect("medkit",pos,MINT,42,0.75)
 		sound("heal")
-	elif roll<=10:
+	elif roll<=coin_cap:
 		coins+=1
 		add_effect("num",pos,GOLD,19,0.7,"金币 +1")
 		sound("coin")
 
 func straight_impact(b,from):
 	var point=Geometry2D.get_closest_point_to_segment(player,from,b.p)
-	if point.distance_to(player)<=14+b.r:
+	if dash_time<=0 and point.distance_to(player)<=14+b.r:
 		if hurt(b.power):
 			knockback=b.v.normalized()*1370
 			player_stun=2.0
@@ -512,9 +590,9 @@ func straight_impact(b,from):
 		return true
 	return false
 
-func hazards_tick(dt):
+func hazards_tick(dt,player_from=player):
 	for effect in fx:
-		if effect.kind=="frost" and effect.p.distance_to(player)<effect.size:
+		if dash_time<=0 and not rstats.get("frost_immune",false) and effect.kind=="frost" and effect.p.distance_to(player)<effect.size:
 			slow_time=maxf(slow_time,0.28)
 	# Shots released by an expiring warning start moving on the next tick.
 	var active_bullets=bullets.size()
@@ -529,7 +607,14 @@ func hazards_tick(dt):
 		var b=bullets[i]
 		var previous=b.p
 		b.p+=b.v*dt
-		b.life-=dt
+		# A dash is transparent to the projectile. A crossing never spends
+		# lifetime, but the arena, crates and Mon3tr still have collisions.
+		var crossing=false
+		if dash_time>0 and not b.ally:
+			var nearest_point=Geometry2D.get_closest_point_to_segment(
+				Vector2.ZERO,previous-player_from,b.p-player)
+			crossing=nearest_point.length()<=14+b.r
+		if not crossing:b.life-=dt
 		if b.style=="javelin":
 			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
 			continue
@@ -552,7 +637,7 @@ func hazards_tick(dt):
 			elif not mon.is_empty() and mon.p.distance_to(b.p)<22+b.r:
 				mon_hurt(b.power)
 				b.life=0
-			elif player.distance_to(b.p)<14+b.r:
+			elif dash_time<=0 and player.distance_to(b.p)<14+b.r:
 				hurt(b.power,b.style=="ice",b.style=="fire")
 				b.life=0
 		if b.life<=0:bullets.remove_at(i)

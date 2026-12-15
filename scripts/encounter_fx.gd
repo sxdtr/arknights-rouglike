@@ -83,7 +83,7 @@ static func badge(g):
 	g.glow(p,35,col,0.4)
 	g.rect(p.x-18,p.y-16,66,32,Color(g.INK,0.93))
 	g.rect(p.x-18,p.y+16,66,2,Color(col,0.26))
-	g.rect(p.x-18,p.y+16,66*remaining/(4.0 if fire else (3.0 if frozen else 5.0)),2,col)
+	g.rect(p.x-18,p.y+16,66*remaining/(4.0 if fire else (g.FREEZE_DURATION if frozen else 5.0)),2,col)
 	if fire:
 		FX.flame(g,p+Vector2.UP*2,32,0,0)
 	else:

@@ -108,8 +108,11 @@ func go():
 				else:
 					g.enter_room(p,g.CENTER)
 					if g.room.kind=="shop":
-						g.interact()
-						press(KEY_ESCAPE)
+						g.player=g.Shop.SLOTS[0]
+						g.hp=g.max_hp-1
+						g.coins=g.shop_price(0)
+						press(KEY_E)
+						check(g.state=="play" and g.room.stock[0]==g.Shop.SOLD and g.coins==0,"purchase keeps exploration active")
 					check(active().get_stream_playback()==original,"ordinary rooms keep playing")
 			g.enter_room(dest,g.CENTER)
 			if stage<3:

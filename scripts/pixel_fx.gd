@@ -29,6 +29,77 @@ static func spark(g,p,r,c):
 static func puff(g,p,span,col,flip):
 	stamp(g,CLOUD,p.snapped(Vector2(2,2)),Vector2(span,span*0.75),0,col,flip)
 
+static func dash_dust(g,e):
+	var k=e.time/e.life
+	var travel=1.0-k*k
+	var dir=Vector2.from_angle(e.angle)
+	# Staggered, stepped puffs stay at the launch point when the operator moves.
+	for i in 4:
+		var side=[-1,1,-1,1][i]
+		var p=e.p-dir*(i*4+travel*(13+i*4))
+		p+=dir.orthogonal()*side*(2+i+travel*(6+i))
+		p=(p+Vector2.UP*(3+travel*(6+i*2))).round()
+		var r=ceilf((9-i)*sqrt(k))
+		var gray=Color("d3dce7",k*0.7)
+		var white=Color(Color.WHITE,k*0.94)
+		g.rect(p.x-r,p.y-r*0.4,2*r,r,gray)
+		g.rect(p.x-r*0.66,p.y-r,r*1.35,r,white)
+		g.rect(p.x-r*0.36,p.y-r*1.3,r*0.75,r*0.5,white)
+		var speck=p-dir*(6+travel*13)+Vector2.UP*(r+3)
+		g.rect(speck.x,speck.y,3*k,3*k,white)
+
+static func dash_wind(g,e):
+	var age=e.life-e.time
+	var phase=minf(1.0,age/g.DASH_DURATION)
+	var alpha=smoothstep(0,0.016,age)*smoothstep(0,0.065,e.time)
+	var dir=Vector2.from_angle(e.angle)
+	var center=g.player+Vector2.UP*19
+	for i in 3:
+		var side=[1,-1,1][i]
+		var span=[108,102,81][i]*(0.55+0.45*phase)
+		var prev=Vector2.ZERO
+		for j in 15:
+			var u=j/14.0
+			var x=[17,23,1][i]-span*(1-u)
+			var y=side*([24,19,0][i]+sin(PI*u)*8+sin(phase*PI+i)*3-u*u*[0,8,4][i])
+			var pt=(center+dir*x+dir.orthogonal()*y).round()
+			if j>0:
+				var peak=sin(PI*(j-0.5)/14.0)
+				g.draw_line(prev,pt,Color(Color.WHITE,alpha*(0.18+peak*0.80)),1.0+1.4*peak,true)
+			prev=pt
+		var tail=center-dir*(span-6)+dir.orthogonal()*side*[24,19,0][i]
+		g.draw_line(tail,tail+dir*10,Color(Color.WHITE,alpha*0.58),1.5)
+
+static func chimera_orb(g,b):
+	var p=b.p
+	var r=b.r
+	var dir=b.v.normalized()
+	var black=Color("100310")
+	var beat=floori(g.clock*24.0+b.life*5.0)
+	g.glow(p,r*3.4,RUBY,0.67)
+	g.draw_line(p-dir*r*2.6,p,Color(RUBY,0.6),r*0.95)
+	g.draw_line(p-dir*r*2.3,p,black,r*0.55)
+	g.draw_circle(p,r+2,black)
+	g.draw_circle(p,r,RUBY)
+	g.draw_circle(p-dir*0.10*r,r*0.78,black)
+	g.draw_circle(p,r*0.41,Color("a2082e"))
+	g.diamond(p,r*0.29,Color("ff5266"),true)
+	for side in [-1,1]:
+		var start=dir.angle()+beat*0.24+(PI if side==1 else 0.0)
+		var line=PackedVector2Array()
+		for j in 9:
+			var radial=Vector2.from_angle(start+j*0.35+0.11*sin(7*j+beat))
+			var distance=(1.09+0.29*sin(23*beat+j*2.52)+0.09*side*(-1 if j%2 else 1))*r
+			line.append((p+radial*distance).round())
+		var branch=PackedVector2Array([line[5],line[5]-dir*r*0.40+dir.orthogonal()*side*r*0.31,
+			line[5]-dir*r*0.67+dir.orthogonal()*side*r*0.18,line[5]-dir*r*1.13+dir.orthogonal()*side*r*0.58])
+		g.draw_polyline(branch,black,3.7)
+		g.draw_polyline(branch,RUBY,1.6)
+		g.draw_polyline(line,black,4.5)
+		g.draw_polyline(line,RUBY,2.1)
+		g.draw_line(line[3],line[4],Color("ffa092"),1.0)
+		spark(g,line[6],2.5,Color("ff6879"))
+
 static func flame(g,p,height,angle,seed,opacity=1.0):
 	var beat=int(g.clock*12)+seed
 	var size=Vector2(height*0.77,height*(1.0+0.07*sin(beat*2.8)))

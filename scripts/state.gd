@@ -48,6 +48,17 @@ var player = CENTER
 var motion = preload("res://scripts/motion.gd").new()
 var aim = Vector2.RIGHT
 var facing = 1
+const DASH_DURATION=0.11
+const DASH_COOLDOWN=0.8
+const FREEZE_DURATION=2.0
+const PLAYER_RADIUS=17.0
+const CRATE_CLEARANCE=41.0
+var dash_time=0.0
+var dash_cd=0.0
+var last_move=Vector2.ZERO
+var dash_dir=Vector2.ZERO
+var dash_start=Vector2.ZERO
+var dash_limit=0.0
 var hp = 4
 var max_hp = 4
 var armor = 0
@@ -58,6 +69,10 @@ var coins = 0
 var item_icons={}
 var kills = 0
 var stats = []
+var rstats = {}
+var revive_used = 0
+var pause_scroll = 0
+var tier_pools = [[],[],[],[],[]]
 var inventory = []
 var enemies = []
 var crates = []
@@ -105,7 +120,9 @@ func _ready():
 	for operator in D.HEROES:
 		var id = operator[4]
 		pics[id] = load("res://art/pixel/"+id+".tres")
+	for t in 5:tier_pools[t].clear()
 	for id in range(-1,D.ITEMS.size()):
+		if id>=0:tier_pools[D.item_tier(id)].append(id)
 		var name_in_shop="medkit" if id==-1 else "item_%02d"%id
 		var override_path="res://art/items/"+name_in_shop+".png"
 		if ResourceLoader.exists(override_path):item_icons[id]=load(override_path)
@@ -113,7 +130,7 @@ func _ready():
 		var squad="squad"+str(i)
 		var path="res://art/pixel/enemies/"+squad+".png"
 		pics[squad]=load(path)
-	for key in ["chest","shop","crate","stone"]:
+	for key in ["chest","crate","stone"]:
 		pics[key] = load("res://art/pixel/"+key+".svg")
 	for key in ["hit","shot","slash","hurt","boom","step","cast","bolt","coin","clear","over","heal","gate"]:
 		sounds[key] = load("res://audio/sfx/"+key+".wav")
@@ -126,7 +143,7 @@ func sync_music():
 		"play","reward","win","lost":
 			var boss = state=="play" and room.get("kind","")=="boss" and not room.get("cleared",true)
 			music.switch_to("theme_%d_%s" % [zone+1,"boss" if boss else "field"])
-		# Pause and in-room menus keep the current music playing.
+		# Pausing or opening an event keeps the current music playing.
 
 func sound(key:String, gain = -10.0):
 	if muted or effects_level==0 or get_child_count() > 22:
@@ -151,28 +168,165 @@ func regen(amount):
 	if hp > before:
 		add_effect("num",player-Vector2(0,42),MINT,20,0.75,"+%d"%roundi(hp-before))
 
+func default_rstats() -> Dictionary:
+	return {
+		"phys_dmg":0.0,"arts_dmg":0.0,"true_dmg":0.0,"elite_dmg":0.0,
+		"ctrl_dur":0.0,"ctrl_dmg":0.0,"dash_haste":0.0,"summon":0.0,
+		"armor_cap":0,"armor_dmg":0.0,"low_hp_atk":0.0,
+		"coin_atk":0.0,"coin_aspd":0.0,"room_gold":0,"discount":0.0,
+		"kill_haste":0.0,"crate_bonus":0.0,"room_shield":0,
+		"revive_total":0,"shield_gate":false,"frost_immune":false,"fire_blast_ward":false
+	}
+
+func rebuild_relics():
+	stats = [0.0,0.0,0,0.0,0.0,0.0,0.0,0.0]
+	rstats = default_rstats()
+	for id in inventory:
+		if id<0 or id>=D.ITEMS.size():continue
+		var eff:Dictionary = D.item_eff(id)
+		stats[0] += eff.get("atk",0.0)
+		stats[1] += eff.get("aspd",0.0)
+		stats[2] += int(eff.get("max_hp",0))
+		stats[3] += eff.get("spd",0.0)
+		stats[4] += eff.get("haste",0.0)
+		stats[5] += eff.get("armor_regen",0.0)
+		stats[6] += eff.get("skill_dmg",0.0)
+		stats[7] += eff.get("pen",0.0)
+		for k in ["phys_dmg","arts_dmg","true_dmg","elite_dmg","ctrl_dur","ctrl_dmg","dash_haste","summon","armor_dmg","low_hp_atk","coin_atk","coin_aspd","discount","kill_haste","crate_bonus"]:
+			rstats[k] += eff.get(k,0.0)
+		for ik in ["armor_cap","room_gold","room_shield"]:
+			rstats[ik] += int(eff.get(ik,0))
+		if eff.get("revive",0)>0:rstats.revive_total += int(eff["revive"])
+		if eff.get("shield_gate",0)>0:rstats.shield_gate = true
+		if eff.get("frost_immune",0)>0:rstats.frost_immune = true
+		if eff.get("fire_blast_ward",0)>0:rstats.fire_blast_ward = true
+	rstats.discount = clampf(rstats.discount, -0.60, 0.50)
+	max_hp = maxi(1, D.HEROES[selected][6] + int(stats[2]))
+	max_armor = maxi(0, D.ARMOR[selected] + int(rstats.armor_cap))
+	hp = clampi(hp, 1 if hp > 0 else 0, max_hp)
+	armor = clampi(armor, 0, max_armor)
+
+func revive_charges_left() -> int:
+	return maxi(0, int(rstats.get("revive_total",0)) - revive_used)
+
+func blocked_items() -> Dictionary:
+	var blocked = {}
+	for id in inventory:
+		blocked[id] = true
+	for r in plan.values():
+		if r is Dictionary and r.has("stock"):
+			for sid in r.stock:
+				if sid >= 0:blocked[sid] = true
+	for oid in options:
+		if oid >= 0:blocked[oid] = true
+	return blocked
+
 func give(id):
-	if id==10 and id in inventory:return
+	if id<0 or id>=D.ITEMS.size():return
+	if id in inventory:return
 	var item = D.ITEMS[id]
-	stats[item[2]] += item[3]
+	var eff:Dictionary = D.item_eff(id)
+	var before_max_hp = max_hp
+	var before_max_armor = max_armor
 	inventory.append(id)
-	if id==7:stats[1]+=0.02
-	if item[2] == 2:
-		max_hp += item[3]
-		regen(item[3])
-	toast("获得「%s」   %s"%[item[0],item[1]])
+	rebuild_relics()
+	if eff.has("heal"):
+		regen(int(eff["heal"]))
+	elif max_hp > before_max_hp:
+		regen(max_hp - before_max_hp)
+	if max_armor > before_max_armor:
+		armor = mini(max_armor, armor + (max_armor - before_max_armor))
+	if eff.has("heal_pct"):
+		var lost = max_hp - hp
+		if lost > 0:
+			regen(maxi(1, roundi(lost * float(eff["heal_pct"]))))
+	if eff.get("hp_cost",0) > 0 and hp > 0:
+		hp = maxi(1, hp - int(eff["hp_cost"]))
+	if eff.has("coin_loss"):
+		coins -= roundi(coins * float(eff["coin_loss"]))
+	if eff.has("coins"):
+		coins = maxi(0, coins + int(eff["coins"]))
+	if eff.get("gain_shield",0) > 0:
+		shield = true
+	if rstats.frost_immune:
+		chill_left = 0.0
+		freeze_left = 0.0
+		slow_time = 0.0
+	if rstats.fire_blast_ward:
+		burn_left = 0.0
+		burn_tick = 0.0
+	toast("获得【%s】「%s」   %s"%[D.TIER_NAMES[item[2]],item[0],item[1]])
 	sound("coin")
 
 func roll_items(first,last,n):
-	var pool = range(first,last+1)
-	if 10 in inventory:pool.erase(10)
+	var blocked = blocked_items()
+	var pool = []
+	for id in range(maxi(0,first), mini(last+1, D.ITEMS.size())):
+		if blocked.has(id):continue
+		pool.append(id)
 	var result = []
-	for i in n:
+	for i in mini(n, pool.size()):
 		result.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 	return result
 
+func roll_tier_items(weights:Array, n:int) -> Array:
+	var result = []
+	var chosen = blocked_items()
+	for pick in n:
+		var valid_tiers = []
+		var total_w = 0
+		for t in mini(5, weights.size()):
+			var w = int(weights[t])
+			if w <= 0:continue
+			var has_cand = false
+			for id in tier_pools[t]:
+				if not chosen.has(id):
+					has_cand = true
+					break
+			if has_cand:
+				valid_tiers.append([t, w])
+				total_w += w
+		if total_w <= 0:
+			for fb in D.ITEMS.size():
+				if not chosen.has(fb):
+					chosen[fb] = true
+					result.append(fb)
+					break
+			continue
+		var roll_w = rng.randi_range(1, total_w)
+		var picked_tier = valid_tiers[0][0]
+		for pair in valid_tiers:
+			roll_w -= pair[1]
+			if roll_w <= 0:
+				picked_tier = pair[0]
+				break
+		var candidates = []
+		for id in tier_pools[picked_tier]:
+			if not chosen.has(id):
+				candidates.append(id)
+		var cid = candidates[rng.randi_range(0, candidates.size()-1)]
+		chosen[cid] = true
+		result.append(cid)
+	return result
+
+func speed_scale() -> float:
+	return maxf(0.40, 1.0 + stats[3])
+
+func haste_scale() -> float:
+	return maxf(0.35, 1.0 + stats[4])
+
+func armor_regen_scale() -> float:
+	return maxf(0.30, 1.0 + stats[5])
+
+func skill_dmg_scale() -> float:
+	return maxf(0.20, 1.0 + stats[6])
+
+func dash_scale() -> float:
+	return maxf(0.35, 1.0 + float(rstats.get("dash_haste",0.0)))
+
 func speed():
-	return (260 if selected == 1 else 240)*(1.0+stats[3])*(0.64 if slow_time>0 else 1.0)
+	var chill_mul = 0.64 if (slow_time>0 and not rstats.get("frost_immune",false)) else 1.0
+	return (260 if selected == 1 else 240)*speed_scale()*chill_mul
 
 func clamp_pos(pos:Vector2,rad:float):
 	return pos.clamp(FIELD.position+Vector2.ONE*rad, FIELD.end-Vector2.ONE*rad)

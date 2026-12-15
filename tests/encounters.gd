@@ -156,7 +156,7 @@ func ice_slug():
 	advance(60)
 	check(g.room.cleared and g.chill_left==5.0 and g.freeze_left==0 and g.armor==4,"ice slug marks even after elite clear")
 	advance(60)
-	check(g.chill_left==0 and g.freeze_left==3.0 and g.armor==2,"a second ice blast consumes the mark and freezes")
+	check(g.chill_left==0 and g.freeze_left==2.0 and g.armor==2,"a second ice blast consumes the mark and freezes")
 	check(not g.fx.any(func(f):return f.kind=="frost"),"no extra ice floor")
 	for guarded in [true,false]:
 		g.start_run(2)
@@ -227,12 +227,12 @@ func frost():
 	advance(61)
 	g.cast(2)
 	shot("ice")
-	check(g.chill_left==0 and g.freeze_left==3.0 and g.ult_count==0,"consume mark, freeze and interrupt")
+	check(g.chill_left==0 and g.freeze_left==2.0 and g.ult_count==0,"consume mark, freeze and interrupt")
 	var p=g.player
 	key(KEY_I)
 	key(KEY_J)
 	Input.action_press("ui_right")
-	advance(179)
+	advance(119)
 	check(g.freeze_left>0 and g.player==p and g.attack_time<=0 and g.skill_cd[1]==0,"ice prevents actions")
 	key(KEY_ESCAPE)
 	var remaining=g.freeze_left
@@ -241,7 +241,7 @@ func frost():
 	key(KEY_ESCAPE)
 	advance(1)
 	Input.action_release("ui_right")
-	check(g.freeze_left==0 and g.player.x>p.x and g.fx.any(func(f):return f.kind=="thaw"),"break free at 3 seconds")
+	check(g.freeze_left==0 and g.player.x>p.x and g.fx.any(func(f):return f.kind=="thaw"),"break free at 2 seconds")
 	e=enter(3)
 	e.p=g.player
 	advance(1)

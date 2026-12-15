@@ -52,9 +52,10 @@ func defense():
 	g.hurt_time=0
 	g.hurt(15)
 	verify(g.hp==3 and g.armor==0,"overflow")
-	g.give(10)
-	g.give(10)
-	verify(g.max_hp==5 and g.hp==4 and not g.roll_items(8,14,6).has(10),"rare health cap")
+	var needle_id=g.D.find_item("白垩色治疗针")
+	g.give(needle_id)
+	g.give(needle_id)
+	verify(g.max_hp==5 and g.hp==4 and not g.roll_items(needle_id,needle_id,1).has(needle_id),"rare health cap")
 
 func amiya():
 	reset(0)
@@ -63,19 +64,28 @@ func amiya():
 	g.cast(0)
 	verify(g.skill_cd[0]==15 and g.attack_rate()==1.3,"chant")
 	g.cast(1)
-	verify(g.skill_cd[1]==15 and g.bullets[0].power==11.25 and g.bullets[0].v.x>0,"first orb")
+	verify(g.skill_cd[1]==15 and g.bullets[0].power==13.5 and g.bullets[0].v.x>0,"first orb")
 	e.hp=0
 	g.special_tick(0.11)
 	verify(g.bullets[1].v.y>0,"retarget")
 	for i in 60:g.special_tick(1.0/60)
-	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.orb and b.kind==g.Damage.ARTS and b.power==11.25),"eight orbs at 75%")
+	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.orb and b.kind==g.Damage.ARTS and b.power==13.5 and b.r==11),"eight orbs at 90%")
 	g.cast(2)
 	g.attack()
-	verify(g.skill_cd[2]==60 and g.attack_power()==37.5 and g.bullets.back().kind==g.Damage.TRUE,"chimera")
+	verify(g.skill_cd[2]==30 and g.attack_power()==52.5 and g.bullets.back().kind==g.Damage.TRUE,"chimera +250%")
+	verify(g.bullets.back().chimera and g.bullets.back().r==12 and not g.bullets[0].chimera,"150% scale at launch")
 	g.tick_status(5.01)
-	verify(g.attack_rate()==1.0 and g.attack_power()==37.5,"chant independent expiry")
+	verify(g.attack_rate()==1.0 and g.attack_power()==52.5,"chant independent expiry")
 	g.tick_status(5.0)
 	verify(g.attack_power()==15 and g.spell_type()==g.Damage.ARTS,"chimera expiry")
+	g.attack()
+	verify(g.bullets.back().r==8 and not g.bullets.back().chimera,"basic size restored")
+	reset(0)
+	dummy(Vector2.RIGHT*220)
+	g.cast(2)
+	g.cast(1)
+	for i in 60:g.special_tick(1.0/60)
+	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.chimera and b.r==16.5 and b.power==47.25 and b.kind==g.Damage.TRUE),"burst also gains lightning")
 
 func chen():
 	reset(1)
@@ -129,9 +139,10 @@ func chen():
 	verify(before-e.hp==54 and e.stun==3 and g.skill_cd[0]==10,"recast when timer expires")
 	reset(1)
 	dummy(Vector2.RIGHT*80)
-	g.give(4)
+	var fan_id=g.D.find_item("老蒲扇")
+	g.give(fan_id)
 	g.cast(0)
-	verify(is_equal_approx(g.skill_cd[0],10.0/1.05),"sheath uses standard skill haste")
+	verify(is_equal_approx(g.skill_cd[0],10.0/(1.0+g.stats[4])) and g.stats[4]>0,"sheath uses standard skill haste")
 
 func kaltsit():
 	reset(2)
@@ -144,18 +155,21 @@ func kaltsit():
 	g.hurt(15,true)
 	verify(not g.shield and g.hp==5 and g.armor==4 and g.slow_time==0,"guard absorbs one")
 	g.cast(1)
-	verify(g.mon.hp==150 and g.mon_power()==15 and g.attack_rate()==1.5 and g.skill_cd[1]==25,"synergy and reinforce stack")
+	verify(g.attack_power()==17 and g.mon.hp==150 and g.mon_power()==21.25 and is_equal_approx(g.attack_rate(),1.7) and g.skill_cd[1]==25,"synergy and reinforce stack")
 	g.mon_hurt(10)
 	var saved=g.mon.hp
 	g.tick_status(2)
 	g.cast(2)
-	verify(g.mon.hp==saved and saved<150 and g.mon_power()==51 and g.skill_cd[2]==35,"stack without healing")
+	verify(g.mon.hp==saved and saved<150 and g.mon_power()==89.25 and g.skill_cd[2]==35,"stack without healing")
 	e.defense=100
 	for i in 31:g.mon_tick(1.0/60)
-	verify(e.hp==9949 and g.mon.p.distance_to(e.p)<70,"melee true damage")
+	verify(e.hp==9910.75 and g.mon.p.distance_to(e.p)<70,"melee true damage")
 	g.tick_status(8.01)
 	g.mon_tick(0.01)
-	verify(g.mon_power()==48 and g.attack_rate()==1.0 and not g.mon.is_empty(),"independent timers")
+	verify(g.mon_power()==85 and g.attack_rate()==1.0 and not g.mon.is_empty(),"independent timers")
+	var old_cd=g.mon.cd
+	g.mon_tick(0.05)
+	verify(is_equal_approx(g.mon.cd,old_cd-0.05),"claws resume normal speed after synergy")
 	g.tick_status(7)
 	g.mon_tick(0.01)
 	verify(g.mon.is_empty(),"summon expires")
@@ -179,7 +193,7 @@ func kaltsit():
 	g.mon_hurt(8)
 	saved=g.mon.hp
 	g.cast(1)
-	verify(g.mon.hp==saved and g.mon_power()==51,"reverse overlap")
+	verify(g.mon.hp==saved and g.mon_power()==89.25 and g.attack_rate()==1.5,"reverse overlap and shared +50 haste")
 	g.enter_room(g.cell,g.CENTER)
 	verify(g.mon.hp==saved and g.mon.p.distance_to(g.player)<90,"room transition")
 	g.state="pause"
@@ -192,7 +206,7 @@ func kaltsit():
 		g.cast(0)
 		verify(g.mon.hp==mini(150,start+30) and g.shield,"heal only living Mon3tr up to 150")
 		g.tick_status(10.0)
-		verify(g.attack_rate()==1.0 and g.mon_power()==48 and g.shield,"haste expires independently of guard and meltdown")
+		verify(g.attack_rate()==1.0 and g.mon_power()==85 and g.shield,"haste expires independently of guard and meltdown")
 
 func texas():
 	reset(g.D.TEXAS)
@@ -248,8 +262,15 @@ func texas():
 	var hp_after_cast=inside_4.hp
 	var storm_fx=g.fx.filter(func(f):return f.kind=="storm")
 	verify(storm_fx.size()==1 and is_equal_approx(storm_fx[0].life,1.5),"lingering 1.5s dual arc")
-	g._physics_process(0.75)
-	verify(inside_4.hp==hp_after_cast,"lingering arc deals no secondary damage")
+	verify(storm_fx[0].size==208 and g.texas.hand==0,"storm starts with red blade at unchanged radius")
+	var arrival=dummy(Vector2.LEFT*105)
+	for i in 17:g._physics_process(1.0/60)
+	verify(g.texas.hand==0 and g.motion.phase==1.0,"red stroke has finished before the blue return")
+	g._physics_process(1.0/60)
+	verify(g.texas.hand==1 and g.motion.phase==0,"blue return starts at 0.30 seconds")
+	g._physics_process(0.45)
+	verify(inside_4.hp==hp_after_cast and arrival.hp==10000 and arrival.arts_down==0,"second cut and trails cannot damage or debuff late arrivals")
+	g.enemies.erase(arrival)
 	inside_4.p=g.player+Vector2.RIGHT*76
 	inside_4.resistance=1.0
 	outside_4.hp=0
@@ -261,9 +282,20 @@ func texas():
 	g.fx.clear()
 	g.projectile(g.player+Vector2(66,0),Vector2.LEFT,120,4,false,g.RED)
 	g.special_tick(g.attack_time*0.51)
+	verify(is_equal_approx(g.motion.duration,0.13),"blue return stroke uses the full half interval")
 	verify(g.bullets.is_empty() and is_equal_approx(hp_before_combo-inside_4.hp,81.0) and g.fx.any(func(f):return f.kind=="twin_slash" and f.color==g.texas.BLUE_EDGE),"combo hit 2 arts blue slash & bullet clear")
 	g.foes_tick(10.01)
 	verify(inside_4.arts_down==0.0 and is_equal_approx(g.damage_to(inside_4,40.0,g.Damage.ARTS),40.0),"arts_down expires at 10s")
+
+	reset(g.D.TEXAS)
+	var edge=dummy(Vector2.LEFT*208.0)
+	var beyond=dummy(Vector2.RIGHT*208.1)
+	g.cast(1)
+	verify(edge.hp==9946 and beyond.hp==10000 and beyond.arts_down==0,"storm includes exactly 208 pixels, excludes 208.1")
+	g._physics_process(0.27)
+	g.attack()
+	g._physics_process(0.04)
+	verify(g.texas.action=="slash" and g.texas.hand==0 and g.motion.phase>0,"blue return respects an intervening basic attack")
 
 	# Skill 3: 5-body radius, 2 opening waves (165% Arts + 2s stun), then 8 follow-up waves over 8s (130% Arts + 0.2s stun) following player, 35s CD.
 	reset(g.D.TEXAS)
@@ -282,6 +314,117 @@ func texas():
 	var far_done=far_b.hp
 	g.tick_status(2.0)
 	verify(far_b.hp==far_done,"no extra waves after 8 seconds")
+
+func dash_motion():
+	for id in g.D.HEROES.size():
+		reset(id)
+		g.room.cleared=true
+		g.facing=-1
+		g.smooth_camera=false
+		g.slow_time=1
+		g.stats[3]=0.5
+		g.stats[4]=0.75
+		g.start_dash()
+		verify(g.dash_time==0.11 and g.dash_cd==0.8 and g.player==g.CENTER,"dash ready, no teleport or haste")
+		verify(g.fx.any(func(f):return f.kind=="dash_dust" and f.life==0.24) and g.fx.any(func(f):return f.kind=="dash_wind"),"dash visible even with camera motion off")
+		g._physics_process(0.055)
+		verify(g.player==g.CENTER+Vector2.LEFT*26 and g.dash_time>0,"halfway, facing fallback")
+		g.state="pause"
+		g._physics_process(2.0)
+		verify(g.dash_time==0.055 and is_equal_approx(g.dash_cd,0.745),"pause holds dash")
+		g.state="play"
+		g._physics_process(0.055)
+		verify(g.player==g.CENTER+Vector2.LEFT*52 and g.dash_time==0,"one body regardless of operator")
+		g._physics_process(0.689)
+		g.start_dash()
+		verify(g.dash_time==0 and g.dash_cd>0 and g.fx.is_empty(),"cannot recast early and both trails expire")
+		g._physics_process(0.001)
+		g.start_dash()
+		verify(g.dash_time>0 and g.dash_cd==0.8,"available at exactly 0.8 seconds")
+	g.smooth_camera=true
+	reset(0)
+	g.room.cleared=true
+	g.player=Vector2(g.FIELD.end.x-24,346)
+	g.start_dash()
+	g._physics_process(0.11)
+	verify(g.player.x==g.FIELD.end.x-17,"right wall stops the dash")
+	for offset in [Vector2(70,0),Vector2(27,40)]:
+		reset(1)
+		g.room.cleared=true
+		var box=g.player+offset
+		g.crates=[box]
+		g.start_dash()
+		g._physics_process(0.11)
+		verify(g.crates==[box] and is_equal_approx(g.player.distance_to(box),41) and g.player.x<box.x,"swept crate contact stops on the near side")
+	for lock in ["freeze_left","player_stun","boss_intro"]:
+		reset(0)
+		g.set(lock,0.2)
+		g.start_dash()
+		verify(g.dash_time==0 and g.dash_cd==0 and g.fx.is_empty(),"blocked without cost by "+lock)
+
+func dash_hits():
+	for hero in [1,g.D.TEXAS]:
+		reset(hero)
+		g.room.cleared=true
+		g.projectile(g.player+Vector2.RIGHT*26,Vector2.UP,1,6,false,g.RED,5)
+		g.start_dash()
+		g.attack()
+		g._physics_process(0.11)
+		verify(g.bullets.size()==1 and g.bullets[0].life==6.0 and g.armor==g.max_armor,"swept crossing does not consume a shot while swinging")
+	for guard in [false,true]:
+		reset(2)
+		g.shield=guard
+		g.armor-=1
+		g.armor_wait=1.45
+		g.start_dash()
+		var hp=g.hp
+		var armor=g.armor
+		var saved=[]
+		for style in ["","arrow","ice","fire","javelin"]:
+			var speed=1200 if style=="javelin" else 600
+			g.projectile(g.player+Vector2.LEFT*30,Vector2.RIGHT,speed,18,false,g.RED,8)
+			g.bullets.back().style=style
+			saved.append(g.bullets.back().duplicate())
+		g.hazards_tick(0.05)
+		verify(g.bullets.size()==saved.size(),"dash does not absorb bullets or javelins")
+		for i in g.bullets.size():
+			var b=g.bullets[i]
+			var prev=saved[i]
+			verify(b.style==prev.style and b.v==prev.v and b.p.is_equal_approx(prev.p+prev.v*0.05) and b.life==prev.life,"intact crossing "+b.style)
+		g.hazards_tick(0.05)
+		verify(g.bullets.size()==saved.size(),"shots continue beyond player")
+		for i in g.bullets.size():
+			verify(g.bullets[i].p.is_equal_approx(saved[i].p+saved[i].v*0.1),"uninterrupted trajectory")
+		g.chill_left=2.0
+		for kind in ["C4","投枪","冰","火","破甲","高能源石虫","冰爆源石虫"]:
+			var slug=kind.ends_with("源石虫")
+			var type="虫爆" if slug else {"冰":"ice","火":"灼息"}.get(kind,kind)
+			g.Leaders.mark(g,g.player,156,0.01,10,type,kind.begins_with("冰"))
+			g.warnings.back().source=g.player-Vector2(80,0)
+		g.mark_ground(g.player,115,0.01,10)
+		g.hazards_tick(0.02)
+		g.hazards_tick(0.01)
+		verify(g.warnings.is_empty() and g.fx.any(func(f):return f.kind=="ice_blast") and g.fx.any(func(f):return f.kind=="detonate"),"hazards resolve without suppressing explosions")
+		for boss in [-1,4,6]:
+			g.enemies.clear()
+			g.spawn(g.player,0,boss)
+			g.foes_tick(0.01)
+		verify(g.hp==hp and g.armor==armor and g.shield==guard and g.armor_wait==1.45,"no HP, armor, shield or recovery loss")
+		verify(g.hurt_time==0 and g.flash==0 and g.freeze_left==0 and g.chill_left==2 and g.burn_left==0 and g.slow_time==0,"no hit feedback, freeze, slow or fire")
+		verify(g.knockback==Vector2.ZERO and g.player_stun==0,"no knockback or stun from swept spear")
+		g.enemies.clear()
+		g.room.cleared=true
+		g._physics_process(0.11)
+		verify(g.dash_time==0 and g.shield==guard and g.hurt_time==0 and g.armor==armor,"protected through landing")
+		g.hurt(10)
+		verify(g.hurt_time>0 and not g.shield and g.armor==armor-(0 if guard else 1),"normal hit immediately after dash")
+	reset(0)
+	g.room.cleared=true
+	g.start_dash()
+	g.burn_left=3
+	g.burn_tick=0.03
+	g._physics_process(0.05)
+	verify(g.armor==g.max_armor and g.burn_tick>1.9,"existing burn advances without damage during dash")
 
 func patterns():
 	for zone in 6:
@@ -305,6 +448,180 @@ func patterns():
 			g.boss_attack(boss)
 			verify(g.bullets.size()>count,"enrage "+str(id))
 
+func relics_catalog_and_specials():
+	verify(g.D.ITEMS.size()==846,"846 unique IS1-IS7 collectibles")
+	verify(g.RELICS_ATLAS.get_width()==2460 and g.RELICS_ATLAS.get_height()==2378,"PRTS 846-icon atlas loaded")
+	var tier_hist=[0,0,0,0,0]
+	var max_hp_relics=[]
+	var fractional=RegEx.create_from_string("[0-9]+[.][0-9]+")
+	for id in g.D.ITEMS.size():
+		var it=g.D.ITEMS[id]
+		var t=g.D.item_tier(id)
+		verify(t>=0 and t<5 and g.D.item_unique(id) and g.D.item_icon_cell(id)>=0 and g.D.item_icon_cell(id)<=14 and not str(it[0]).is_empty() and not str(it[1]).is_empty(),"valid unique item "+str(id))
+		var whole=not fractional.search(it[1])
+		for value in g.D.item_eff(id).values():
+			if value is float and not is_equal_approx(value*100.0,roundf(value*100.0)):
+				whole=false
+		verify(whole,"integer effect values and description for "+it[0])
+		tier_hist[t]+=1
+		if int(g.D.item_eff(id).get("max_hp",0))>0:
+			max_hp_relics.append(id)
+	verify(g.D.ITEMS[1][1]=="攻击 +5%，技伤 +3%；移速 -4%" and g.D.item_eff(1)=={"atk":0.05,"skill_dmg":0.03,"spd":-0.04},"updated description matches preserved bonuses and reduced speed penalty")
+	verify(tier_hist.min()>50,"all 5 tiers populated")
+	verify(max_hp_relics.size()==3,"strictly 3 max_hp collectibles")
+	for old_placeholder in ["猎隼徽章","加速齿轮","琥珀吊坠","风向标","怀表","磨损的甲片","无字手稿","旅人药匣","熔金王冠","永动轴心","不凋之花","时间棱镜","铁城之心","坠星之书","月光泉眼"]:
+		verify(g.D.find_item(old_placeholder)==-1,"deleted initial placeholder "+old_placeholder)
+	reset(0)
+	var common_id=g.D.find_item("战壕沙袋")
+	g.give(common_id)
+	var after_once=g.stats.duplicate()
+	g.give(common_id)
+	verify(g.inventory.size()==1 and g.stats==after_once and not g.roll_items(common_id,common_id,1).has(common_id),"every collectible can only be obtained once")
+
+	# 1. Death Revive: restore 38% HP and 38% Armor once, then expire.
+	reset(0)
+	var rev_id=g.D.find_item("《世间的美与丑》")
+	verify(rev_id>=0,"found revive relic")
+	g.give(rev_id)
+	g.zone=5
+	g.armor=0
+	g.hp=2
+	g.chill_left=4.0
+	g.burn_left=4.0
+	g.hurt(20)
+	verify(is_equal_approx(g.hurt_time,1.0) and g.hp==ceili(g.max_hp*0.38) and g.armor==ceili(g.max_armor*0.38) and g.revive_charges_left()==0 and g.chill_left==0 and g.burn_left==0,"death revive restores 38% HP and armor")
+	g.hurt_time=0.0
+	g.armor=0
+	g.hp=1
+	g.hurt(20)
+	verify(g.hp==0,"no second revive without extra charge")
+
+	# 2. Shield Gate (湖中神盾): damage > current armor consumes only armor, 0 HP overflow.
+	reset(0)
+	var shield_id=g.D.find_item("湖中神盾")
+	verify(shield_id>=0,"found shield gate relic")
+	g.give(shield_id)
+	g.zone=5
+	g.armor=1
+	g.hp=4
+	g.hurt_time=0.0
+	g.hurt(25)
+	verify(g.armor==0 and g.hp==4,"shield gate blocks HP bleed when armor > 0")
+	g.hurt_time=0.0
+	g.hurt(25)
+	verify(g.hp==1,"unarmored hit damages HP normally")
+
+	# 3. Freeze & Slow Immunity (不灭的火炬): blocks chill, freeze, and frost pool slow.
+	reset(0)
+	var torch_id=g.D.find_item("不灭的火炬")
+	verify(torch_id>=0,"found frost immune relic")
+	g.chill_left=3.0
+	g.slow_time=1.0
+	g.give(torch_id)
+	verify(g.chill_left==0 and g.slow_time==0,"pickup clears existing chill and slow")
+	var base_spd=g.speed()
+	g.hurt_time=0.0
+	g.hurt(10,true,false)
+	g.hurt_time=0.0
+	g.hurt(10,true,false)
+	g.add_effect("frost",g.player,g.Leaders.ICE,90,2.0)
+	g.hazards_tick(0.05)
+	verify(g.chill_left==0 and g.freeze_left==0 and g.slow_time==0 and is_equal_approx(g.speed(),base_spd),"immune to chill, freeze and frost slow")
+
+	# 4. Fire Immunity & Explosion Reduction (古旧的蒸汽甲胄).
+	reset(1)
+	var armor_id=g.D.find_item("古旧的蒸汽甲胄")
+	verify(armor_id>=0,"found fire & blast ward relic")
+	g.burn_left=4.0
+	g.give(armor_id)
+	verify(g.burn_left==0,"pickup clears burn")
+	g.zone=5
+	var full_ar=g.armor
+	var full_hp=g.hp
+	g.hurt_time=0.0
+	g.projectile(g.player+Vector2.RIGHT*4,Vector2.LEFT,180,15,false,g.Leaders.FLAME)
+	g.bullets.back().style="fire"
+	g.hazards_tick(0.03)
+	g.Leaders.mark(g,g.player,80,0.01,15,"灼息")
+	g.hazards_tick(0.02)
+	verify(g.armor==full_ar and g.hp==full_hp and g.burn_left==0,"completely immune to fireball and fire breath")
+	g.hurt_time=0.0
+	g.Leaders.mark(g,g.player,80,0.01,18,"C4")
+	g.warnings.back().offset=Vector2.ZERO
+	g.hazards_tick(0.02)
+	verify(full_ar-g.armor==2 and g.hp==full_hp,"3-point C4 explosion reduced to 2 points")
+
+	# 5. Coin scaling (金酒之杯 & 兵锋) with defensive trade-off.
+	reset(1)
+	var base_atk=g.attack_power()
+	var base_rate=g.attack_rate()
+	var base_areg=g.armor_regen_scale()
+	g.coins=50
+	g.give(g.D.find_item("金酒之杯"))
+	g.give(g.D.find_item("兵锋"))
+	verify(is_equal_approx(g.attack_rate(),base_rate+0.3) and is_equal_approx(g.attack_power(),base_atk*1.1) and is_equal_approx(g.armor_regen_scale(),base_areg-0.27),"coin-scaling relics boost ATK/ASPD with armor regen trade-off")
+
+	reset(0)
+	g.give(g.D.find_item("浅海轻唱"))
+	verify(is_equal_approx(g.rstats.discount,-0.13),"shop surcharge falls from 15% to 13%")
+	g.give(g.D.find_item("指中狼"))
+	verify(is_equal_approx(g.skill_dmg_scale(),0.70) and is_equal_approx(g.haste_scale(),0.93),"both penalties on one item are rounded separately")
+	reset(0)
+	g.coins=90
+	g.give(g.D.find_item("追忆仪"))
+	verify(g.coins==13 and g.rstats.room_gold==-1,"85% coin loss rounds 76.5 up to 77 and keeps flat penalty")
+	g.rebuild_relics()
+	verify(g.coins==13,"rebuilding inventory does not charge coins again")
+
+	# 6. Per-tier negative buff coverage and safety floors (HP >= 1, Armor >= 0, Speed/ASPD/CD floors).
+	var drawback_tiers=[0,0,0,0,0]
+	for id in g.D.ITEMS.size():
+		var eff:Dictionary=g.D.item_eff(id)
+		var has_neg=eff.get("hp_cost",0)>0 or eff.get("coin_loss",0)>0
+		for v in eff.values():
+			if (v is int or v is float) and v<0:
+				has_neg=true
+				break
+		if has_neg:drawback_tiers[g.D.item_tier(id)]+=1
+	verify(drawback_tiers.min()>=10,"all 5 quality tiers include calibrated trade-off relics")
+
+	reset(0)
+	var ami_base_ar=g.max_armor
+	g.give(g.D.find_item("王命凡形"))
+	verify(g.max_hp==2 and g.hp==2 and g.max_armor==ami_base_ar+3,"王命凡形 trades -2 max HP for +3 max armor")
+	g.give(g.D.find_item("国王的铠甲"))
+	g.give(g.D.find_item("诸王的冠冕"))
+	verify(g.max_hp==1 and g.hp==1,"stacking -max_hp relics clamps max_hp and hp safely at 1")
+
+	reset(3)
+	g.give(g.D.find_item("折戟-破釜沉舟"))
+	g.give(g.D.find_item("酒神的印记（重铸）"))
+	g.give(g.D.find_item("诸王的冠冕"))
+	verify(g.max_armor==0 and g.armor==0 and g.attack_power()>45.0,"stacking -armor_cap relics clamps max_armor safely at 0 while boosting offense")
+
+	reset(1)
+	verify(g.signed_pct(0.26)=="+26%" and g.signed_pct(-0.10)=="-10%","show percentage bonuses and penalties as signed integers")
+	var chen_atk=g.attack_power()
+	var chen_rate=g.attack_rate()
+	var chen_spd=g.speed()
+	g.give(g.D.find_item("发泡胶"))
+	g.give(g.D.find_item("Blaze的电锯"))
+	verify(is_equal_approx(g.attack_power(),chen_atk*1.26) and is_equal_approx(g.attack_rate(),chen_rate-0.20) and is_equal_approx(g.speed(),chen_spd*0.91),"round penalties per relic, preserving attack bonus")
+
+	reset(2)
+	g.give(g.D.find_item("祭日之契"))
+	g.start_dash()
+	verify(is_equal_approx(g.dash_cd,g.DASH_COOLDOWN/0.76),"negative dash_haste extends dash cooldown safely")
+
+	reset(0)
+	var dummy_foe=dummy(Vector2.RIGHT*180)
+	dummy_foe.defense=0
+	dummy_foe.resistance=1.0
+	var base_phys=g.damage_to(dummy_foe,100.0,g.Damage.PHYSICAL)
+	var base_arts=g.damage_to(dummy_foe,100.0,g.Damage.ARTS)
+	g.give(g.D.find_item("Logos的骨笔"))
+	verify(is_equal_approx(g.damage_to(dummy_foe,100.0,g.Damage.ARTS),base_arts*1.27) and is_equal_approx(g.damage_to(dummy_foe,100.0,g.Damage.PHYSICAL),base_phys*0.86),"Logos的骨笔 boosts Arts damage while penalizing Physical damage")
+
 func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -314,6 +631,9 @@ func go():
 	chen()
 	kaltsit()
 	texas()
+	dash_motion()
+	dash_hits()
 	patterns()
+	relics_catalog_and_specials()
 	print("Combat assertions: ",checks,"  Failures: ",failures)
 	quit(int(failures>0))

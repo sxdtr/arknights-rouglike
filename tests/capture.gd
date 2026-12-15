@@ -122,8 +122,18 @@ func texas_room():
 func advance(frames):
 	for i in frames:g._physics_process(1.0/60)
 
+func storm_pixels(img,area,red):
+	var n=0
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			var c=img.get_pixel(x,y)
+			var diff=c.r-c.b if red else c.b-c.r
+			if diff>0.38 and maxf(c.r,c.b)>0.53:n+=1
+	return n
+
 func capture_texas():
 	g.set_process(false)
+	g.set_physics_process(false)
 	texas_room()
 	await snap("texas_idle")
 	tap_key(KEY_J)
@@ -137,9 +147,45 @@ func capture_texas():
 	await snap("texas_silence")
 	texas_room()
 	tap_key(KEY_I)
+	advance(6)
+	var down=await snap("texas_storm_down")
+	advance(11)
+	var first=await snap("texas_storm_red")
+	advance(7)
+	var up=await snap("texas_storm_up")
+	advance(7)
+	var both=await snap("texas_storm")
+	var right=Rect2i(746,324,106,96)
+	var left=Rect2i(425,324,115,96)
+	var red_width=storm_pixels(first,right,true)
+	var blue_width=storm_pixels(both,left,false)
+	var red_top=Rect2i(613,165,93,96)
+	var blue_bottom=Rect2i(605,491,121,96)
+	var down_ok=storm_pixels(down,red_top,true)>1100 and storm_pixels(down,blue_bottom,true)<200
+	var up_ok=storm_pixels(up,blue_bottom,false)>1100 and storm_pixels(up,left,false)<200
+	print("Storm, red / blue pixels: ",red_width," / ",blue_width,". Down / up: ",down_ok," / ",up_ok)
+	if red_width<2500 or blue_width<2500 or not down_ok or not up_ok or storm_pixels(first,left,false)>200:
+		printerr("FAIL: expected wide, staggered red downstroke and blue upstroke")
+		failures+=1
 	advance(12)
-	await snap("texas_storm")
-	advance(27)
+	var fading=await snap("texas_storm_fade")
+	advance(18)
+	var tail=await snap("texas_storm_tail")
+	var red_first=storm_pixels(fading,red_top,true)
+	var red_last=storm_pixels(fading,blue_bottom,true)
+	var blue_first=storm_pixels(tail,blue_bottom,false)
+	var blue_last=storm_pixels(tail,Rect2i(446,210,125,152),false)
+	print("Fading, red start / tip and blue start / tip: ",red_first," / ",red_last," and ",blue_first," / ",blue_last)
+	if red_first>=red_last or blue_first>=blue_last or red_last<200 or blue_last<200:
+		printerr("FAIL: both cuts should fade from the start of each sweep")
+		failures+=1
+	advance(29)
+	if g.fx.any(func(effect):return effect.kind=="storm"):
+		printerr("FAIL: storm blades should have disappeared at 1.5 seconds")
+		failures+=1
+	texas_room()
+	tap_key(KEY_I)
+	advance(39)
 	tap_key(KEY_J)
 	advance(4)
 	await snap("texas_red")
@@ -158,6 +204,118 @@ func capture_texas():
 	g.hp=0
 	g._physics_process(0.016)
 	await snap("texas_results")
+	g.set_process(true)
+
+func white_gain(image,base,rect):
+	var count=0
+	for y in range(rect.position.y,rect.end.y):
+		for x in range(rect.position.x,rect.end.x):
+			var c=image.get_pixel(x,y)
+			var d=c-base.get_pixel(x,y)
+			if minf(c.r,minf(c.g,c.b))>0.49 and minf(d.r,minf(d.g,d.b))>0.23:count+=1
+	return count
+
+func capture_dash():
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.start_run(g.D.TEXAS)
+	g.message_time=0
+	g.hurt_time=0
+	g.enemies.clear()
+	g.crates=[Vector2(285,187),Vector2(343,187),Vector2(1005,547),Vector2(463,550)]
+	for offset in [Vector2(313,0),Vector2(246,-128),Vector2(267,123)]:
+		g.spawn(g.player+offset,1)
+		g.enemies.back().cd=4.0
+	g.target()
+	var from=g.player
+	g.Leaders.mark(g,from+Vector2(-185,96),156,2.0,12,"虫爆")
+	g.warnings.back().time=1.13
+	for row in [-1,0,1]:
+		for j in range(-2,3):
+			var pos=from+Vector2(69+96*j+abs(row)*32,row*79+5)
+			g.projectile(pos,Vector2.LEFT,540,12,false,g.RED,7)
+			if row<0:g.bullets.back().style="ice"
+			if row>0:g.bullets.back().style="fire"
+	var original=g.bullets.duplicate(true)
+	await snap("dash_ready")
+	tap_key(KEY_SHIFT)
+	advance(4)
+	var dash=await snap("dash")
+	var crossing=g.bullets.any(func(b):return b.p.distance_to(g.player)<14)
+	var effects=g.fx
+	g.fx=[]
+	g.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var base=root.get_texture().get_image()
+	g.fx=effects
+	var dust=white_gain(dash,base,Rect2i(595,368,49,42))
+	var wind=white_gain(dash,base,Rect2i(579,312,105,55))
+	if not crossing or dust<22 or wind<32:
+		printerr("FAIL: insufficient dash feedback or no bullet crossing")
+		failures+=1
+	advance(4)
+	await snap("dash_after")
+	var intact=g.bullets.size()==original.size() and g.armor==g.max_armor and g.hurt_time==0
+	for i in g.bullets.size():
+		intact=intact and g.bullets[i].p.is_equal_approx(original[i].p+original[i].v*(8.0/60))
+	if not intact or not is_equal_approx(g.player.distance_to(from),52):
+		printerr("FAIL: dash altered incoming trajectories or distance")
+		failures+=1
+	print("Dash pixels, dust / wind: ",dust," / ",wind,". Intact shots: ",g.bullets.size())
+	# A real swept projectile crosses the guarded operator inside a boss room.
+	g.start_run(2)
+	g.depth=15
+	g.next_floor()
+	for cell in g.plan:
+		if g.plan[cell].kind=="boss":
+			g.enter_room(cell,Vector2(520,378))
+			break
+	g.message_time=0
+	g.hurt_time=0
+	tap_key(KEY_U)
+	advance(42)
+	g.enemies[0].cd=10
+	g.bullets.clear()
+	g.warnings.clear()
+	g.projectile(g.player+Vector2.RIGHT*68,Vector2.LEFT,670,18,false,g.GOLD,13)
+	g.bullets.back().style="javelin"
+	tap_key(KEY_SHIFT)
+	advance(4)
+	await snap("dash_guard")
+	advance(4)
+	if not g.shield or g.player_stun>0 or g.bullets.size()!=1 or g.bullets[0].p.x>=g.player.x:
+		printerr("FAIL: guarded javelin crossing")
+		failures+=1
+	g.smooth_camera=true
+	g.start_run(0)
+	g.crates.clear()
+	g.enemies.clear()
+	g.hurt_time=0
+	g.message_time=0
+	g.player=Vector2(394,391)
+	g.spawn(Vector2(944,334),3)
+	tap_key(KEY_O)
+	advance(27)
+	tap_key(KEY_J)
+	advance(13)
+	await snap("chimera_basic")
+	tap_key(KEY_I)
+	advance(21)
+	advance(14)
+	await snap("chimera")
+	g.start_run(2)
+	g.enemies.clear()
+	g.hurt_time=0
+	g.message_time=0
+	g.spawn(g.player+Vector2(353,0),3)
+	tap_key(KEY_I)
+	tap_key(KEY_O)
+	advance(21)
+	tap_key(KEY_U)
+	advance(4)
+	await snap("synergy")
 	g.set_process(true)
 
 func capture_sheath():
@@ -193,7 +351,23 @@ func capture_results():
 	g.kills=286
 	g.run_time=2557.8
 	g.coins=139
-	g.inventory=[0,2,0,8,4,7,3,4,10,6,2,9,5,0,11,1,12,14,7,7]
+	g.inventory=[
+		g.D.find_item("湖中神盾"),
+		g.D.find_item("不灭的火炬"),
+		g.D.find_item("古旧的蒸汽甲胄"),
+		g.D.find_item("《世间的美与丑》"),
+		g.D.find_item("白垩色治疗针"),
+		g.D.find_item("凯旋号角"),
+		g.D.find_item("发泡胶"),
+		g.D.find_item("战壕沙袋"),
+		g.D.find_item("王命凡形"),
+		g.D.find_item("金酒之杯"),
+		g.D.find_item("折戟-破釜沉舟"),
+		g.D.find_item("战术背心"),
+		g.D.find_item("老蒲扇"),
+		g.D.find_item("*一点*加班费"),
+		g.D.find_item("解约协议")
+	]
 	g.depth+=1
 	g.next_floor()
 	var top=await snap("win")
@@ -229,12 +403,65 @@ func capture_results():
 	g.kills=154
 	g.run_time=1802.0
 	g.coins=31
-	g.inventory=[6,2,10,6]
+	g.inventory=[6,2,10,14]
 	g.hp=0
 	g._physics_process(0.01)
 	g.results.update_pointer(g.results.RETURN_BUTTON.get_center())
 	await snap("lost_hover")
 	print("Results render checks: ",failures," failures")
+
+func capture_shop():
+	g.set_physics_process(false)
+	g.set_process(false)
+	g.start_run(g.D.TEXAS)
+	g.depth=7
+	g.next_floor()
+	for cell in g.plan:
+		if g.plan[cell].kind!="shop":continue
+		g.enter_room(cell,Vector2(1110,586))
+		g.hurt_time=0
+		g.coins=50
+		g.room.stock=[-1,g.D.find_item("金酒之杯"),g.D.find_item("发泡胶"),g.D.find_item("不灭的火炬"),g.D.find_item("战壕沙袋"),g.D.find_item("未知仪器")]
+		await snap("shop")
+		g.player=g.Shop.SLOTS[2]+Vector2(45,48)
+		await snap("shop_detail")
+		tap_key(KEY_E)
+		if g.state!="play" or g.room.stock[2]!=g.Shop.SOLD or g.inventory.size()!=1:
+			printerr("FAIL: walk-up purchase")
+			failures+=1
+		await snap("shop_sold")
+		g.message_time=0
+		g.player=g.Shop.SLOTS[0]+Vector2(-58,36)
+		g.hp-=2
+		await snap("shop_medkit")
+		g.player=g.Shop.SLOTS[1]+Vector2(61,-30)
+		g.coins=1
+		tap_key(KEY_E)
+		await snap("shop_poor")
+		break
+	# Exercise both outcomes through the same interaction as a normal run.
+	var saved_rng=g.rng.state
+	var captured={}
+	for seed_id in 24:
+		g.rng.seed=21945+seed_id
+		g.start_run(g.D.TEXAS)
+		for cell in g.plan:
+			if g.plan[cell].kind=="treasure":
+				g.enter_room(cell,g.CENTER+Vector2(86,40))
+				break
+		g.hurt_time=0
+		tap_key(KEY_E)
+		var shot="chest_coins" if g.inventory.is_empty() else "chest_relic"
+		if not captured.has(shot) and g.room.used:
+			advance(6)
+			await snap(shot)
+			captured[shot]=true
+		if captured.size()==2:break
+	if captured.size()!=2:
+		printerr("FAIL: chest rewards")
+		failures+=1
+	g.rng.state=saved_rng
+	g.set_process(true)
 
 func go():
 	root.size=Vector2i(1280,720)
@@ -305,15 +532,9 @@ func go():
 	for i in 45:g._physics_process(0.016)
 	await snap("boss")
 	g.state="reward"
-	g.options=[8,11,13]
+	g.options=[g.D.find_item("湖中神盾"),g.D.find_item("王命凡形"),g.D.find_item("折戟-破釜沉舟")]
 	await snap("reward")
-	g.start_run(2)
-	for p in g.plan:
-		if g.plan[p].kind=="shop":
-			g.enter_room(p,g.CENTER)
-			g.interact()
-			await snap("shop")
-			break
+	await capture_shop()
 	for z in 6:
 		g.start_run(z%3)
 		g.depth=(z+1)*g.D.FLOORS_PER_THEME
@@ -427,6 +648,7 @@ func go():
 			await snap("slash_left")
 	await capture_sheath()
 	await capture_texas()
+	await capture_dash()
 	await capture_results()
 	g.music.stop()
 	await create_timer(0.25).timeout

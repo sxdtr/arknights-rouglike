@@ -61,8 +61,8 @@ static func held(g,direction,face,wobble):
 	var angle=direction.angle()+face*Motion.swing_angle(p)*(1 if hand==0 else -1)
 	var back=PI-0.42 if face>0 else 0.42
 	if act=="storm":
-		angle=direction.angle()+face*(smoothstep(0,0.92,p)*TAU-1.4)
-		back=angle+PI
+		angle=sweep_angle(hand,smoothstep(0,Kit.STORM_SWEEP,p*m.duration))
+		back=0.55 if hand==0 else PI-0.55
 	elif act=="rain" or act=="silence":
 		var lift=sin(PI*p)
 		angle=-PI/2+face*(1.26-lift*1.52)
@@ -75,8 +75,7 @@ static func held(g,direction,face,wobble):
 	if act!="slash":FX.spark(g,at+Vector2.from_angle(angle)*64,7,Color(Color.WHITE,sin(PI*p)))
 
 # A strip with per-vertex colour keeps the long curves smooth and both ends sharp.
-# Widen the near edge and let the two blades weave across each other in the storm.
-static func ribbon(g,center,start,arc,radius,thick,tail,tip,alpha,weave=0.0):
+static func ribbon(g,center,start,arc,radius,thick,tail,tip,alpha):
 	if alpha<0.008 or absf(arc)<0.012:return
 	var pts=PackedVector2Array()
 	var colors=PackedColorArray()
@@ -86,7 +85,7 @@ static func ribbon(g,center,start,arc,radius,thick,tail,tip,alpha,weave=0.0):
 			var t=float(j if edge==1 else count-j)/count
 			var a=start+t*arc
 			var span=pow(maxf(0.0,sin(t*PI)),0.70)
-			var r=radius+weave*sin(2*a+0.4)-5*pow(1.0-t,2)
+			var r=radius-5*pow(1.0-t,2)
 			var width=0.20+thick*span*(0.45+t*0.8)
 			pts.append(center+Vector2.from_angle(a)*(r+edge*width*0.5))
 			var col=tail.lerp(tip,smoothstep(0.02,0.94,t))
@@ -123,37 +122,108 @@ static func swipe(g,e,k):
 		var d=center+v*(r-7+(14+i%4*7)*p)
 		g.diamond(d.round(),2+i%3,Color(light if i%3==0 else e.color,alpha),true)
 
+# Screen-space sweeps, independent of auto-aim. The two broad crescents
+# overlap at their tips. Only the fine edge light spans the full 350°.
+const STORM_START=[-142.0,19.0]
+const STORM_END=[124.0,254.0]
+const STORM_WIDTH=72.0
+const STORM_ALPHA=0.90
+const FADE_SPAN=0.52
+const SEGMENTS=80
+# Adjacent stops form crisp lit edges. All bands share one mesh so the
+# colour layers cannot build back up to opaque over the floor.
+const BANDS=[-0.12,-0.012,0.0,0.045,0.23,0.25,0.50,0.53,0.73,0.76,0.86,0.96,1.0,1.10]
+const STORM_COLORS=[
+	[Color("ff4f6400"),Color("ff465183"),Color("ff9b82"),Color("ff776c"),
+	 Color("ff4658"),Color("d52248"),Color("ac1e47"),Color("6d1939"),
+	 Color("410e29"),Color("180d24"),Color("100c1e"),Color("761c40bb"),
+	 Color("fa325499"),Color("f3294b00")],
+	[Color("52baff00"),Color("56afff83"),Color("91dcff"),Color("63bcff"),
+	 Color("47a7f8"),Color("2877d4"),Color("1959ac"),Color("12366c"),
+	 Color("0a244e"),Color("071128"),Color("070c1e"),Color("164b8cbb"),
+	 Color("288aff99"),Color("288aff00")]
+]
+
+static var storm_indices=build_indices()
+
+static func build_indices():
+	# Reuse the topology across both blades. Two triangles per slice keep
+	# opacity interpolation along the arc, including the tapered ends.
+	var stride=BANDS.size()
+	var indices=PackedInt32Array()
+	for i in range(1,SEGMENTS+1):
+		for j in range(1,stride):
+			var k=i*stride+j
+			indices.append_array(PackedInt32Array([k-stride-1,k-stride,k,k-stride-1,k,k-1]))
+	return indices
+
+static func sweep_angle(hand,t):
+	return deg_to_rad(lerpf(STORM_START[hand],STORM_END[hand],t))
+
+static func storm_opacity(age,t):
+	# Both cuts run on local time. The hilt end fades first, then the tip.
+	var duration=Kit.STORM_LIFE-Kit.STORM_DELAY
+	var start=lerpf(Kit.STORM_SWEEP,duration-FADE_SPAN,t)
+	return STORM_ALPHA*(1.0-smoothstep(start,start+FADE_SPAN,age))
+
 static func storm(g,e):
-	var age=e.life-e.time
-	var alpha=pow(e.time/e.life,1.3)
-	var extent=deg_to_rad(350.0)*smoothstep(0,0.14,age)
-	if extent<=0.001:return
-	for i in 2:
-		var side=e.side*(1 if i==0 else -1)
-		var angle=e.angle+i*PI+side*0.09
-		var arc=extent*side
-		var bright=COLORS[i]
-		var rim=LIGHTS[i]
-		var weave=side*15.0
-		var r=(e.size-20+i*4)*(0.65+0.35*smoothstep(0.0,0.15,age))
-		# Offset the start of each slash by half a turn to show both edges.
-		ribbon(g,e.p,angle,arc,r-3,43,INK,bright,alpha*0.40,weave)
-		ribbon(g,e.p,angle,arc,r,30,INK,INK,alpha,weave)
-		ribbon(g,e.p,angle,arc,r+3,22,INK,bright,alpha,weave)
-		ribbon(g,e.p,angle,arc,r+8,8,bright,rim,alpha,weave)
-		ribbon(g,e.p,angle,arc,r+15,3,bright,rim,alpha*0.84,weave)
-		ribbon(g,e.p,angle+arc*0.18,arc*0.71,r-21,4,INK,bright,alpha,weave)
-		for j in 30:
-			var a=angle+side*j*0.206
-			if absf(a-angle)>extent:break
-			var dir=Vector2.from_angle(a)
-			var dist=r+weave*sin(a*2.0+0.4)
-			var spot=e.p+dir*(dist+18+fposmod(37*j,42)*minf(age*3,1))
-			if j%5==0:
-				g.glow(e.p+dir*dist,52,bright,0.44*alpha)
-				FX.spark(g,spot,3+j%6,Color(rim,alpha))
+	var elapsed=e.life-e.time
+	# The red tip crosses in front at the bottom. The blue tip rises outside
+	# it on the left, keeping both silhouettes visible as they fade.
+	for hand in [1,0]:
+		var age=elapsed-hand*Kit.STORM_DELAY
+		if age<=0.00001 or age>=Kit.STORM_LIFE-Kit.STORM_DELAY:continue
+		var progress=smoothstep(0.0,Kit.STORM_SWEEP,age)
+		if progress<0.003:continue
+		storm_blade(g,e,hand,progress,age)
+
+static func storm_blade(g,e,hand,progress,age):
+	var bright=STORM_COLORS[hand][4]
+	var rim=STORM_COLORS[hand][2]
+	var count=maxi(5,ceili(SEGMENTS*progress))
+	var points=PackedVector2Array()
+	var colors=PackedColorArray()
+	var outline=PackedVector2Array()
+	var lights=PackedColorArray()
+	var edge=e.p
+	var stride=BANDS.size()
+	for i in count+1:
+		var t=progress*i/count
+		var alpha=storm_opacity(age,t)
+		var a=sweep_angle(hand,t)
+		var v=Vector2.from_angle(a)
+		var r=e.size-(20 if hand==0 else 7)+6*sin(a*2.0+0.5)
+		if hand==0:
+			r-=25*pow(1.0-t,5)
+			r-=29*smoothstep(0.58,0.84,t)*(1.0-smoothstep(0.86,1.0,t))
+			r+=12*pow(t,5)
+		else:
+			r+=4*pow(t,5)
+		r=minf(r,e.size)
+		edge=e.p+v*r
+		var span=pow(maxf(0.0,sin(t*PI)),0.83)*(0.84+0.36*t)
+		var width=STORM_WIDTH*span*smoothstep(0.0,0.115,progress-t)
+		for j in stride:
+			var c=STORM_COLORS[hand][j]
+			points.append(edge-v*width*BANDS[j])
+			colors.append(Color(c,c.a*alpha))
+		var dir=Vector2.from_angle(sweep_angle(hand,0)+deg_to_rad(350.0)*t)
+		outline.append(e.p+dir*(e.size-4+3*sin(t*TAU)))
+		lights.append(Color(bright,alpha*span*0.77))
+		if i%5==2 and alpha>0.01:
+			var offset=9.0+fposmod(37*i,39)*minf(age*2.6,1.0)
+			var spot=edge+v*offset
+			if i%4==0:
+				FX.spark(g,spot,4+i%5,Color(rim,alpha))
 			else:
-				g.draw_line(spot.round(),(spot+dir.orthogonal()*side*(4+j%11)).round(),Color(bright,alpha),2)
+				g.draw_line(spot.round(),(spot+v.orthogonal()*(3+i%13)).round(),Color(bright,alpha*0.85),2)
+	g.draw_polyline_colors(outline,lights,2)
+	var indices=storm_indices if count==SEGMENTS else storm_indices.slice(0,count*(stride-1)*6)
+	RenderingServer.canvas_item_add_triangle_array(g.get_canvas_item(),indices,points,colors)
+	var flash=STORM_ALPHA*(1.0-smoothstep(Kit.STORM_SWEEP-0.03,Kit.STORM_SWEEP+0.1,age))
+	if flash>0:
+		g.glow(edge,47,bright,flash)
+		FX.spark(g,edge,11*flash,Color(rim,flash))
 
 static func drizzle(g,e):
 	var k=e.time/e.life

@@ -54,12 +54,14 @@ func _draw():
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	arena()
 	actors()
+	if state=="play" and room.kind=="shop":Shop.draw_hint(self)
 	hud()
 	if state!="play":
 		overlay()
-	if message_time>0 and state in ["play","event","shop"]:
+	if message_time>0 and state in ["play","event"]:
 		var width = maxf(250,message.length()*18+56)
 		var y = 152 if state=="play" else 578
+		if state=="play" and room.kind=="shop":y=102
 		rect(640-width/2,y-25,width,37,Color(INK,0.92))
 		mid(message,640,y,17,GOLD,true)
 
@@ -112,7 +114,9 @@ func arena():
 	for b in crates:
 		shadow(b+Vector2(0,18),29)
 		icon("crate",b-Vector2(0,16),3.2)
-	if can_interact():
+	if room.kind=="shop":
+		Shop.draw_room(self)
+	elif can_interact():
 		var col=room_color(room.kind)
 		glow(CENTER,130,col,0.34)
 		if room.exit:
@@ -122,8 +126,8 @@ func arena():
 			diamond(CENTER,29+sin(clock*4)*5,col)
 			diamond(CENTER,13,col,true)
 		else:
-			icon({"shop":"shop","treasure":"chest","event":"stone"}[room.kind],CENTER+Vector2(0,-24+sin(clock*3)*3),5)
-		var prompt = ("结束行动" if depth==D.total_floors() else "进入下一层") if room.exit else {"shop":"浏览商品","treasure":"开启宝箱","event":"调查遗迹"}[room.kind]
+			icon({"treasure":"chest","event":"stone"}[room.kind],CENTER+Vector2(0,-24+sin(clock*3)*3),5)
+		var prompt = ("结束行动" if depth==D.total_floors() else "进入下一层") if room.exit else {"treasure":"开启宝箱","event":"调查遗迹"}[room.kind]
 		rect(542,443,196,36,INK)
 		mid(("E    " if nearby() else "靠近后按 E    ")+prompt,640,468,17,col,true)
 	for i in 34:
@@ -358,6 +362,8 @@ func actors():
 		if w.get("type","") in ["投枪","直投"]:VFX.telegraph(self,w)
 	if not mon.is_empty():draw_mon()
 	shadow(player+Vector2(0,19),30)
+	for effect in fx:
+		if effect.kind=="dash_dust":VFX.dash_dust(self,effect)
 	var wobble=sin(clock*4)*1.6 if motion.frame()==motion.IDLE and freeze_left<=0 else 0.0
 	var direction=motion.direction if motion.phase<1.0 else aim
 	var face=signf(direction.x) if absf(direction.x)>0.025 else facing
@@ -379,8 +385,12 @@ func actors():
 	for effect in fx:
 		if effect.kind=="sheath":Equipment.sheath_slash(self,effect,effect.time/effect.life)
 		if effect.kind=="twin_slash":TexasFX.swipe(self,effect,effect.time/effect.life)
+		if effect.kind=="dash_wind":VFX.dash_wind(self,effect)
 	if freeze_left>0:EncounterFX.crystal(self,true)
 	for b in bullets:
+		if b.get("chimera",false):
+			VFX.chimera_orb(self,b)
+			continue
 		if b.style!="":
 			VFX.projectile(self,b)
 			continue
@@ -498,7 +508,7 @@ func hud():
 	for i in max_armor:
 		rect(ax+i*12,14,9,13,Color.SKY_BLUE if i<armor else Color("32435e"))
 	if armor<max_armor:
-		var advance=clampf(1-armor_wait/(ARMOR_STEP/(1+stats[5])),0,1)
+		var advance=clampf(1-armor_wait/(ARMOR_STEP/armor_regen_scale()),0,1)
 		rect(ax+armor*12,27-13*advance,9,13*advance,MINT)
 	diamond(Vector2(375,35),10,GOLD,true)
 	label(coins,397,42,21,GOLD,true)
@@ -506,17 +516,23 @@ func hud():
 	mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
-		mid("%d / %d"%[mon.hp,D.MON_HP],826,54,16,WHITE,true)
+		mid("%d / %d"%[mon.hp,mon_max_hp()],826,54,16,WHITE,true)
 	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
 	label("TAB  地图 / 暂停",894,54,15,GRAY)
 	mini_map(Vector2(1140,35),9)
-	label("WASD  移动",27,680,16,WHITE,true)
-	label("E  互动",27,703,15,GRAY)
+	label("WASD 移动",13,675,14,WHITE,true)
+	label("E 互动",98,675,14,WHITE,true)
+	var dash_color=WHITE if dash_cd<=0 else GRAY
+	label("SHIFT  冲刺",13,700,14,dash_color,true)
+	label("就绪" if dash_cd<=0 else "%.1fs"%(ceilf(dash_cd*10-0.00001)/10.0),99,700,13,MINT if dash_cd<=0 else GRAY,true,38,HORIZONTAL_ALIGNMENT_RIGHT)
+	var dash_span=DASH_COOLDOWN/dash_scale()
+	rect(13,706,124,3,Color("374052"))
+	rect(13,706,124*clampf(1.0-dash_cd/dash_span,0,1),3,MINT)
 	for i in 4:
 		var x=151+i*276
 		var col=tint if i<3 else GOLD
 		var cd=skill_cd[i-1] if i>0 else attack_time
-		var total=hero[9][i-1][1]/(1+stats[4]) if i>0 else hero[8]/attack_rate()
+		var total=hero[9][i-1][1]/haste_scale() if i>0 else hero[8]/attack_rate()
 		var ready=cd<=0
 		var progress=clampf(1-cd/total,0,1)
 		var status="按住" if i==0 else ("%.1f 秒"%cd if cd>0 else "就绪")
@@ -536,22 +552,48 @@ func hud():
 		EncounterFX.boss_bar(self)
 
 const CATALOG=preload("res://art/items/catalog.png")
+const RELICS_ATLAS=preload("res://art/items/relics_atlas.png")
+const ATLAS_COLS=30
+const ATLAS_CELL=82
+const ATLAS_PAD=2
+const ATLAS_INNER=78
+
 func shop_icon(id,pos,width=78.0,canvas:CanvasItem=null):
 	if canvas==null:canvas=self
-	var box=Rect2(pos-Vector2.ONE*width/2,Vector2.ONE*width)
+	var box=Rect2((pos-Vector2.ONE*width/2).round(),Vector2.ONE*width)
 	if id==-2:
 		canvas.draw_line(pos-Vector2(13,0),pos+Vector2(-3,11),GRAY,4)
 		canvas.draw_line(pos+Vector2(-3,11),pos+Vector2(17,-12),GRAY,4)
 	elif item_icons.has(id):
 		canvas.draw_texture_rect(item_icons[id],box,false)
+	elif id>=0 and id<D.ITEMS.size():
+		var col=id%ATLAS_COLS
+		var row=floori(id/float(ATLAS_COLS))
+		var source=Rect2(col*ATLAS_CELL+ATLAS_PAD,row*ATLAS_CELL+ATLAS_PAD,ATLAS_INNER,ATLAS_INNER)
+		canvas.draw_texture_rect_region(RELICS_ATLAS,box,source)
 	else:
-		var cell=15 if id==-1 else id
 		var cols=[4,322,616,935,1249]
 		var rows=[9,319,621,908,1213]
-		var col=cell%4
-		var row=floori(cell/4.0)
-		var source=Rect2(cols[col],rows[row],cols[col+1]-cols[col],rows[row+1]-rows[row])
+		var source=Rect2(cols[3],rows[3],cols[4]-cols[3],rows[4]-rows[3])
 		canvas.draw_texture_rect_region(CATALOG,box,source)
+	if id>=0 and id<D.ITEMS.size():
+		var tier=D.item_tier(id)
+		if tier>=1:
+			var tc=D.TIER_COLORS[tier]
+			canvas.draw_rect(box.grow(2),Color(tc,0.22+0.12*tier),false,1.5)
+
+func percent_text(val:float) -> String:
+	return "%d%%"%roundi(val*100)
+
+func signed_pct(val:float) -> String:
+	return ("+" if val>=0 else "")+percent_text(val)
+
+func fit_mid(text_val:String,cx:float,cy:float,max_px:int,min_px:int,max_w:float,col:Color,strong=false):
+	var f=bold if strong else font
+	var px=max_px
+	while px>min_px and f.get_string_size(text_val,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>max_w:
+		px-=1
+	mid(text_val,cx,cy,px,col,strong)
 
 func overlay():
 	draw_rect(SCREEN,Color(INK,0.86))
@@ -560,16 +602,32 @@ func overlay():
 		label("第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]],95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
 		mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
-		label("当前角色    /    "+hero[0],660,109,23,tint,true)
-		var lines=["攻击力   %.1f"%attack_power(),"攻速   +%d%%"%roundi((attack_rate()-1)*100),"技能伤害   +%d%%"%roundi(stats[6]*100),"技能充能   +%d%%"%roundi(stats[4]*100),"护甲回复   +%d%%"%roundi(stats[5]*100),"移速   +%d%%"%roundi(stats[3]*100),"穿透   %d%%"%roundi(penetration()*100),"击败敌人   %d"%kills]
+		var rev_tag="   ·   复苏 ×%d"%revive_charges_left() if revive_charges_left()>0 else ""
+		label("当前角色    /    "+hero[0]+rev_tag,660,109,23,tint,true)
+		var lines=["攻击力   %d"%roundi(attack_power()),"攻速   %s"%signed_pct(attack_rate()-1.0),"技能伤害   %s"%signed_pct(skill_dmg_scale()-1.0),"技能充能   %s"%signed_pct(haste_scale()-1.0),"护甲回复   %s"%signed_pct(armor_regen_scale()-1.0),"移速   %s"%signed_pct(speed_scale()-1.0),"穿透   "+percent_text(penetration()),"击败敌人   %d"%kills]
 		for i in lines.size():
 			label(lines[i],660+(i%2)*258,157+floori(i/2.0)*34,18,WHITE)
-		label("持有藏品    /    %d"%inventory.size(),660,320,20,GOLD,true)
-		var idx=0
-		for id in D.ITEMS.size():
-			if inventory.has(id):
-				label(D.ITEMS[id][0]+"  × %d"%inventory.count(id),660+idx%2*254,357+floori(idx/2.0)*31,16,GOLD if id>=8 else WHITE)
-				idx+=1
+		var unique_ids=[]
+		var counts_map={}
+		for id in inventory:
+			if not counts_map.has(id):
+				unique_ids.append(id)
+				counts_map[id]=0
+			counts_map[id]+=1
+		var total_rows=ceili(unique_ids.size()/2.0)
+		var max_vis_rows=7
+		var max_scroll_row=maxi(0,total_rows-max_vis_rows)
+		pause_scroll=clampi(pause_scroll,0,max_scroll_row)
+		var page_hint="   （W / S 翻阅 %d/%d）"%[pause_scroll+1,max_scroll_row+1] if max_scroll_row>0 else ""
+		label("持有藏品    /    %d 件（%d 种）%s"%[inventory.size(),unique_ids.size(),page_hint],660,320,19,GOLD,true)
+		var start_idx=pause_scroll*2
+		var end_idx=mini(unique_ids.size(),start_idx+max_vis_rows*2)
+		for idx in range(start_idx,end_idx):
+			var vis=idx-start_idx
+			var id=unique_ids[idx]
+			var entry_text="【%s】%s"%[D.TIER_NAMES[D.item_tier(id)],D.ITEMS[id][0]]
+			if counts_map[id]>1:entry_text+=" ×%d"%counts_map[id]
+			label(entry_text,660+(vis%2)*254,357+floori(vis/2.0)*31,15,D.item_color(id))
 		mid("TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局",640,663,18,GRAY)
 	elif state=="abandon":
 		mid("确定放弃本局？",640,297,46,WHITE,true)
@@ -577,11 +635,8 @@ func overlay():
 		mid("ENTER    放弃并返回选角           ESC    取消",640,468,19,tint,true)
 	else:
 		var title="首领藏品"
-		var subtitle="选择一件稀有藏品，随后前往出口"
-		if state=="shop":
-			title="行商驿站"
-			subtitle="持有金币    %d"%coins
-		elif state=="event":
+		var subtitle="选择一件高阶藏品，随后前往出口"
+		if state=="event":
 			title=D.EVENTS[room.event][0]
 			subtitle=D.EVENTS[room.event][1]
 		mid(title,640,171,36,WHITE,true)
@@ -589,28 +644,29 @@ func overlay():
 		for i in 3:
 			var x=129+i*348
 			var c=GOLD if choice==i else GRAY
+			var bottom_col=c
 			var info
 			var bottom=""
-			if state=="shop":
-				var id=room.stock[i]
-				info=D.ITEMS[id] if id>=0 else (["急救包","恢复 2 点生命"] if id==-1 else ["已售出",""])
-				bottom="%d 金币"%shop_price(i) if id!=-2 else ""
-			elif state=="event":
+			if state=="event":
 				info=D.EVENTS[room.event][i+2]
 				bottom="选择 0%d"%(i+1)
 			else:
-				info=D.ITEMS[options[i]]
-				bottom="稀有"
+				var rid=options[i]
+				info=D.ITEMS[rid]
+				bottom=D.TIER_NAMES[D.item_tier(rid)]
+				bottom_col=D.item_color(rid)
+				if choice!=i:c=Color(bottom_col,0.65)
 			rect(x,260,326,246,Color("282932") if choice==i else Color("171d28"))
-			outline(x,260,326,246,c,3 if choice==i else 1)
+			outline(x,260,326,246,c,3 if choice==i else 1.4)
 			if state=="event":
 				diamond(Vector2(x+163,311),22,c)
 				diamond(Vector2(x+163,311),9,c,true)
 			else:
-				var icon_id=room.stock[i] if state=="shop" else options[i]
-				if icon_id!=-2:glow(Vector2(x+163,311),71,c,0.25)
+				var icon_id=options[i]
+				var glow_c=D.item_color(icon_id) if icon_id>=0 else c
+				if icon_id!=-2:glow(Vector2(x+163,311),71,glow_c,0.27 if choice==i else 0.18)
 				shop_icon(icon_id,Vector2(x+163,311))
-			mid(info[0],x+163,375,24,WHITE,true)
-			mid(info[1],x+163,416,17,WHITE)
-			mid(bottom,x+163,473,17,c,true)
+			fit_mid(str(info[0]),x+163,375,23,15,296,WHITE,true)
+			draw_multiline_string(font,Vector2(x+12,407),str(info[1]),HORIZONTAL_ALIGNMENT_CENTER,302,15,3,WHITE)
+			mid(bottom,x+163,473,17,bottom_col,true)
 		mid("A / D    切换          E / ENTER    确认"+("          ESC    返回" if state!="reward" else ""),640,640,18,WHITE)
