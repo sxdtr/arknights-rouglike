@@ -21,7 +21,7 @@ const ROOMS = {
 	"penguin": {
 		"title":"企鹅物流 · 安全屋", "guide":["前往","企鹅","物流"],
 		"art":preload("res://art/menu/cabin_penguin.png"),
-		"operators":{3:Vector2(294,323)}, "links":{-1:HOME},
+		"operators":{3:Vector2(294,323), 4:Vector2(915,376)}, "links":{-1:HOME},
 		# Centres in the 1280 x 720 viewport, radius, colour and base opacity.
 		"lights":[
 			[Vector2(238,67),73,"d5eaff",0.21], [Vector2(375,67),73,"d5eaff",0.21],

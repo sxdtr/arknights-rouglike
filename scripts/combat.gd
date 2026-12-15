@@ -12,9 +12,20 @@ const SYNERGY_HASTE = 0.50
 const MON_SPEED = 390.0
 const ARMOR_DELAY = 3.0
 const ARMOR_STEP = 1.25
+const ENEMY_HP_SCALE = 2.0
+const ENEMY_DEFENSE_SCALE = 1.5
+const SPIRIT_DURATION = 10.0
+const SPIRIT_INTERVAL = 1.0
+const SPIRIT_ORBS = 8
+const SPIRIT_GAP = 0.105
 
 const Leaders=preload("res://scripts/leaders.gd")
+var exusiai=preload("res://scripts/exusiai.gd").new()
 var texas=preload("res://scripts/texas.gd").new()
+
+func enemy_resistance(base:float) -> float:
+	# As in damage_to(), 1.0 is neutral and only the excess is Arts resistance.
+	return 1.0+(base-1.0)*ENEMY_DEFENSE_SCALE
 
 func spawn(pos,kind,boss=-1,skin=-1):
 	var elite = room.kind == "elite"
@@ -35,6 +46,10 @@ func spawn(pos,kind,boss=-1,skin=-1):
 	if boss==5:
 		defense*=1.45
 		resistance+=0.28
+	# Scale the final stats once, including floor growth and elite / boss bonuses.
+	life*=ENEMY_HP_SCALE
+	defense*=ENEMY_DEFENSE_SCALE
+	resistance=enemy_resistance(resistance)
 	enemies.append({"p":pos,"skin":maxi(0,skin if skin>=0 else D.ARCHETYPES[zone].find(kind)),
 		"pose":0.0,"second":false,"charged":false,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
 		"cd":rng.randf_range(0.75,1.55),"flash":0.0,"push":Vector2.ZERO,
@@ -93,13 +108,15 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
 	if knock>0:
 		e.push=player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
+	if selected==D.EXUSIAI:p=exusiai.number_pos(e,run_time)
 	if e.stun>0:p.x+=58 if e.p.x>=player.x else -58
 	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
 		var kh=float(rstats.get("kill_haste",0.0))
 		if kh>0:
-			for si in 3:skill_cd[si]=maxf(0.0,skill_cd[si]-kh)
+			for si in 3:
+				if buffs[si]<=0:skill_cd[si]=maxf(0.0,skill_cd[si]-kh)
 		# Slot 4 is an explosive slug only in the Outskirts and Underground.
 		if zone in [1,3] and e.boss<0 and e.skin==4 and e.silence<=0:
 			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆",zone==3)
@@ -186,6 +203,7 @@ func trigger_revive():
 
 func attack_power():
 	var bonus=2.5 if selected==0 and buffs[2]>0 else 0.0
+	if selected==D.EXUSIAI and buffs[2]>0:bonus=0.10
 	if selected==D.TEXAS:
 		if buffs[0]>0:bonus+=0.70
 		if buffs[1]>0:bonus+=0.50
@@ -196,6 +214,7 @@ func attack_power():
 func attack_rate():
 	var rate=1.0+stats[1]+floori(coins/5.0)*float(rstats.get("coin_aspd",0.0))
 	if selected==0 and buffs[0]>0:rate+=0.30
+	if selected==D.EXUSIAI and buffs[2]>0:rate+=0.20
 	if selected==2:
 		if buffs[0]>0:rate+=0.20
 		if buffs[1]>0:rate+=SYNERGY_HASTE
@@ -221,15 +240,22 @@ func target():
 		aim=player.direction_to(e.p)
 		if aim.is_zero_approx():aim=Vector2.RIGHT*facing
 		if abs(aim.x)>0.025:facing=1 if aim.x>0 else -1
+	return e
 
 func in_slash(p,radius):
 	var offset=p-player
 	return offset.length()<=BASIC_REACH+radius and (offset.is_zero_approx() or offset.normalized().dot(aim)>=cos(BASIC_HALF_ANGLE))
 
+func spirit_active() -> bool:
+	return selected==0 and buffs[1]>0
+
 func attack():
-	if action_locked():return
+	if action_locked() or spirit_active():return
 	target()
 	attack_time=hero[8]/attack_rate()
+	if selected==D.EXUSIAI:
+		exusiai.attack(self)
+		return
 	if selected==D.TEXAS:
 		texas.attack(self)
 		return
@@ -267,7 +293,10 @@ func dual_strike(e,amount):
 func draw_blade():
 	add_effect("lane",player,tint,BLADE_LENGTH,0.64,"",aim.angle())
 	for e in enemies:
-		if blade_lane(e.p,e.r):dual_strike(e,skill_power()*1.5)
+		if e.hp>0 and blade_lane(e.p,e.r):
+			dual_strike(e,skill_power()*3.0)
+			e.stun=maxf(e.stun,3.0*ctrl_scale())
+			e.push=Vector2.ZERO
 	for b in bullets.duplicate():
 		if dash_time<=0 and not b.ally and blade_lane(b.p,b.r):
 			add_effect("burst",b.p,WHITE,24,0.25)
@@ -275,7 +304,7 @@ func draw_blade():
 	sound("slash")
 
 func cast(idx):
-	if state!="play" or skill_cd[idx]>0 or hp<=0 or action_locked():return
+	if state!="play" or skill_cd[idx]>0 or buffs[idx]>0 or hp<=0 or action_locked():return
 	var e=nearest(player)
 	if selected==1 and idx==0 and (e==null or e.p.distance_to(player)>SHEATH_REACH+e.r):
 		toast("目标不在鞘击范围内")
@@ -290,6 +319,9 @@ func cast(idx):
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
 	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
+	if selected==D.EXUSIAI:
+		exusiai.cast(self,idx)
+		return
 	if selected==D.TEXAS:
 		texas.cast(self,idx)
 		return
@@ -298,8 +330,7 @@ func cast(idx):
 			buffs[0]=5.0
 			add_effect("ring",player,tint,90,0.4)
 		1:
-			burst_left=8
-			burst_wait=0.0
+			buffs[1]=SPIRIT_DURATION
 			emit_orb()
 		2:
 			buffs[2]=10.0
@@ -338,23 +369,44 @@ func cast(idx):
 			add_effect("burst",mon.p,MON_GREEN,86,0.36)
 
 func emit_orb():
-	target()
-	projectile(player,aim,595,skill_power()*0.90,true,Color("f3294b"),11,true)
-	burst_left-=1
-	burst_wait+=0.105
+	if target()==null:return
+	projectile(player,aim,595,skill_power()*0.80,true,Color("f3294b"),11,true)
 	sound("shot",-18)
 
+func tick_spirit(before,after):
+	if action_locked() or enemies.is_empty():return
+	# Use the saved buff clock so crossing rooms and loading cannot restart a volley.
+	# Cast already emitted t=0. Visit only shots in (start, stop].
+	var start=SPIRIT_DURATION-before+0.00001
+	var stop=SPIRIT_DURATION-after+0.00001
+	var wave=floorf(start/SPIRIT_INTERVAL)*SPIRIT_INTERVAL
+	while wave<=stop and wave<SPIRIT_DURATION:
+		for shot in SPIRIT_ORBS:
+			var at=wave+shot*SPIRIT_GAP
+			if at>stop:break
+			if at<=start:continue
+			emit_orb()
+			if shot==0:motion.strike(aim,0.28)
+		wave+=SPIRIT_INTERVAL
+
 func end_sequence():
+	exusiai.volleys.clear()
 	texas.reset()
-	burst_left=0
 	ult_count=0
 	slash_target=null
 
 func tick_status(dt):
+	var previous_spirit=buffs[1]
 	var previous_rain=buffs[2]
 	for i in 3:
+		# Only the part of this step after the active window counts as cooldown.
+		var elapsed=maxf(0.0,dt-buffs[i])
+		skill_cd[i]=maxf(0.0,skill_cd[i]-elapsed)
+		if skill_cd[i]<0.00001:skill_cd[i]=0.0
 		buffs[i]-=dt
 		if buffs[i]<0.00001:buffs[i]=0.0
+	if selected==0 and previous_spirit>0:
+		tick_spirit(previous_spirit,buffs[1])
 	if selected==D.TEXAS and previous_rain>0:
 		texas.tick_rain(self,previous_rain,buffs[2])
 	chill_left=maxf(0,chill_left-dt)
@@ -387,10 +439,8 @@ func tick_status(dt):
 				burn_tick=0.0
 
 func special_tick(dt):
+	if selected==D.EXUSIAI:exusiai.tick(self,dt)
 	if selected==D.TEXAS:texas.tick_combo(self,dt)
-	if burst_left>0:
-		burst_wait-=dt
-		if burst_wait<=0:emit_orb()
 	if ult_count>0:
 		ult_wait-=dt
 		if ult_wait<=0:
@@ -398,10 +448,12 @@ func special_tick(dt):
 			if slash_target!=null:
 				var pos=slash_target.p
 				if ult_count==1:
-					dual_strike(slash_target,skill_power())
+					dual_strike(slash_target,skill_power()*2.0)
+					slash_target.stun=maxf(slash_target.stun,3.0*ctrl_scale())
+					slash_target.push=Vector2.ZERO
 					add_effect("burst",pos,GOLD,98,0.29)
 				else:
-					strike(slash_target,skill_power()*0.75)
+					strike(slash_target,skill_power()*1.5)
 				add_effect("finisher" if ult_count==1 else "cut",pos,tint,137 if ult_count==1 else 94,0.62 if ult_count==1 else 0.35,"",ult_count*1.83)
 				sound("slash",-15)
 			ult_count-=1
@@ -412,7 +464,7 @@ func special_tick(dt):
 
 func mon_power():
 	var bonus=0.25 if buffs[1]>0 else 0.0
-	if buffs[2]>0:bonus+=4.0
+	if buffs[2]>0:bonus+=3.5
 	return attack_power()*(1.0+bonus)*maxf(0.35,1.0+float(rstats.get("summon",0.0)))
 
 func mon_tick(dt):
@@ -606,7 +658,11 @@ func hazards_tick(dt,player_from=player):
 	for i in range(active_bullets-1,-1,-1):
 		var b=bullets[i]
 		var previous=b.p
-		b.p+=b.v*dt
+		var flight=dt
+		if b.style=="tracer" and b.delay>0:
+			flight=maxf(0.0,dt-b.delay)
+			b.delay=0.0
+		b.p+=b.v*flight
 		# A dash is transparent to the projectile. A crossing never spends
 		# lifetime, but the arena, crates and Mon3tr still have collisions.
 		var crossing=false
@@ -614,7 +670,11 @@ func hazards_tick(dt,player_from=player):
 			var nearest_point=Geometry2D.get_closest_point_to_segment(
 				Vector2.ZERO,previous-player_from,b.p-player)
 			crossing=nearest_point.length()<=14+b.r
-		if not crossing:b.life-=dt
+		if not crossing:b.life-=flight
+		if b.style=="tracer":
+			if exusiai.impact(self,b,previous) or b.life<=0 or not FIELD.grow(12).has_point(b.p):
+				bullets.remove_at(i)
+			continue
 		if b.style=="javelin":
 			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
 			continue

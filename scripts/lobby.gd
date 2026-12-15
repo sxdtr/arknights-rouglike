@@ -23,13 +23,15 @@ const INFO = [
 	"普攻造成法术伤害，奇美拉无视防御。",
 	"普攻可清除前方敌弹，鞘击可远距眩晕。",
 	"Mon3tr 继承攻击，150 生命，指令可叠加。",
-	"双剑普攻可清除前方敌弹，擅长范围控制。"
+	"双剑普攻可清除前方敌弹，擅长范围控制。",
+	"高速物理射击，擅长集中火力打击单个目标。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
 	"chen": Rect2(146,0,570,1024),
 	"kaltsit": Rect2(700,48,674,1900),
-	"texas": Rect2(330,0,1536,2020)
+	"texas": Rect2(330,0,1536,2020),
+	"exusiai": Rect2(309,0,515,1024)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -213,7 +215,7 @@ func deploy():
 	if not roster().has(selected):return
 	transition("deck")
 	deck_pos=roster()[selected]
-	deck_facing=-1 if selected==2 else 1
+	deck_facing=-1 if selected in [2,D.EXUSIAI] else 1
 	motion.reset()
 	move_camera(HOME,0.0)
 	sound("coin")
@@ -591,7 +593,7 @@ func deck_actor(i,z,pos,active):
 	var h=D.HEROES[i]
 	var color=Color(h[5])
 	var controlling=state=="deck" and i==selected
-	var dir=deck_facing if controlling else (-1 if i==2 else 1)
+	var dir=deck_facing if controlling else (-1 if i in [2,D.EXUSIAI] else 1)
 	var idle=sin(clock*2.8+i)*1.6 if smooth_camera else 0.0
 	var bob=0.0 if controlling and motion.moving else idle
 	var sz=131 if active and state=="select" else 123

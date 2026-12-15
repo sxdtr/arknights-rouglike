@@ -64,19 +64,22 @@ func amiya():
 	g.cast(0)
 	verify(g.skill_cd[0]==15 and g.attack_rate()==1.3,"chant")
 	g.cast(1)
-	verify(g.skill_cd[1]==15 and g.bullets[0].power==13.5 and g.bullets[0].v.x>0,"first orb")
+	verify(g.skill_cd[1]==20 and g.buffs[1]==10 and g.bullets[0].power==12.0 and g.bullets[0].v.x>0,"first orb")
 	e.hp=0
-	g.special_tick(0.11)
+	g.tick_status(0.11)
 	verify(g.bullets[1].v.y>0,"retarget")
-	for i in 60:g.special_tick(1.0/60)
-	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.orb and b.kind==g.Damage.ARTS and b.power==13.5 and b.r==11),"eight orbs at 90%")
+	for i in 48:g.tick_status(1.0/60)
+	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.orb and b.kind==g.Damage.ARTS and b.power==12 and b.r==11),"eight orbs at 80% while chant is active")
 	g.cast(2)
+	g.attack()
+	verify(g.bullets.size()==8 and g.attack_time==0,"Chimera does not bypass Spirit Burst's basic attack lock")
+	g.tick_status(5.01)
+	verify(g.attack_rate()==1.0 and g.attack_power()==52.5,"chant independent expiry")
+	g.tick_status(4.08)
 	g.attack()
 	verify(g.skill_cd[2]==30 and g.attack_power()==52.5 and g.bullets.back().kind==g.Damage.TRUE,"chimera +250%")
 	verify(g.bullets.back().chimera and g.bullets.back().r==12 and not g.bullets[0].chimera,"150% scale at launch")
-	g.tick_status(5.01)
-	verify(g.attack_rate()==1.0 and g.attack_power()==52.5,"chant independent expiry")
-	g.tick_status(5.0)
+	g.tick_status(0.92)
 	verify(g.attack_power()==15 and g.spell_type()==g.Damage.ARTS,"chimera expiry")
 	g.attack()
 	verify(g.bullets.back().r==8 and not g.bullets.back().chimera,"basic size restored")
@@ -84,8 +87,41 @@ func amiya():
 	dummy(Vector2.RIGHT*220)
 	g.cast(2)
 	g.cast(1)
-	for i in 60:g.special_tick(1.0/60)
-	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.chimera and b.r==16.5 and b.power==47.25 and b.kind==g.Damage.TRUE),"burst also gains lightning")
+	for i in 59:g.tick_status(1.0/60)
+	verify(g.bullets.size()==8 and g.bullets.all(func(b):return b.chimera and b.r==16.5 and b.power==42 and b.kind==g.Damage.TRUE),"burst also gains lightning")
+
+func spirit_burst():
+	reset(0)
+	g.cast(1)
+	verify(g.buffs[1]==0 and g.skill_cd[1]==0,"no target keeps burst ready")
+	dummy(Vector2.RIGHT*300)
+	g.cast(1)
+	g.cast(1)
+	for wave in 10:
+		verify(g.bullets.size()==wave*8+1,"one volley starts at second "+str(wave))
+		for i in 59:g.tick_status(1.0/60)
+		g.attack()
+		verify(g.bullets.size()==(wave+1)*8 and g.skill_cd[1]==20,"eight per second with frozen cooldown")
+		g.tick_status(1.0/60)
+	verify(g.bullets.size()==80,"no eleventh volley at t=10")
+	verify(g.buffs[1]==0 and is_equal_approx(g.skill_cd[1],20.0),"full cooldown at the end of the tenth second")
+	g.tick_status(19.99)
+	g.cast(1)
+	verify(g.bullets.size()==80 and g.skill_cd[1]>0,"cooldown blocks recast until t=30")
+	g.tick_status(0.01)
+	g.cast(1)
+	verify(g.bullets.size()==81 and g.buffs[1]==10,"ready again at t=30")
+	g.attack()
+	verify(g.bullets.size()==81 and g.attack_time==0,"basic attacks suppressed throughout Spirit Burst")
+	g.bullets.clear()
+	g.tick_status(2.22)
+	verify(g.bullets.size()==18,"long step finishes first volley, adds second and three more shots")
+	g.enemies.clear()
+	g.tick_status(1.77)
+	verify(g.bullets.size()==18,"no stray shots in an empty room")
+	dummy(Vector2.UP*200)
+	g.tick_status(0.01)
+	verify(g.bullets.size()==19 and g.bullets.back().v.y<0,"resume at next scheduled shot without backfill")
 
 func chen():
 	reset(1)
@@ -109,13 +145,41 @@ func chen():
 		g.projectile(g.player+pos,Vector2.RIGHT,50,1,false,g.RED)
 	g.projectile(g.player+Vector2(66,0),Vector2.RIGHT,50,1,true,g.MINT)
 	g.cast(1)
-	verify(inside.hp==9919 and side.hp==10000 and far.hp==10000,"blade rectangular damage")
+	verify(inside.hp==9838 and side.hp==10000 and far.hp==10000,"blade rectangular damage, 300% physical and 300% Arts")
+	verify(inside.stun==3.0 and e.stun==3.0 and side.stun==0.0 and far.stun==0.0,"blade stuns hit enemies for three seconds")
 	verify(g.bullets.size()==3 and g.bullets.back().ally and g.skill_cd[1]==20,"blade selective clear")
+	g.foes_tick(3.01)
+	verify(inside.stun==0.0 and e.stun==0.0,"blade stun expiry")
 	before=e.hp
 	g.cast(2)
-	for i in 60:g.special_tick(1.0/60)
-	verify(is_equal_approx(before-e.hp,27*(0.75*9+2)) and g.ult_count==0 and g.skill_cd[2]==30,"ten strikes")
+	for i in 9:
+		g.special_tick(0.095)
+		verify(is_equal_approx(before-e.hp,40.5*(i+1)) and e.stun==0,"150% physical and no stun on cut "+str(i+1))
+	g.special_tick(0.095)
+	verify(is_equal_approx(before-e.hp,472.5) and g.ult_count==0 and g.skill_cd[2]==30,"ten cuts including 200% physical and 200% Arts finisher")
+	verify(e.stun==3.0 and inside.stun==0.0,"only the finisher target is stunned for three seconds")
 	verify(g.skill_cd==[10.0,20.0,30.0],"three independent Chen cooldowns")
+
+	reset(1)
+	e=dummy(Vector2.RIGHT*120)
+	e.defense=10
+	e.resistance=2.0
+	before=e.hp
+	g.cast(1)
+	verify(is_equal_approx(before-e.hp,(81.0-10)+81.0/2.0) and e.stun==3.0,"blade checks physical defense and Arts resistance separately")
+	g.foes_tick(3.01)
+	before=e.hp
+	g.cast(2)
+	for i in 9:g.special_tick(0.095)
+	verify(is_equal_approx(before-e.hp,9*(40.5-10)) and e.stun==0,"first nine cuts are physical only")
+	before=e.hp
+	g.special_tick(0.095)
+	verify(is_equal_approx(before-e.hp,(54.0-10)+54.0/2.0) and e.stun==3.0,"split finisher damage and stun")
+	start=e.p
+	g.foes_tick(2.99)
+	verify(e.p==start and e.stun>0,"finisher holds target for three seconds")
+	g.foes_tick(0.01)
+	verify(e.stun==0,"finisher stun expires")
 
 	reset(1)
 	e=dummy(Vector2.RIGHT*80)
@@ -160,13 +224,13 @@ func kaltsit():
 	var saved=g.mon.hp
 	g.tick_status(2)
 	g.cast(2)
-	verify(g.mon.hp==saved and saved<150 and g.mon_power()==89.25 and g.skill_cd[2]==35,"stack without healing")
+	verify(g.mon.hp==saved and saved<150 and g.mon_power()==80.75 and g.skill_cd[2]==35,"stack without healing")
 	e.defense=100
 	for i in 31:g.mon_tick(1.0/60)
-	verify(e.hp==9910.75 and g.mon.p.distance_to(e.p)<70,"melee true damage")
+	verify(e.hp==9919.25 and g.mon.p.distance_to(e.p)<70,"melee true damage")
 	g.tick_status(8.01)
 	g.mon_tick(0.01)
-	verify(g.mon_power()==85 and g.attack_rate()==1.0 and not g.mon.is_empty(),"independent timers")
+	verify(g.mon_power()==76.5 and g.attack_rate()==1.0 and not g.mon.is_empty(),"independent timers")
 	var old_cd=g.mon.cd
 	g.mon_tick(0.05)
 	verify(is_equal_approx(g.mon.cd,old_cd-0.05),"claws resume normal speed after synergy")
@@ -193,7 +257,7 @@ func kaltsit():
 	g.mon_hurt(8)
 	saved=g.mon.hp
 	g.cast(1)
-	verify(g.mon.hp==saved and g.mon_power()==89.25 and g.attack_rate()==1.5,"reverse overlap and shared +50 haste")
+	verify(g.mon.hp==saved and g.mon_power()==80.75 and g.attack_rate()==1.5,"reverse overlap and shared +50 haste")
 	g.enter_room(g.cell,g.CENTER)
 	verify(g.mon.hp==saved and g.mon.p.distance_to(g.player)<90,"room transition")
 	g.state="pause"
@@ -206,7 +270,7 @@ func kaltsit():
 		g.cast(0)
 		verify(g.mon.hp==mini(150,start+30) and g.shield,"heal only living Mon3tr up to 150")
 		g.tick_status(10.0)
-		verify(g.attack_rate()==1.0 and g.mon_power()==85 and g.shield,"haste expires independently of guard and meltdown")
+		verify(g.attack_rate()==1.0 and g.mon_power()==76.5 and g.shield,"haste expires independently of guard and meltdown")
 
 func texas():
 	reset(g.D.TEXAS)
@@ -248,62 +312,81 @@ func texas():
 		verify(g.warnings.any(func(w):return w.get("type","")=="虫爆"),"slug explodes normally after silence expires in zone "+str(z))
 		g.warnings.clear()
 
-	# Skill 2: 4-body radius 200% Arts burst (single instance while lingering 1.5s), -30% Arts res for 10s, +50% ATK & Arts twin combo alternating red/blue & clearing bullets.
+	# Skill 2: 3-body radius two 100% Arts strikes 0.30s apart, no lingering damage, -30% Arts res for 10s, +50% ATK & Arts twin combo alternating red/blue & clearing bullets.
 	reset(g.D.TEXAS)
-	var inside_4=dummy(Vector2.RIGHT*(4.0*g.D.BODY-2.0))
-	var outside_4=dummy(Vector2.LEFT*(4.0*g.D.BODY+4.0))
-	inside_4.resistance=2.0
-	var base_arts=g.damage_to(inside_4,40.0,g.Damage.ARTS)
+	var inside_3=dummy(Vector2.RIGHT*(3.0*g.D.BODY-2.0))
+	var outside_3=dummy(Vector2.LEFT*(3.0*g.D.BODY+4.0))
+	inside_3.resistance=2.0
+	inside_3.stun=0.9
+	outside_3.stun=0.9
+	var base_arts=g.damage_to(inside_3,40.0,g.Damage.ARTS)
 	g.cast(1)
 	verify(g.skill_cd[1]==20 and g.buffs[1]==10.0 and is_equal_approx(g.attack_power(),27.0*1.5),"storm cooldown and +50% ATK")
-	verify(is_equal_approx(10000.0-inside_4.hp,27.0) and inside_4.arts_down==10.0 and outside_4.hp==10000.0,"4-body burst and arts_down debuff")
-	var reduced_arts=g.damage_to(inside_4,40.0,g.Damage.ARTS)
+	verify(is_equal_approx(10000.0-inside_3.hp,13.5) and inside_3.arts_down==10.0 and outside_3.hp==10000.0,"3-body burst and arts_down debuff")
+	var reduced_arts=g.damage_to(inside_3,40.0,g.Damage.ARTS)
 	verify(is_equal_approx(reduced_arts,40.0/1.7) and reduced_arts>base_arts,"30% arts resistance reduction")
-	var hp_after_cast=inside_4.hp
+	var hp_after_cast=inside_3.hp
 	var storm_fx=g.fx.filter(func(f):return f.kind=="storm")
 	verify(storm_fx.size()==1 and is_equal_approx(storm_fx[0].life,1.5),"lingering 1.5s dual arc")
-	verify(storm_fx[0].size==208 and g.texas.hand==0,"storm starts with red blade at unchanged radius")
+	verify(storm_fx[0].size==156 and g.texas.hand==0,"storm starts with red blade at 3-body radius")
 	var arrival=dummy(Vector2.LEFT*105)
+	arrival.stun=0.9
 	for i in 17:g._physics_process(1.0/60)
+	verify(inside_3.hp==hp_after_cast and arrival.hp==10000 and arrival.arts_down==0,"no blue hit before 0.3s")
 	verify(g.texas.hand==0 and g.motion.phase==1.0,"red stroke has finished before the blue return")
 	g._physics_process(1.0/60)
 	verify(g.texas.hand==1 and g.motion.phase==0,"blue return starts at 0.30 seconds")
+	verify(is_equal_approx(hp_after_cast-inside_3.hp,27.0/1.7) and arrival.hp==9973 and arrival.arts_down>9.9,"blue hit uses original power against current resistance and hits new arrivals")
+	var after_blue=inside_3.hp
 	g._physics_process(0.45)
-	verify(inside_4.hp==hp_after_cast and arrival.hp==10000 and arrival.arts_down==0,"second cut and trails cannot damage or debuff late arrivals")
+	verify(inside_3.hp==after_blue and arrival.hp==9973 and outside_3.hp==10000,"neither residual arc deals damage")
 	g.enemies.erase(arrival)
-	inside_4.p=g.player+Vector2.RIGHT*76
-	inside_4.resistance=1.0
-	outside_4.hp=0
+	inside_3.p=g.player+Vector2.RIGHT*76
+	inside_3.resistance=1.0
+	outside_3.hp=0
 	g.fx.clear()
 	g.projectile(g.player+Vector2(66,0),Vector2.LEFT,120,4,false,g.RED)
-	var hp_before_combo=inside_4.hp
+	var hp_before_combo=inside_3.hp
 	g.attack()
-	verify(g.bullets.is_empty() and is_equal_approx(hp_before_combo-inside_4.hp,40.5) and g.fx.any(func(f):return f.kind=="twin_slash" and f.color==g.texas.RED_EDGE),"combo hit 1 arts red slash & bullet clear")
+	verify(g.bullets.is_empty() and is_equal_approx(hp_before_combo-inside_3.hp,40.5) and g.fx.any(func(f):return f.kind=="twin_slash" and f.color==g.texas.RED_EDGE),"combo hit 1 arts red slash & bullet clear")
 	g.fx.clear()
 	g.projectile(g.player+Vector2(66,0),Vector2.LEFT,120,4,false,g.RED)
 	g.special_tick(g.attack_time*0.51)
 	verify(is_equal_approx(g.motion.duration,0.13),"blue return stroke uses the full half interval")
-	verify(g.bullets.is_empty() and is_equal_approx(hp_before_combo-inside_4.hp,81.0) and g.fx.any(func(f):return f.kind=="twin_slash" and f.color==g.texas.BLUE_EDGE),"combo hit 2 arts blue slash & bullet clear")
+	verify(g.bullets.is_empty() and is_equal_approx(hp_before_combo-inside_3.hp,81.0) and g.fx.any(func(f):return f.kind=="twin_slash" and f.color==g.texas.BLUE_EDGE),"combo hit 2 arts blue slash & bullet clear")
 	g.foes_tick(10.01)
-	verify(inside_4.arts_down==0.0 and is_equal_approx(g.damage_to(inside_4,40.0,g.Damage.ARTS),40.0),"arts_down expires at 10s")
+	verify(inside_3.arts_down==0.0 and is_equal_approx(g.damage_to(inside_3,40.0,g.Damage.ARTS),40.0),"arts_down expires at 10s")
 
 	reset(g.D.TEXAS)
-	var edge=dummy(Vector2.LEFT*208.0)
-	var beyond=dummy(Vector2.RIGHT*208.1)
+	var edge=dummy(Vector2.LEFT*156.0)
+	var beyond=dummy(Vector2.RIGHT*156.1)
 	g.cast(1)
-	verify(edge.hp==9946 and beyond.hp==10000 and beyond.arts_down==0,"storm includes exactly 208 pixels, excludes 208.1")
+	verify(edge.hp==9973 and beyond.hp==10000 and beyond.arts_down==0,"storm includes exactly 156 pixels, excludes 156.1")
+	edge.stun=1.0
+	beyond.stun=1.0
 	g._physics_process(0.27)
 	g.attack()
 	g._physics_process(0.04)
 	verify(g.texas.action=="slash" and g.texas.hand==0 and g.motion.phase>0,"blue return respects an intervening basic attack")
 
-	# Skill 3: 5-body radius, 2 opening waves (165% Arts + 2s stun), then 8 follow-up waves over 8s (130% Arts + 0.2s stun) following player, 35s CD.
+	verify(edge.hp==9946 and beyond.hp==10000,"exactly two 100% hits on the edge even while attacking")
+
 	reset(g.D.TEXAS)
-	var near_a=dummy(Vector2.LEFT*(5.0*g.D.BODY-4.0))
-	var far_b=dummy(Vector2.RIGHT*(5.0*g.D.BODY+160.0))
+	var departed=dummy(Vector2.LEFT*110)
+	var stationary=dummy(Vector2.RIGHT*110)
+	g.cast(1)
+	departed.p=g.player+Vector2.LEFT*170
+	g.player+=Vector2.LEFT*90
+	g._physics_process(0.37)
+	verify(departed.hp==9973 and stationary.hp==9946,"late step resolves blue hit at the original arc, not on the moving player")
+
+	# Skill 3: 4-body radius, 2 opening waves (165% Arts + 2s stun), then 8 follow-up waves over 8s (130% Arts + 0.2s stun) following player, 35s CD.
+	reset(g.D.TEXAS)
+	var near_a=dummy(Vector2.LEFT*208.0)
+	var far_b=dummy(Vector2.RIGHT*208.1)
 	g.cast(2)
-	verify(g.skill_cd[2]==35 and g.buffs[2]==8.0,"sword rain cooldown and 8s follow duration")
-	verify(is_equal_approx(10000.0-near_a.hp,27.0*1.65*2.0) and is_equal_approx(near_a.stun,2.0) and far_b.hp==10000.0,"two opening waves in 5-body radius")
+	verify(g.fx.back().size==208 and g.skill_cd[2]==35 and g.buffs[2]==8.0,"sword rain cooldown and 8s follow duration")
+	verify(is_equal_approx(10000.0-near_a.hp,27.0*1.65*2.0) and is_equal_approx(near_a.stun,2.0) and far_b.hp==10000.0,"two opening waves in 4-body radius")
 	near_a.stun=0.0
 	g.player+=Vector2.RIGHT*220.0
 	var near_after_open=near_a.hp
@@ -314,6 +397,85 @@ func texas():
 	var far_done=far_b.hp
 	g.tick_status(2.0)
 	verify(far_b.hp==far_done,"no extra waves after 8 seconds")
+
+func exusiai():
+	reset(g.D.EXUSIAI)
+	verify(g.max_hp==3 and g.max_armor==4 and g.hero[7]==18 and g.hero[8]==0.30,"Exusiai base stats")
+	var far=dummy(Vector2.RIGHT*292)
+	var near=dummy(Vector2.RIGHT*129)
+	g.attack()
+	var shot=g.bullets.front()
+	verify(shot.ally and shot.kind==g.Damage.PHYSICAL and shot.power==18 and shot.v.length()>1500,"fast physical basic shot")
+	g.hazards_tick(0.55)
+	verify(near.hp==9982 and far.hp==10000 and g.bullets.is_empty(),"sweep hits closest before wall even on long steps")
+	verify(g.fx.any(func(e):return e.kind=="ex_hit"),"golden impact")
+	g.crates=[g.player+Vector2.RIGHT*64]
+	g.attack()
+	g.hazards_tick(0.35)
+	verify(g.crates.is_empty() and near.hp==9982 and far.hp==10000,"crate intercepts tracer")
+	g.cast(0)
+	g.cast(0)
+	verify(g.skill_cd[0]==8 and g.bullets.size()==1,"U immediate first shot and no recast")
+	near.p=g.player+Vector2.UP*70
+	g.special_tick(0.04)
+	g.special_tick(0.04)
+	verify(g.bullets.size()==3 and g.bullets.all(func(b):return b.v.x>0 and b.v.y==0 and is_equal_approx(b.power,26.1)),"3 x 145% locked to initial aim")
+	g.hazards_tick(0.25)
+	verify(is_equal_approx(10000-far.hp,78.3),"all three hit")
+	for slot in [1,2]:
+		reset(g.D.EXUSIAI)
+		var foe=dummy(Vector2.RIGHT*230)
+		g.cast(slot)
+		g.attack()
+		g.special_tick(0.20)
+		var count=4 if slot==1 else 5
+		var raw=18.0 if slot==1 else 19.8
+		verify(g.bullets.size()==count and g.bullets.all(func(b):return is_equal_approx(b.power,raw)),"mode volley count and damage")
+		verify(is_equal_approx(g.attack_rate(),1.0 if slot==1 else 1.2),"mode attack speed")
+		g.hazards_tick(0.36)
+		verify(is_equal_approx(10000-foe.hp,count*raw),"mode damage total")
+		g.tick_status(10.0)
+		verify(g.buffs[slot]==0 and g.skill_cd[slot]==(20 if slot==1 else 25) and g.attack_rate()==1 and g.attack_power()==18,"10s duration and independent full cooldown")
+		g.attack()
+		verify(g.bullets.size()==1,"single shot restored")
+	reset(g.D.EXUSIAI)
+	dummy(Vector2.RIGHT*440)
+	g.cast(0)
+	for i in 8:g._physics_process(1.0/60)
+	for i in [1,2]:
+		verify(is_equal_approx(g.bullets[i-1].p.distance_to(g.bullets[i].p),62.4),"even tracer spacing at 60 Hz")
+	reset(g.D.EXUSIAI)
+	g.cast(1)
+	g.tick_status(2.0)
+	g.cast(2)
+	g.tick_status(0.5)
+	verify(g.buffs[1]==0 and g.buffs[2]==9.5 and g.skill_cd[1]==19.5 and g.skill_cd[2]==25,"mode replacement releases the old cooldown only")
+	g.cast(0)
+	g.attack()
+	g.end_sequence()
+	g.special_tick(0.4)
+	verify(g.bullets.size()==2 and g.exusiai.volleys.is_empty(),"interrupt both queued volleys")
+
+func duration_cooldowns():
+	for pair in [[0,0],[0,1],[0,2],[2,0],[2,1],[2,2],[g.D.TEXAS,0],[g.D.TEXAS,1],[g.D.TEXAS,2],[g.D.EXUSIAI,1],[g.D.EXUSIAI,2]]:
+		reset(pair[0])
+		var slot=pair[1]
+		var foe=dummy(Vector2.RIGHT*350)
+		g.cast(slot)
+		var span=g.buffs[slot]
+		var cd=g.skill_cd[slot]
+		g.tick_status(span-0.25)
+		g.rstats.kill_haste=2.0
+		g.strike(foe,50000)
+		verify(span>0 and g.buffs[slot]==0.25 and g.skill_cd[slot]==cd,"hold cooldown including kill haste "+str(pair))
+		g.tick_status(0.5)
+		verify(g.buffs[slot]==0 and g.skill_cd[slot]==cd-0.25,"cooldown starts after duration "+str(pair))
+	reset(g.D.EXUSIAI)
+	dummy(Vector2.RIGHT*240)
+	g.cast(1)
+	g.cast(0)
+	g.tick_status(1.0)
+	verify(g.skill_cd[0]==7 and g.skill_cd[1]==20,"instant skill cooldown runs during other buff")
 
 func dash_motion():
 	for id in g.D.HEROES.size():
@@ -426,19 +588,44 @@ func dash_hits():
 	g._physics_process(0.05)
 	verify(g.armor==g.max_armor and g.burn_tick>1.9,"existing burn advances without damage during dash")
 
+func enemy_stats():
+	reset(0)
+	# First-floor values for all six archetypes, including the elite bonuses.
+	for kind in 6:
+		var health=[32,44,41,82,31,52][kind]*1.1286
+		var defense_base=[1,2,1,6,1,2][kind]+0.18
+		var arts_base=[0.03,0.08,0.14,0.02,0.17,0.12][kind]+0.009
+		for elite in [false,true]:
+			g.room.kind="elite" if elite else "fight"
+			g.spawn(g.CENTER,kind)
+			var unit=g.enemies.back()
+			var note="%s class %d"%[g.room.kind,kind]
+			var expected_hp=health*(1.65 if elite else 1.0)*2.0
+			var expected_def=(defense_base+(1.5 if elite else 0.0))*1.5
+			var expected_res=1.0+(arts_base+(0.05 if elite else 0.0))*1.5
+			verify(is_equal_approx(unit.max,expected_hp) and unit.hp==unit.max,note+" starts at double health")
+			verify(is_equal_approx(g.damage_to(unit,100.0,g.Damage.PHYSICAL),100.0-expected_def),note+" physical defense")
+			verify(is_equal_approx(g.damage_to(unit,100.0,g.Damage.ARTS),100.0/expected_res),note+" Arts resistance")
+			verify(g.damage_to(unit,100.0,g.Damage.TRUE)==100.0,note+" true damage")
+
 func patterns():
 	for zone in 6:
 		reset(0)
-		var early=dummy(Vector2.RIGHT*225)
-		var first_defense=early.defense
 		g.depth=(zone+1)*g.D.FLOORS_PER_THEME
 		g.zone=zone
 		g.spawn(g.player+Vector2.RIGHT*224,1)
-		verify(g.enemies.back().hp>40 and g.enemies.back().defense>first_defense,"scaling")
+		var ranged=g.enemies.back()
+		verify(is_equal_approx(ranged.hp,88.0*(1.0+g.depth*0.125+g.depth*g.depth*0.0036)),"scaled HP growth")
+		verify(is_equal_approx(ranged.defense,3.0+g.depth*0.27) and is_equal_approx(ranged.resistance,1.12+g.depth*0.0135),"scaled defense growth")
 		for id in g.D.THEMES[zone][5]:
 			g.bullets.clear()
 			g.spawn(g.player+Vector2.RIGHT*300,1,id)
 			var boss=g.enemies.back()
+			var hp=[2380.0,4140.0,4191.2,4191.2,10460.0,15520.0,21700.0][id]
+			var armor=(6.0+g.depth*0.36)*(1.45 if id==5 else 1.0)
+			var arts=1.18+g.depth*0.018+(0.42 if id==5 else 0.0)
+			verify(is_equal_approx(boss.max,hp) and boss.hp==boss.max,"boss health "+str(id))
+			verify(is_equal_approx(boss.defense,armor) and is_equal_approx(boss.resistance,arts),"boss defenses "+str(id))
 			g.boss_attack(boss)
 			var count=g.bullets.size()
 			verify(count>=[7,28,11,13,24,23,40][id],"boss pattern "+str(id))
@@ -628,11 +815,15 @@ func go():
 	g.rng.seed=950
 	defense()
 	amiya()
+	spirit_burst()
 	chen()
 	kaltsit()
 	texas()
+	exusiai()
+	duration_cooldowns()
 	dash_motion()
 	dash_hits()
+	enemy_stats()
 	patterns()
 	relics_catalog_and_specials()
 	print("Combat assertions: ",checks,"  Failures: ",failures)

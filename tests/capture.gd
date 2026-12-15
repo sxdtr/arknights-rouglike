@@ -63,6 +63,19 @@ func capture_halls():
 		if same_region(penguin,returning,lights):
 			printerr("FAIL: missing ambient light in ",lights)
 			failures+=1
+	g.click(Vector2(915,310))
+	g.tick_camera(1.0)
+	if g.state!="profile" or g.selected!=g.D.EXUSIAI:
+		printerr("FAIL: workstation resident")
+		failures+=1
+	await snap("operator4")
+	g.set_physics_process(false)
+	g.deploy()
+	g.tick_camera(1.0)
+	for i in 21:g.step_deck(Vector2.LEFT,1.0/60)
+	await snap("exusiai_walk")
+	g.back()
+	g.tick_camera(1.0)
 	g.click(Vector2(294,258))
 	g.tick_camera(1.0)
 	await snap("operator3")
@@ -155,16 +168,21 @@ func capture_texas():
 	var up=await snap("texas_storm_up")
 	advance(7)
 	var both=await snap("texas_storm")
-	var right=Rect2i(746,324,106,96)
-	var left=Rect2i(425,324,115,96)
+	# Show both tapered ends without any foreground actors covering the arcs.
+	var actors=g.enemies
+	g.enemies=[]
+	await snap("texas_storm_clear")
+	g.enemies=actors
+	var right=Rect2i(715,330,87,84)
+	var left=Rect2i(479,330,91,84)
 	var red_width=storm_pixels(first,right,true)
 	var blue_width=storm_pixels(both,left,false)
-	var red_top=Rect2i(613,165,93,96)
-	var blue_bottom=Rect2i(605,491,121,96)
-	var down_ok=storm_pixels(down,red_top,true)>1100 and storm_pixels(down,blue_bottom,true)<200
-	var up_ok=storm_pixels(up,blue_bottom,false)>1100 and storm_pixels(up,left,false)<200
+	var red_top=Rect2i(620,216,75,78)
+	var blue_bottom=Rect2i(614,459,94,78)
+	var down_ok=storm_pixels(down,red_top,true)>620 and storm_pixels(down,blue_bottom,true)<200
+	var up_ok=storm_pixels(up,blue_bottom,false)>620 and storm_pixels(up,left,false)<200
 	print("Storm, red / blue pixels: ",red_width," / ",blue_width,". Down / up: ",down_ok," / ",up_ok)
-	if red_width<2500 or blue_width<2500 or not down_ok or not up_ok or storm_pixels(first,left,false)>200:
+	if red_width<1400 or blue_width<1400 or not down_ok or not up_ok or storm_pixels(first,left,false)>200:
 		printerr("FAIL: expected wide, staggered red downstroke and blue upstroke")
 		failures+=1
 	advance(12)
@@ -174,9 +192,9 @@ func capture_texas():
 	var red_first=storm_pixels(fading,red_top,true)
 	var red_last=storm_pixels(fading,blue_bottom,true)
 	var blue_first=storm_pixels(tail,blue_bottom,false)
-	var blue_last=storm_pixels(tail,Rect2i(446,210,125,152),false)
+	var blue_last=storm_pixels(tail,Rect2i(494,250,96,112),false)
 	print("Fading, red start / tip and blue start / tip: ",red_first," / ",red_last," and ",blue_first," / ",blue_last)
-	if red_first>=red_last or blue_first>=blue_last or red_last<200 or blue_last<200:
+	if red_first>=red_last or blue_first>=blue_last or red_last<112 or blue_last<112:
 		printerr("FAIL: both cuts should fade from the start of each sweep")
 		failures+=1
 	advance(29)
@@ -214,6 +232,63 @@ func white_gain(image,base,rect):
 			var d=c-base.get_pixel(x,y)
 			if minf(c.r,minf(c.g,c.b))>0.49 and minf(d.r,minf(d.g,d.b))>0.23:count+=1
 	return count
+
+func capture_exusiai():
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.start_run(g.D.EXUSIAI)
+	g.depth=4
+	g.next_floor()
+	g.crates.clear()
+	g.enemies.clear()
+	g.player=Vector2(366,373)
+	g.message_time=0
+	g.hurt_time=0
+	g.spawn(Vector2(955,373),3)
+	var target=g.enemies.back()
+	target.hp=3000.0
+	target.max=target.hp
+	target.cd=20.0
+	g.target()
+	await snap("exusiai_idle")
+	tap_key(KEY_U)
+	advance(9)
+	if g.bullets.size()!=3:
+		printerr("FAIL: missing golden volley")
+		failures+=1
+	var volley=await snap("exusiai_burst")
+	for bullet in g.bullets:
+		var head=Vector2i(bullet.p.round())+Vector2i(0,-22)
+		var lit=0
+		for y in range(head.y-6,head.y+7):
+			for x in range(head.x-26,head.x+3):
+				var c=volley.get_pixel(x,y)
+				if c.r>0.85 and c.g>0.6 and c.b<0.78:lit+=1
+		if lit<20 or lit>58:
+			printerr("FAIL: unexpected tracer area ",lit)
+			failures+=1
+	advance(14)
+	if not g.fx.any(func(e):return e.kind=="ex_hit"):
+		printerr("FAIL: missing impact")
+		failures+=1
+	await snap("exusiai_hit")
+	advance(36)
+	tap_key(KEY_I)
+	advance(25)
+	tap_key(KEY_J)
+	advance(11)
+	await snap("exusiai_barrage")
+	advance(34)
+	tap_key(KEY_O)
+	advance(26)
+	tap_key(KEY_J)
+	advance(12)
+	await snap("exusiai_overload")
+	advance(11)
+	await snap("exusiai_overload_hit")
+	g.state="lost"
+	await snap("exusiai_results")
+	g.set_process(true)
 
 func capture_dash():
 	g.set_process(false)
@@ -305,6 +380,21 @@ func capture_dash():
 	advance(21)
 	advance(14)
 	await snap("chimera")
+	g.start_run(0)
+	g.crates.clear()
+	g.enemies.clear()
+	g.message_time=0
+	g.player=Vector2(305,395)
+	g.spawn(Vector2(1070,304),3)
+	g.enemies[0].cd=20.0
+	g.enemies[0].hp=2000.0
+	g.enemies[0].max=2000.0
+	tap_key(KEY_I)
+	advance(109)
+	if g.bullets.filter(func(b):return b.orb).size()!=8 or g.skill_cd[1]!=20:
+		printerr("FAIL: expected all eight orbs in the second volley")
+		failures+=1
+	await snap("spirit_burst")
 	g.start_run(2)
 	g.enemies.clear()
 	g.hurt_time=0
@@ -517,6 +607,22 @@ func go():
 	g.cast(1)
 	for i in 5:g._physics_process(1.0/60)
 	await snap("chen")
+	g.start_run(1)
+	g.enemies.clear()
+	g.crates.clear()
+	g.message_time=0
+	g.player=Vector2(472,365)
+	g.spawn(Vector2(753,365),3)
+	var target=g.enemies[0]
+	target.hp=600.0
+	target.max=target.hp
+	target.cd=10.0
+	tap_key(KEY_O)
+	advance(58)
+	if target.stun<2.8 or target.stun>3.0:
+		printerr("FAIL: expected stun on the tenth cut")
+		failures+=1
+	await snap("chen_finisher")
 	g.start_run(2)
 	g.depth=9
 	g.next_floor()
@@ -648,6 +754,7 @@ func go():
 			await snap("slash_left")
 	await capture_sheath()
 	await capture_texas()
+	await capture_exusiai()
 	await capture_dash()
 	await capture_results()
 	g.music.stop()

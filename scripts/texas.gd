@@ -1,11 +1,11 @@
 extends RefCounted
 
 const D=preload("res://scripts/data.gd")
-const STORM_RADIUS=4.0*D.BODY
+const STORM_RADIUS=3.0*D.BODY
 const STORM_DELAY=0.30
 const STORM_SWEEP=0.20
 const STORM_LIFE=1.50
-const RAIN_RADIUS=5.0*D.BODY
+const RAIN_RADIUS=4.0*D.BODY
 const RED_EDGE=Color("ff214b")
 const BLUE_EDGE=Color("288aff")
 const GOLD_EDGE=Color("ffbf43")
@@ -67,15 +67,13 @@ func cast(g,slot):
 		1:
 			action="storm"
 			hand=0
-			# Only the opening impact deals area damage. Its two trails stay
-			# at this world position, with no further collision or damage.
-			var power=2.0*g.skill_power()
-			g.add_effect("storm",g.player,RED_EDGE,STORM_RADIUS,STORM_LIFE)
-			for e in g.enemies:
-				if e.hp>0 and g.player.distance_squared_to(e.p)<=STORM_RADIUS*STORM_RADIUS:
-					g.strike(e,power,g.Damage.ARTS)
-					e.arts_down=10.0*g.ctrl_scale()
+			# Both cuts use pre-buff power and the same world-space center.
+			var power=g.skill_power()
 			g.buffs[1]=10.0
+			g.add_effect("storm",g.player,RED_EDGE,STORM_RADIUS,STORM_LIFE)
+			var arc=g.fx.back()
+			arc.power=power
+			storm_hit(g,arc)
 			g.sound("slash",-10)
 		2:
 			action="rain"
@@ -83,8 +81,15 @@ func cast(g,slot):
 			rain_hit(g,0)
 			rain_hit(g,1)
 
-func storm_return(g):
-	# The second cut is visual only. Never replace a newer attack or cast.
+func storm_hit(g,arc):
+	for e in g.enemies:
+		if e.hp<=0 or arc.p.distance_squared_to(e.p)>arc.size*arc.size:continue
+		g.strike(e,arc.power,g.Damage.ARTS)
+		e.arts_down=10.0*g.ctrl_scale()
+
+func storm_return(g,arc):
+	# Resolve the blue hit even if a newer attack owns the animation.
+	storm_hit(g,arc)
 	g.sound("slash",-12)
 	if action=="storm" and not g.action_locked():
 		hand=1

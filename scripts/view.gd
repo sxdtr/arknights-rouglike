@@ -3,6 +3,7 @@ extends "res://scripts/game.gd"
 const EncounterFX=preload("res://scripts/encounter_fx.gd")
 const VFX=preload("res://scripts/pixel_fx.gd")
 const Equipment=preload("res://scripts/equipment.gd")
+const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
@@ -146,7 +147,8 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/amiya.png"),
 	preload("res://art/pixel/animations/chen.png"),
 	preload("res://art/pixel/animations/kaltsit.png"),
-	preload("res://art/pixel/animations/texas.png")
+	preload("res://art/pixel/animations/texas.png"),
+	preload("res://art/pixel/animations/exusiai.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -157,15 +159,18 @@ const PIVOTS = [
 	[Vector2(226,414),Vector2(671,414),Vector2(1113,414),Vector2(1559,414),
 	Vector2(226,860),Vector2(655,860),Vector2(1088,860),Vector2(1525,860)],
 	[Vector2(248,419),Vector2(694,418),Vector2(1139,419),Vector2(1582,418),
-	Vector2(247,867),Vector2(689,864),Vector2(1106,865),Vector2(1553,865)]
+	Vector2(247,867),Vector2(689,864),Vector2(1106,865),Vector2(1553,865)],
+	[Vector2(222,416),Vector2(667,421),Vector2(1109,421),Vector2(1554,421),
+	Vector2(232,872),Vector2(664,872),Vector2(1087,872),Vector2(1531,872)]
 ]
-const HEIGHTS = [432.0,410.0,405.0,398.0]
+const HEIGHTS = [432.0,410.0,405.0,398.0,416.0]
 
 func draw_operator(i,feet,height,face,mod,idle_lift):
 	var frame=motion.frame()
 	var scale_px=height/HEIGHTS[i]
 	var pivot=PIVOTS[i][frame]
 	var extent=Vector2(384,435 if i==0 else 414)
+	if i==D.EXUSIAI:extent=Vector2(384,minf(420,pivot.y))
 	var source=Rect2(pivot-Vector2(extent.x/2,extent.y),extent)
 	var lift=idle_lift if frame==motion.IDLE else 0.0
 	draw_set_transform((feet-Vector2(0,lift)).round(),0,Vector2(face,1))
@@ -370,8 +375,9 @@ func actors():
 	var offset=player-Vector2(0,22+wobble)
 	var mod=Color(1,1,1,0.48) if boss_intro<=0 and freeze_left<=0 and hurt_time>0 and int(clock*14)%2==1 else Color.WHITE
 	glow(player,64,tint,0.18)
-	var arts=selected==0 and (buffs[0]>0 or buffs[2]>0 or amiya_cast>0)
+	var arts=selected==0 and (buffs[0]>0 or buffs[1]>0 or buffs[2]>0 or amiya_cast>0)
 	if arts:VFX.sigil(self,offset)
+	if selected==D.EXUSIAI:ExusiaiFX.glory(self)
 	if freeze_left>0:EncounterFX.crystal(self,false)
 	draw_operator(selected,player+Vector2(0,19),84.0,face,mod,wobble)
 	if player_stun<=0 and chill_left<=0 and freeze_left<=0 and burn_left<=0:
@@ -388,6 +394,9 @@ func actors():
 		if effect.kind=="dash_wind":VFX.dash_wind(self,effect)
 	if freeze_left>0:EncounterFX.crystal(self,true)
 	for b in bullets:
+		if b.style=="tracer":
+			ExusiaiFX.tracer(self,b)
+			continue
 		if b.get("chimera",false):
 			VFX.chimera_orb(self,b)
 			continue
@@ -413,6 +422,8 @@ func actors():
 		var r=effect.size
 		var a=effect.angle
 		match effect.kind:
+			"ex_hit":ExusiaiFX.hit(self,effect)
+			"ex_open":draw_arc(player+Vector2.UP*18,r*(1.0-k*k),0,TAU,64,Color(c,k),3)
 			"num","skill":
 				mid(effect.text,p.x+1,p.y-42*(1-k)+2,r,Color(INK,c.a),true)
 				mid(effect.text,p.x,p.y-42*(1-k),r,c,true)
@@ -533,18 +544,23 @@ func hud():
 		var col=tint if i<3 else GOLD
 		var cd=skill_cd[i-1] if i>0 else attack_time
 		var total=hero[9][i-1][1]/haste_scale() if i>0 else hero[8]/attack_rate()
-		var ready=cd<=0
+		var active=i>0 and buffs[i-1]>0
+		var blocked=i==0 and spirit_active()
+		var ready=cd<=0 and not active and not blocked
 		var progress=clampf(1-cd/total,0,1)
 		var status="按住" if i==0 else ("%.1f 秒"%cd if cd>0 else "就绪")
+		if active or blocked:
+			status="禁用" if blocked else "生效中"
+			progress=0.0
 		rect(x,661,262,48,Color("202633"))
 		rect(x,661,42,44,col if ready else Color("414957"))
 		mid("JUIO"[i],x+21,691,21,INK if ready else WHITE,true)
 		label(hero[3] if i==0 else hero[9][i-1][0],x+52,690,17,WHITE,true)
-		label(status,x+182,689,15,col if ready else GRAY,true,68,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(status,x+182,689,15,col if ready or active else GRAY,true,68,HORIZONTAL_ALIGNMENT_RIGHT)
 		rect(x,705,262*progress,4,col)
-		if i>0 and buffs[i-1]>0:
+		if active:
 			rect(x+25,625,212,25,Color(INK,0.92))
-			var active_text="生效中  %.1f 秒"%buffs[i-1]
+			var active_text="剩余  %.1f 秒"%buffs[i-1]
 			if selected==2 and (i==1 or mon.is_empty()):
 				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i<=2 else "Mon3tr 已退场"
 			mid(active_text,x+131,643,15,col,true)

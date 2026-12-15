@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Motion=preload("res://scripts/motion.gd")
+const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const FX=preload("res://scripts/pixel_fx.gd")
 const DWDB=preload("res://art/pixel/equipment/dwdb_221e.svg")
@@ -80,7 +81,9 @@ static func in_battle(g,direction,face,wobble):
 	var m=g.motion
 	var pulse=clampf(m.extension()/12.0,0,1)
 	var t=g.clock
-	if g.selected==g.D.TEXAS:
+	if g.selected==g.D.EXUSIAI:
+		ExusiaiFX.held(g,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,direction if m.phase<1.0 else Vector2.ZERO)
+	elif g.selected==g.D.TEXAS:
 		TexasFX.held(g,direction,face,wobble)
 	elif g.selected==1:
 		var angle=direction.angle()+m.blade_angle()*face
@@ -93,11 +96,12 @@ static func in_battle(g,direction,face,wobble):
 static func in_cabin(g,id,pos,face,zoom,bob):
 	var t=g.clock if g.smooth_camera else 0.0
 	var origin=pos-Vector2(0,bob*zoom)
-	if id==g.D.TEXAS:
+	if id in [g.D.TEXAS,g.D.EXUSIAI]:
 		var walking=g.state=="deck" and g.selected==id
 		var frame=g.motion.frame() if walking else Motion.IDLE
 		var height=123.0*0.91 if walking else (131.0 if g.state=="select" and id==g.selected else 123.0)
-		TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
+		if id==g.D.EXUSIAI:ExusiaiFX.held(g,origin,frame,face,height*zoom)
+		else:TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
 		return
 	match id:
 		0:dwdb(g,origin+Vector2(46*face,-30)*zoom,0.89*zoom,0,t)

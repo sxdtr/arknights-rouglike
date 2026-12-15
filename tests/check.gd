@@ -144,5 +144,5 @@ func go():
 			check(g.can_interact() and g.nearby(),"gate open")
 			g.interact()
 		check(g.state=="win" and g.depth==18,"victory")
-	print("Four campaigns with simulated clears and twelve skills. Failures: ",failures)
+	print("Five campaigns with simulated clears and fifteen skills. Failures: ",failures)
 	quit(int(failures>0))

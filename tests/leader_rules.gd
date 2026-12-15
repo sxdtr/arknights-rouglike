@@ -68,6 +68,8 @@ func go():
 	e=fight(4)
 	var defense=e.defense
 	g.strike(e,e.max*0.51,g.Damage.TRUE)
+	verify(is_equal_approx(e.defense,defense*0.42) and is_equal_approx(e.resistance,1.135),"phase two retains scaled defenses")
+	verify(e.max==15520 and is_equal_approx(e.hp,e.max*0.49),"stance transition preserves scaled health")
 	g.boss_attack(e)
 	verify(e.defense<defense and g.warnings.back().type=="投枪","destruction stance")
 	e=fight(5)

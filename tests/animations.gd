@@ -46,7 +46,7 @@ func run():
 	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in g.D.HEROES.size():
-		if i==g.D.TEXAS:g.hall="penguin"
+		if i in [g.D.TEXAS,g.D.EXUSIAI]:g.hall="penguin"
 		g.profile(i)
 		g.deploy()
 		check(m.frame()==m.IDLE,"deploy rests")
@@ -69,6 +69,9 @@ func run():
 		check(m.moving and m.frame()==3 and g.facing==1,"backpedal while aiming")
 		g.attack()
 		check(m.frame()==m.WINDUP,"prepare")
+		if i==g.D.EXUSIAI:
+			check(g.WALK_SHEETS[i].get_size()==Vector2(1774,887) and g.PIVOTS[i].size()==8,"Exusiai eight poses")
+			check(g.ExusiaiFX.EQUIPMENT.get_size()==Vector2(64,30) and g.bullets.back().style=="tracer","Exusiai equipment and tracer")
 		if i==g.D.TEXAS:
 			check(g.fx.back().kind=="twin_slash" and g.fx.back().color==g.texas.GOLD_EDGE,"gold to white slash")
 			var f=g.TexasFX

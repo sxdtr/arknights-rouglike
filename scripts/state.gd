@@ -24,7 +24,8 @@ var portraits = {
 	"amiya":preload("res://art/portraits/amiya.png"),
 	"chen":preload("res://art/portraits/chen.png"),
 	"kaltsit":preload("res://art/portraits/kaltsit.png"),
-	"texas":preload("res://art/portraits/texas.png")
+	"texas":preload("res://art/portraits/texas.png"),
+	"exusiai":preload("res://art/portraits/exusiai.png")
 }
 var music_level = 8
 var effects_level = 8
@@ -83,8 +84,6 @@ var attack_time = 0.0
 var skill_cd = [0.0,0.0,0.0]
 var hurt_time = 0.0
 var buffs = [0.0,0.0,0.0]
-var burst_left = 0
-var burst_wait = 0.0
 var slash_target = null
 var mon = {}
 const MON_GREEN = Color("baff53")

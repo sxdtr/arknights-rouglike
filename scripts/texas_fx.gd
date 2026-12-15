@@ -126,10 +126,10 @@ static func swipe(g,e,k):
 # overlap at their tips. Only the fine edge light spans the full 350°.
 const STORM_START=[-142.0,19.0]
 const STORM_END=[124.0,254.0]
-const STORM_WIDTH=72.0
+const STORM_WIDTH=54.0
 const STORM_ALPHA=0.90
 const FADE_SPAN=0.52
-const SEGMENTS=80
+const SEGMENTS=128
 # Adjacent stops form crisp lit edges. All bands share one mesh so the
 # colour layers cannot build back up to opaque over the floor.
 const BANDS=[-0.12,-0.012,0.0,0.045,0.23,0.25,0.50,0.53,0.73,0.76,0.86,0.96,1.0,1.10]
@@ -192,17 +192,12 @@ static func storm_blade(g,e,hand,progress,age):
 		var alpha=storm_opacity(age,t)
 		var a=sweep_angle(hand,t)
 		var v=Vector2.from_angle(a)
-		var r=e.size-(20 if hand==0 else 7)+6*sin(a*2.0+0.5)
-		if hand==0:
-			r-=25*pow(1.0-t,5)
-			r-=29*smoothstep(0.58,0.84,t)*(1.0-smoothstep(0.86,1.0,t))
-			r+=12*pow(t,5)
-		else:
-			r+=4*pow(t,5)
-		r=minf(r,e.size)
+		# Concentric arcs with a smooth taper at both ends. Never bend
+		# the radius back on itself to narrow the leading tip.
+		var r=e.size-(14.0 if hand==0 else 6.0)
 		edge=e.p+v*r
-		var span=pow(maxf(0.0,sin(t*PI)),0.83)*(0.84+0.36*t)
-		var width=STORM_WIDTH*span*smoothstep(0.0,0.115,progress-t)
+		var span=sin(PI*i/count)
+		var width=STORM_WIDTH*span*sqrt(progress)
 		for j in stride:
 			var c=STORM_COLORS[hand][j]
 			points.append(edge-v*width*BANDS[j])
@@ -210,10 +205,10 @@ static func storm_blade(g,e,hand,progress,age):
 		var dir=Vector2.from_angle(sweep_angle(hand,0)+deg_to_rad(350.0)*t)
 		outline.append(e.p+dir*(e.size-4+3*sin(t*TAU)))
 		lights.append(Color(bright,alpha*span*0.77))
-		if i%5==2 and alpha>0.01:
+		if i%8==2 and alpha>0.01:
 			var offset=9.0+fposmod(37*i,39)*minf(age*2.6,1.0)
-			var spot=edge+v*offset
-			if i%4==0:
+			var spot=e.p+v*minf(r+offset,e.size)
+			if i%32==2:
 				FX.spark(g,spot,4+i%5,Color(rim,alpha))
 			else:
 				g.draw_line(spot.round(),(spot+v.orthogonal()*(3+i%13)).round(),Color(bright,alpha*0.85),2)
@@ -287,7 +282,8 @@ static func rain(g,e):
 		if not g.FIELD.has_point(spot):continue
 		falling_blade(g,spot,(j+e.wave)%2,age-(j%5)*0.022,0.55+0.09*(j%4))
 	for i in e.hits.size():
-		var spot=e.hits[i]+Vector2(14 if e.wave%2==0 else -14,8)
+		var offset=e.hits[i]-e.p+Vector2(14 if e.wave%2==0 else -14,8)
+		var spot=e.p+offset.limit_length(e.size)
 		falling_blade(g,spot,(i+e.wave)%2,age-0.055,0.95)
 
 static func field(g):

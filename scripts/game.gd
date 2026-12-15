@@ -39,7 +39,6 @@ func start_run(index):
 	buffs = [0.0,0.0,0.0]
 	mon = {}
 	ult_wait = 0.0
-	burst_wait = 0.0
 	flash = 0.0
 	state = "play"
 	next_floor()
@@ -377,13 +376,11 @@ func _physics_process(dt):
 	run_time+=dt
 	dash_cd=maxf(0.0,dash_cd-dt)
 	if dash_cd<0.00001:dash_cd=0.0
-	for i in 3:
-		skill_cd[i]-=dt
-		if skill_cd[i]<0.00001:skill_cd[i]=0.0
 	motion.tick(dt)
 	amiya_cast=maxf(0,amiya_cast-dt)
 	wall_shake=maxf(0,wall_shake-dt)
 	attack_time-=dt
+	if attack_time<0.00001:attack_time=0.0
 	hurt_time=maxf(0.0,hurt_time-dt)
 	slow_time-=dt
 	flash-=dt
@@ -393,7 +390,7 @@ func _physics_process(dt):
 		if effect.kind=="storm":
 			var age=effect.life-effect.time+0.00001
 			if age>=texas.STORM_DELAY and age-dt<texas.STORM_DELAY:
-				texas.storm_return(self)
+				texas.storm_return(self,effect)
 		if effect.time<=0.00001: fx.erase(effect)
 	tick_status(dt)
 	if hp>0:
