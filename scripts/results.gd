@@ -53,7 +53,7 @@ func sync_state():
 	if active:
 		for id in g.inventory:
 			counts[id]=counts.get(id,0)+1
-		g.position=Vector2.ZERO
+		g.position=g.touch.margin
 		sheet.queue_redraw()
 	sheet.size=Vector2(size.x,maxf(size.y,LIST_Y+ROW*counts.size()))
 	max_scroll=sheet.size.y-size.y
@@ -82,8 +82,11 @@ func update_pointer(p):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and visible and is_node_ready():
-		drag=Drag.NONE
-		update_pointer(Vector2(-1,-1))
+		cancel_pointer()
+
+func cancel_pointer():
+	drag=Drag.NONE
+	update_pointer(Vector2(-1,-1))
 
 func press(p):
 	anchor_y=p.y
@@ -150,9 +153,12 @@ func draw_shell():
 	if hover_return and drag==Drag.BUTTON:col=col.darkened(0.19)
 	g.plate(Rect2(RETURN_BUTTON.position+Vector2(0,5),RETURN_BUTTON.size),Color(g.BLACK,0.68),15)
 	g.plate(RETURN_BUTTON,col,15)
-	g.label("返回选人界面",1048,660,22,g.BLACK,true)
-	g.outline(1189,639,51,26,Color(g.BLACK,0.67),1.5)
-	g.mid("ENTER",1214,657,13,g.BLACK,true)
+	if g.touch.enabled:
+		g.mid("返回选人界面",1142,660,22,g.BLACK,true)
+	else:
+		g.label("返回选人界面",1048,660,22,g.BLACK,true)
+		g.outline(1189,639,51,26,Color(g.BLACK,0.67),1.5)
+		g.mid("ENTER",1214,657,13,g.BLACK,true)
 
 func draw_heading():
 	var won=g.state=="win"
@@ -207,7 +213,7 @@ func draw_frame():
 	g.rect(1008,130,2,28,Color(g.tint,0.8))
 	g.rect(486,692,26,2,Color(g.tint,0.8))
 	if max_scroll<=0:return
-	g.label("滚轮    /    W  S    /    ↑  ↓   滚动",703,170,15,MUTED,false,285,HORIZONTAL_ALIGNMENT_RIGHT)
+	g.label("上下滑动查看" if g.touch.enabled else "滚轮    /    W  S    /    ↑  ↓   滚动",703,170,15,MUTED,false,285,HORIZONTAL_ALIGNMENT_RIGHT)
 	g.draw_rect(TRACK,Color("293b4f"))
 	var thumb=thumb_rect()
 	g.draw_rect(thumb,g.PAPER if hover_thumb or drag==Drag.THUMB else g.tint)

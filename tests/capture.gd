@@ -553,8 +553,123 @@ func capture_shop():
 	g.rng.state=saved_rng
 	g.set_process(true)
 
+func capture_mobile():
+	g=load("res://scenes/main.tscn").instantiate()
+	g.touch.enabled=true
+	root.add_child(g)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.muted=true
+	g.rng.seed=731
+	await snap("mobile_title")
+	g.title_action(2)
+	g.adjust(g.Settings.MASTER,0,7.5)
+	g.adjust(g.Settings.MUSIC,0,4.5)
+	g.adjust(g.Settings.EFFECTS,0,8.0)
+	g.muted=false
+	await snap("mobile_settings")
+	g.muted=true
+	g.back()
+	g.title_action(3)
+	await snap("mobile_help")
+	g.back()
+	g.title_action(0)
+	g.opening=0
+	await snap("mobile_select")
+	g.profile(0)
+	g.tick_camera(1)
+	await snap("mobile_profile")
+	g.deploy()
+	g.tick_camera(1)
+	g.deck_pos=Vector2(617,296)
+	await snap("mobile_deck")
+	g.checkpoint.data={"depth":2}
+	g.request_deployment()
+	await snap("mobile_replace")
+	g.checkpoint.data={}
+	g.begin_deployment()
+	g.message_time=0
+	g.hurt_time=0
+	g.player=Vector2(545,381)
+	g.enemies.clear()
+	g.crates.clear()
+	for pos in [Vector2(810,345),Vector2(388,228),Vector2(930,238),Vector2(313,411)]:
+		g.spawn(pos,1)
+		g.enemies.back().hp=1500
+		g.enemies.back().max=1500
+		g.enemies.back().cd=12.0
+	g.target()
+	var ready=await snap("mobile_play")
+	g.touch.press(g,2,g.Touch.STICK+Vector2(53,-28))
+	g.touch.press(g,3,g.Touch.CENTERS[0])
+	g.touch.press(g,4,g.Touch.CENTERS[1])
+	g.touch.release(g,4,g.Touch.CENTERS[1],false)
+	for n in 10:g._physics_process(1.0/60)
+	g.touch.press(g,4,g.Touch.CENTERS[4])
+	g.touch.release(g,4,g.Touch.CENTERS[4],false)
+	for n in 4:g._physics_process(1.0/60)
+	g.skill_cd[1]=12.3
+	g.skill_cd[2]=23.7
+	var held=await snap("mobile_cooldown")
+	for p in g.Touch.CENTERS+[g.Touch.STICK]:
+		if same_region(ready,held,Rect2i(Vector2i(p)-Vector2i(32,32),Vector2i(64,64))):
+			failures+=1
+			printerr("FAIL: touch feedback missing at ",p)
+	g.touch.reset()
+	g.inventory=range(28)
+	g.state="pause"
+	await snap("mobile_pause")
+	g.open_settings()
+	g.setting_action(g.Settings.EDIT)
+	var editor=g.editor
+	await snap("mobile_layout_default")
+	editor.press(2,editor.draft.center_at(1))
+	editor.drag(2,Vector2(864,390))
+	await snap("mobile_layout_drag")
+	editor.release(g,2,Vector2(864,390))
+	editor.change(editor.SIZE,130)
+	editor.change(editor.ALPHA,80)
+	await snap("mobile_layout")
+	editor.trigger(g,editor.FLIP)
+	await snap("mobile_layout_left")
+	editor.trigger(g,editor.SAVE)
+	await snap("mobile_settings_saved")
+	g.back()
+	g.route_action(KEY_ENTER)
+	var custom=await snap("mobile_custom")
+	if same_region(held,custom,Rect2i(998,515,180,170)) or g.touch.button_at(Vector2(416,390))!=1:
+		failures+=1
+		printerr("FAIL: saved touch layout not applied")
+	g.touch.restore({})
+	g.state="abandon"
+	await snap("mobile_abandon")
+	g.state="reward"
+	g.options=[14,24,91]
+	g.choice=1
+	await snap("mobile_reward")
+	g.state="play"
+	for cell in g.plan:
+		if g.plan[cell].kind=="shop":
+			g.enter_room(cell,g.Shop.SLOTS[5]+Vector2(61,25))
+			break
+	g.coins=56
+	await snap("mobile_shop")
+	g.state="lost"
+	await snap("mobile_results")
+	g.start_run(4)
+	g.player=Vector2(1082,600)
+	g.message_time=0
+	g.hurt_time=0
+	await snap("mobile_edge")
+	g.music.stop()
+
 func go():
 	root.size=Vector2i(1280,720)
+	if OS.get_cmdline_user_args().has("--mobile-only"):
+		await capture_mobile()
+		await create_timer(0.25).timeout
+		quit(int(failures>0))
+		return
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.muted=true
@@ -758,5 +873,8 @@ func go():
 	await capture_dash()
 	await capture_results()
 	g.music.stop()
+	g.queue_free()
+	await process_frame
+	await capture_mobile()
 	await create_timer(0.25).timeout
 	quit(int(failures>0))

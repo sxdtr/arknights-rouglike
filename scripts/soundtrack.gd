@@ -19,7 +19,7 @@ var players: Array[AudioStreamPlayer] = []
 var keys := ["",""]
 var target := 0
 var blend := 0.0
-var level := 8
+var level := 8.0
 
 func _ready():
 	for i in 2:
@@ -28,8 +28,8 @@ func _ready():
 		players.append(player)
 	set_process(false)
 
-func set_level(value: int):
-	level = clampi(value, 0, 10)
+func set_level(value: float):
+	level = clampf(value, 0, 10)
 	_apply_volume()
 
 func switch_to(key: String):

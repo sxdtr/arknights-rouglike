@@ -68,6 +68,7 @@ func next_floor(restoring=false):
 	sound("gate")
 
 func enter_room(pos,origin):
+	touch.tap_id=Touch.NONE
 	cell = pos
 	room = plan[pos]
 	player = origin
@@ -253,10 +254,13 @@ func confirm_option():
 func _input(event):
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	var key = event.keycode
+	game_key(event.keycode)
+
+func game_key(key):
 	if key==KEY_M:
+		if silent_web:return
 		muted=not muted
-		AudioServer.set_bus_mute(0,muted)
+		apply_output()
 		return
 	if key==KEY_F11:
 		get_window().mode = Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -298,7 +302,13 @@ func movement_input() -> Vector2:
 	var move=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	move+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	return move.limit_length()
+	return (move+touch.move).limit_length()
+
+func cross_door(i:int):
+	var neighbor=cell+Plan.DIRS[i]
+	if state!="play" or not room.cleared or door_delay>0 or action_locked() or neighbor not in plan:return
+	enter_room(neighbor,DOORS[(i+2)%4]+Vector2(Plan.DIRS[i])*73)
+	sound("step")
 
 func dash_clearance(direction:Vector2) -> float:
 	# Distance to the first wall or entry point on a crate's expanded circle.
@@ -358,12 +368,11 @@ func player_tick(dt):
 		for i in 4:
 			var neighbor = cell+Plan.DIRS[i]
 			if neighbor in plan and player.distance_to(DOORS[i])<50 and move.dot(Vector2(Plan.DIRS[i]))>0.5:
-				enter_room(neighbor,DOORS[(i+2)%4]+Vector2(Plan.DIRS[i])*73)
-				sound("step")
+				cross_door(i)
 				return
 	target()
 	motion.travel(before.distance_to(player), (player.x-before.x)*facing<0)
-	if Input.is_key_pressed(KEY_J) and attack_time<=0:
+	if (Input.is_key_pressed(KEY_J) or touch.pressed(0)) and attack_time<=0:
 		attack()
 
 func _physics_process(dt):

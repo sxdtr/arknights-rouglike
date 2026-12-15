@@ -77,7 +77,7 @@ static func draw_hint(g):
 	if slot<0:
 		if g.player.distance_to(COUNTER)<102:
 			g.plate(Rect2(481,184,318,38),Color("08121ff2"),8)
-			g.mid("走近商品查看详情，按 E 购买",640,209,17,g.WHITE,true)
+			g.mid("走近后轻触商品购买" if g.touch.enabled else "走近商品查看详情，按 E 购买",640,209,17,g.WHITE,true)
 		return
 	var id=g.room.stock[slot]
 	if id==SOLD:return
@@ -102,6 +102,7 @@ static func draw_hint(g):
 	var ok=not full and g.coins>=price
 	g.diamond(Vector2(877,y+24),7,g.GOLD,true)
 	g.mid("%d 金币"%price,918,y+30,17,g.GOLD,true)
-	var action="E   购买" if ok else ("生命已满" if full else "金币不足")
+	var buy="轻触商品" if g.touch.enabled else "E   购买"
+	var action=buy if ok else ("生命已满" if full else "金币不足")
 	g.plate(Rect2(849,y+39,113,27),color if ok else Color("392431"),5)
 	g.mid(action,905,y+59,16,g.INK if ok else Color("ffaaa2"),true)

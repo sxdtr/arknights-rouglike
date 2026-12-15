@@ -1,5 +1,6 @@
 extends "res://scripts/game.gd"
 
+const TouchHUD=preload("res://scripts/touch_hud.gd")
 const EncounterFX=preload("res://scripts/encounter_fx.gd")
 const VFX=preload("res://scripts/pixel_fx.gd")
 const Equipment=preload("res://scripts/equipment.gd")
@@ -130,7 +131,8 @@ func arena():
 			icon({"treasure":"chest","event":"stone"}[room.kind],CENTER+Vector2(0,-24+sin(clock*3)*3),5)
 		var prompt = ("结束行动" if depth==D.total_floors() else "进入下一层") if room.exit else {"treasure":"开启宝箱","event":"调查遗迹"}[room.kind]
 		rect(542,443,196,36,INK)
-		mid(("E    " if nearby() else "靠近后按 E    ")+prompt,640,468,17,col,true)
+		var verb=("轻触" if nearby() else "靠近后轻触") if touch.enabled else ("E    " if nearby() else "靠近后按 E    ")
+		mid(verb+prompt,640,468,17,col,true)
 	for i in 34:
 		var p=Vector2(90+fmod(i*317+clock*10,1100),132+fposmod(i*179+clock*(-19 if zone!=3 else 23),479))
 		rect(p.x,p.y,3,3,Color(light,0.48+sin(clock*2+i)*0.28))
@@ -529,6 +531,15 @@ func hud():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
 		mid("%d / %d"%[mon.hp,mon_max_hp()],826,54,16,WHITE,true)
 	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
+	if touch.enabled:
+		label("地图 / 暂停",894,54,15,GRAY)
+		TouchHUD.combat(self)
+	else:
+		desktop_actions()
+	if room.kind=="boss" and not room.cleared:
+		EncounterFX.boss_bar(self)
+
+func desktop_actions():
 	label("TAB  地图 / 暂停",894,54,15,GRAY)
 	mini_map(Vector2(1140,35),9)
 	label("WASD 移动",13,675,14,WHITE,true)
@@ -564,9 +575,6 @@ func hud():
 			if selected==2 and (i==1 or mon.is_empty()):
 				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i<=2 else "Mon3tr 已退场"
 			mid(active_text,x+131,643,15,col,true)
-	if room.kind=="boss" and not room.cleared:
-		EncounterFX.boss_bar(self)
-
 const CATALOG=preload("res://art/items/catalog.png")
 const RELICS_ATLAS=preload("res://art/items/relics_atlas.png")
 const ATLAS_COLS=30
@@ -615,6 +623,7 @@ func overlay():
 	draw_rect(SCREEN,Color(INK,0.86))
 	if state=="pause":
 		label("行动暂停",93,103,33,WHITE,true)
+		TouchHUD.button(self,Touch.PAUSE_SETTINGS,"设置" if touch.enabled else "P   设置",TouchHUD.BLUE)
 		label("第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]],95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
 		mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
@@ -635,6 +644,7 @@ func overlay():
 		var max_scroll_row=maxi(0,total_rows-max_vis_rows)
 		pause_scroll=clampi(pause_scroll,0,max_scroll_row)
 		var page_hint="   （W / S 翻阅 %d/%d）"%[pause_scroll+1,max_scroll_row+1] if max_scroll_row>0 else ""
+		if touch.enabled and max_scroll_row>0:page_hint="   （上下滑动 %d/%d）"%[pause_scroll+1,max_scroll_row+1]
 		label("持有藏品    /    %d 件（%d 种）%s"%[inventory.size(),unique_ids.size(),page_hint],660,320,19,GOLD,true)
 		var start_idx=pause_scroll*2
 		var end_idx=mini(unique_ids.size(),start_idx+max_vis_rows*2)
@@ -644,11 +654,13 @@ func overlay():
 			var entry_text="【%s】%s"%[D.TIER_NAMES[D.item_tier(id)],D.ITEMS[id][0]]
 			if counts_map[id]>1:entry_text+=" ×%d"%counts_map[id]
 			label(entry_text,660+(vis%2)*254,357+floori(vis/2.0)*31,15,D.item_color(id))
-		mid("TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局",640,663,18,GRAY)
+		if touch.enabled:TouchHUD.pause(self)
+		else:mid("TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局",640,663,18,GRAY)
 	elif state=="abandon":
 		mid("确定放弃本局？",640,297,46,WHITE,true)
 		mid("%s     /     第 %02d 层     /     击败 %d     /     藏品 %d     /     %02d:%02d"%[hero[0],depth,kills,inventory.size(),floori(run_time/60),int(run_time)%60],640,368,21,WHITE)
-		mid("ENTER    放弃并返回选角           ESC    取消",640,468,19,tint,true)
+		if touch.enabled:TouchHUD.confirmation(self,"确认放弃")
+		else:mid("ENTER    放弃并返回选角           ESC    取消",640,468,19,tint,true)
 	else:
 		var title="首领藏品"
 		var subtitle="选择一件高阶藏品，随后前往出口"
@@ -672,8 +684,8 @@ func overlay():
 				bottom=D.TIER_NAMES[D.item_tier(rid)]
 				bottom_col=D.item_color(rid)
 				if choice!=i:c=Color(bottom_col,0.65)
-			rect(x,260,326,246,Color("282932") if choice==i else Color("171d28"))
-			outline(x,260,326,246,c,3 if choice==i else 1.4)
+			draw_rect(Touch.card(i),Color("282932") if choice==i else Color("171d28"))
+			draw_rect(Touch.card(i),c,false,3 if choice==i else 1.4)
 			if state=="event":
 				diamond(Vector2(x+163,311),22,c)
 				diamond(Vector2(x+163,311),9,c,true)
@@ -685,4 +697,5 @@ func overlay():
 			fit_mid(str(info[0]),x+163,375,23,15,296,WHITE,true)
 			draw_multiline_string(font,Vector2(x+12,407),str(info[1]),HORIZONTAL_ALIGNMENT_CENTER,302,15,3,WHITE)
 			mid(bottom,x+163,473,17,bottom_col,true)
-		mid("A / D    切换          E / ENTER    确认"+("          ESC    返回" if state!="reward" else ""),640,640,18,WHITE)
+		if touch.enabled:TouchHUD.choices(self)
+		else:mid("A / D    切换          E / ENTER    确认"+("          ESC    返回" if state!="reward" else ""),640,640,18,WHITE)

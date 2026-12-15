@@ -5,15 +5,16 @@ const Halls = preload("res://scripts/halls.gd")
 const HIT_BACK = -2
 const HIT_LEFT = -3
 const HIT_RIGHT = -4
-const MENU = ["title","settings","select","profile","deck"]
+const MENU = ["title","settings","layout","select","profile","deck","help"]
 const TITLE_ACTIONS = ["开始游戏","继续游戏","设置","退出游戏"]
-const SETTINGS = ["音乐音量","音效音量","全屏显示","镜头动效"]
+const Settings=preload("res://scripts/settings_view.gd")
+const LayoutEditor=preload("res://scripts/layout_editor.gd")
 const PREFS = "user://interface.cfg"
 const CROSS = Rect2(30,28,52,52)
 const PREV = Rect2(414,329,48,64)
 const NEXT = Rect2(809,329,48,64)
 const ACCEPT = Rect2(892,583,350,76)
-const CONFIG_BACK = Rect2(429,522,422,58)
+const CONFIG_BACK = Settings.BACK_BOX
 const CYAN = Color("77e9ff")
 const PAPER = Color("f6f7ee")
 const BLACK = Color("09101b")
@@ -58,23 +59,42 @@ var opening=0.0
 var dragging=-1
 var replace_prompt=false
 var pref_enabled=false
+var prefs_path=PREFS
+var pref_error=false
+var settings_return="title"
+var settings_note=""
+var editor=LayoutEditor.new()
 
 func _ready():
 	super()
+	touch.enabled=touch.enabled or (OS.has_feature("web") and DisplayServer.is_touchscreen_available())
+	touch.set_targets(DOORS+[CENTER]+Shop.SLOTS)
 	add_child(results)
+	if touch.enabled:setup_touch()
 	pref_enabled=DisplayServer.get_name()!="headless" and OS.get_environment("SHOTS").is_empty() and not OS.get_cmdline_args().has("--quit-after")
 	if pref_enabled:
 		if not OS.get_cmdline_args().has("--script"):checkpoint.open("user://floor.save")
 		if not checkpoint.data.is_empty():menu_item=1
-		var cfg=ConfigFile.new()
-		if cfg.load(PREFS)==OK:
-			music_level=clampi(cfg.get_value("volume","music",8),0,10)
-			effects_level=clampi(cfg.get_value("volume","effects",8),0,10)
-			smooth_camera=cfg.get_value("display","motion",true)
-			if cfg.get_value("display","fullscreen",false):
-				get_window().mode=Window.MODE_FULLSCREEN
+		load_preferences()
 	apply_music()
 	sync_music()
+
+func setup_touch():
+	touch.enabled=true
+	get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
+	get_viewport().size_changed.connect(layout_touch)
+	layout_touch()
+
+func layout_touch():
+	touch.reset()
+	finish_drag()
+	if results.visible:results.cancel_pointer()
+	var size=get_viewport_rect().size
+	touch.layout(size)
+	if state=="layout":editor.resize(size)
+	position=touch.margin
+	if size.y>size.x and state=="play":state="pause"
+	queue_redraw()
 
 func fullscreen():
 	return get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
@@ -82,23 +102,64 @@ func fullscreen():
 func apply_music():
 	music.set_level(music_level)
 
+func saved_volume(cfg:ConfigFile,key:String,fallback:float) -> float:
+	var value=cfg.get_value("volume",key,fallback)
+	if not (value is int or value is float) or not is_finite(value):return fallback
+	return clampf(value,0,10)
+
+func load_preferences():
+	var cfg=ConfigFile.new()
+	if cfg.load(prefs_path)!=OK:return
+	master_level=saved_volume(cfg,"master",10)
+	music_level=saved_volume(cfg,"music",8)
+	effects_level=saved_volume(cfg,"effects",8)
+	if not silent_web:muted=cfg.get_value("volume","muted",false)==true
+	smooth_camera=cfg.get_value("display","motion",true)!=false
+	if not touch.enabled and cfg.get_value("display","fullscreen",false)==true:
+		get_window().mode=Window.MODE_FULLSCREEN
+	touch.restore(cfg.get_value("touch","layout",{}))
+	apply_output()
+	apply_effects()
+	apply_music()
+
 func store_preferences():
 	if not pref_enabled:return
 	var cfg=ConfigFile.new()
+	cfg.set_value("volume","master",master_level)
 	cfg.set_value("volume","music",music_level)
 	cfg.set_value("volume","effects",effects_level)
+	cfg.set_value("volume","muted",muted and not silent_web)
 	cfg.set_value("display","motion",smooth_camera)
 	cfg.set_value("display","fullscreen",fullscreen())
-	cfg.save(PREFS)
+	cfg.set_value("touch","layout",touch.snapshot())
+	pref_error=cfg.save(prefs_path)!=OK
+
+func volume(i:int) -> float:
+	return [music_level,effects_level,master_level][i]
+
+func slide_volume(x:float):
+	if dragging in Settings.VOLUMES:adjust(dragging,0,Settings.volume_at(x))
 
 func adjust(i,step=1,absolute=-1):
+	settings_note=""
+	var level=0.0
+	if i in Settings.VOLUMES:
+		level=clampf(volume(i)+step if absolute<0 else absolute,0,10)
 	match i:
-		0:
-			music_level=clampi(music_level+step if absolute<0 else absolute,0,10)
+		Settings.MASTER:
+			master_level=level
+			apply_output()
+		Settings.MUSIC:
+			music_level=level
 			apply_music()
-		1: effects_level=clampi(effects_level+step if absolute<0 else absolute,0,10)
-		2: get_window().mode=Window.MODE_WINDOWED if fullscreen() else Window.MODE_FULLSCREEN
-		3: smooth_camera=not smooth_camera
+		Settings.EFFECTS:
+			effects_level=level
+			apply_effects()
+		Settings.FULL:
+			if not OS.has_feature("mobile") or OS.has_feature("web"):
+				get_window().mode=Window.MODE_WINDOWED if fullscreen() else Window.MODE_FULLSCREEN
+		Settings.MOTION:smooth_camera=not smooth_camera
+		Settings.MUTE:game_key(KEY_M)
 	if dragging<0:
 		sound("step")
 		store_preferences()
@@ -108,6 +169,31 @@ func finish_drag():
 		dragging=-1
 		sound("step")
 		store_preferences()
+
+func open_settings():
+	settings_return="pause" if state=="pause" else "title"
+	option=Settings.MASTER
+	settings_note=""
+	transition("settings")
+
+func setting_action(item:int):
+	match item:
+		Settings.BACK:back()
+		Settings.EDIT:
+			editor.begin(touch)
+			transition("layout")
+		_:adjust(item)
+
+func close_editor(save:bool):
+	editor.cancel_drag()
+	if save:
+		touch.restore(editor.draft.snapshot())
+		store_preferences()
+		settings_note="已保存触控布局"
+	else:settings_note="未更改触控布局"
+	transition("settings")
+	option=Settings.EDIT
+	sound("step")
 
 func transition(mode):
 	finish_drag()
@@ -159,6 +245,7 @@ func switch_hall(side):
 		return
 	if state=="select" and roster().has(selected):
 		hall_choices[hall]=selected
+	touch.reset()
 	previous_hall=hall
 	previous_foot=deck_pos
 	hall=destination
@@ -231,10 +318,10 @@ func title_action(index):
 			if checkpoint.data.is_empty():return
 			transition("play")
 			continue_run()
-		2:
-			option=0
-			transition("settings")
-		3: get_tree().quit()
+		2:open_settings()
+		3:
+			if touch.enabled:transition("help")
+			else:get_tree().quit()
 
 func back():
 	if state=="select" and hall!=Halls.HOME:
@@ -245,7 +332,11 @@ func back():
 	sound("step")
 	match state:
 		"profile","deck":browse()
-		"select","settings":
+		"layout":close_editor(false)
+		"settings":
+			transition(settings_return)
+			if state=="title":menu_item=2
+		"select","help":
 			transition("title")
 			menu_item=0
 			opening=0
@@ -254,37 +345,33 @@ func title_button(i):
 	return Rect2(868,231+94*i,338,78)
 
 func setting_row(i):
-	return Rect2(430,212+i*72,420,60)
+	return Settings.row(i)
 
 func hit(p):
 	if hall_slide>0 or replace_prompt:return -1
+	if state in ["help","select","profile","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
 	if guides_visible():
 		for side in Halls.ROOMS[hall].links:
 			if Halls.guide_rect(side).has_point(p):
 				return HIT_LEFT if side<0 else HIT_RIGHT
 	match state:
+		"help":
+			if TouchHUD.HELP_BACK.has_point(p):return HIT_BACK
 		"title":
 			for i in 4:
 				if i==1 and checkpoint.data.is_empty():continue
 				if title_button(i).has_point(p):return i
-		"settings":
-			if CONFIG_BACK.has_point(p):return 4
-			for i in 4:
-				if setting_row(i).has_point(p) and (i>=2 or p.x>=576):return i
+		"settings":return Settings.hit(p)
 		"select":
-			if CROSS.has_point(p):return HIT_BACK
 			for i in roster():
 				var a=world(roster()[i])
 				if Rect2(a+Vector2(-62,-139),Vector2(124,150)).has_point(p):return i
 		"profile":
-			if CROSS.has_point(p):return HIT_BACK
 			if focus<0.99:return -1
 			if roster().size()>1:
-				if PREV.has_point(p):return 1
-				if NEXT.has_point(p):return 2
+				if PREV.grow(10 if touch.enabled else 0).has_point(p):return 1
+				if NEXT.grow(10 if touch.enabled else 0).has_point(p):return 2
 			if ACCEPT.has_point(p):return 0
-		"deck":
-			if CROSS.has_point(p):return HIT_BACK
 	return -1
 
 func mouse_over(p):
@@ -306,11 +393,10 @@ func click(p):
 	match state:
 		"title":title_action(item)
 		"settings":
-			if item==4:back()
-			elif item<2:
+			if item in Settings.VOLUMES:
 				dragging=item
-				adjust(item,0,roundi((p.x-588)/19.0))
-			else:adjust(item)
+				slide_volume(p.x)
+			else:setting_action(item)
 		"select":profile(item)
 		"profile":
 			match item:
@@ -318,42 +404,86 @@ func click(p):
 				1:cycle_operator(-1)
 				2:cycle_operator(1)
 
+func begin_deployment():
+	replace_prompt=false
+	transition("play")
+	start_run(selected)
+
+func request_deployment():
+	if not checkpoint.data.is_empty():
+		touch.reset()
+		replace_prompt=true
+		update_cursor()
+	else:begin_deployment()
+
+func result_action(event):
+	if results.handle_input(event):
+		browse()
+		opening=0.0
+		tick_camera(1.0)
+		sound("step")
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_R:
+		start_run(selected)
+
+func route_action(key):
+	if state=="pause" and key==KEY_P:
+		open_settings()
+		return
+	game_key(key)
+	if key==KEY_M:store_preferences()
+	if state=="select":browse()
+	elif state=="title":
+		transition("title")
+		menu_item=1
+
+func _notification(what):
+	if not is_node_ready():return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		touch.reset()
+		finish_drag()
+		if state=="layout":editor.cancel_drag()
+		if touch.enabled and state=="play":state="pause"
+	elif what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		touch.reset()
+		if replace_prompt:replace_prompt=false
+		elif state=="title" and OS.has_feature("android"):get_tree().quit()
+		elif results.visible:browse()
+		elif state in MENU:back()
+		else:route_action(KEY_ESCAPE)
+
 func _input(event):
+	if touch.margin!=Vector2.ZERO and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
+		event=event.xformed_by(Transform2D(0,-touch.margin))
+	if not touch.enabled and event is InputEventScreenTouch:setup_touch()
+	if state=="layout":
+		editor.handle(self,event)
+		return
+	if touch.handle(self,event):return
 	if replace_prompt:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode==KEY_ESCAPE:replace_prompt=false
-			elif event.keycode==KEY_ENTER:
-				replace_prompt=false
-				transition("play")
-				start_run(selected)
+			elif event.keycode==KEY_ENTER:begin_deployment()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_F11,KEY_M]:
 			super(event)
-			if event.keycode==KEY_F11:store_preferences()
+			store_preferences()
 			return
 	if hall_slide>0:
 		if event is InputEventMouseMotion:pending_pointer=event.position
 		return
 	if results.visible:
-		if results.handle_input(event):
-			browse()
-			opening=0.0
-			tick_camera(1.0)
-			sound("step")
-		elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_R:
-			start_run(selected)
+		result_action(event)
 		return
 	if state not in MENU:
-		super(event)
-		if state=="select":browse()
-		elif state=="title":
-			transition("title")
-			menu_item=1
+		if state=="pause" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and Touch.PAUSE_SETTINGS.has_point(event.position):
+			open_settings()
+			return
+		if event is InputEventKey and event.pressed and not event.echo:route_action(event.keycode)
 		return
 	if event is InputEventMouseMotion:
 		if dragging>=0:
-			adjust(dragging,0,roundi((event.position.x-588)/19.0))
+			slide_volume(event.position.x)
 		else:
 			mouse_over(event.position)
 		return
@@ -381,11 +511,10 @@ func _input(event):
 				if menu_item==1 and checkpoint.data.is_empty():menu_item+=step
 			if confirm:title_action(menu_item)
 		"settings":
-			if step:option=posmod(option+step,5)
-			if option<4 and side:adjust(option,side)
-			if confirm:
-				if option==4:back()
-				elif option>=2:adjust(option)
+			if step:option=Settings.ORDER[posmod(Settings.ORDER.find(option)+step,Settings.ORDER.size())]
+			if option in Settings.VOLUMES and side:adjust(option,side*0.5)
+			elif side and option in [Settings.FULL,Settings.MOTION,Settings.MUTE]:adjust(option)
+			if confirm and option not in Settings.VOLUMES:setting_action(option)
 		"select","profile":
 			# Navigation stays available even in a hall without residents.
 			if state=="select" and key in [KEY_A,KEY_D]:
@@ -403,17 +532,13 @@ func _input(event):
 		"deck":
 			if key==KEY_E and near_passage():
 				switch_hall(near_passage())
-			elif key==KEY_E and near_door():
-				if not checkpoint.data.is_empty():
-					replace_prompt=true
-					update_cursor()
-					return
-				transition("play")
-				start_run(selected)
+			elif key==KEY_E and near_door():request_deployment()
+		"help":
+			if confirm:back()
 
 func _process(dt):
-	position=Vector2.ZERO
-	if state=="play" and smooth_camera and wall_shake>0:
+	position=touch.margin
+	if state=="play" and smooth_camera and wall_shake>0 and not touch.enabled:
 		position=(Vector2(sin(clock*113),cos(clock*131))*wall_shake*28).round()
 	if state in MENU:
 		tick_camera(dt)
@@ -425,6 +550,7 @@ func _process(dt):
 	super(dt)
 
 func _draw():
+	if touch.enabled:TouchHUD.margins(self)
 	if results.visible:
 		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		results.draw_shell()
@@ -432,16 +558,20 @@ func _draw():
 	if state not in MENU:
 		super()
 		return
-	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if state in ["profile","title","settings"] else CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	if state in ["title","settings"]:
-		title_view()
-		if state=="settings":settings_view()
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if state in ["profile","title","settings","layout"] else CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	if state=="layout":editor.draw(self)
+	elif state=="help":
+		TouchHUD.help(self)
+		cross_view()
+	elif state=="settings":Settings.draw(self)
+	elif state=="title":title_view()
 	else:
 		cabin_view()
 		if replace_prompt:
 			draw_rect(SCREEN,Color(BLACK,0.88))
 			mid("开始新行动将覆盖第 %02d 层存档"%checkpoint.data.depth,640,341,32,PAPER,true)
-			mid("ENTER   开始新行动          ESC   取消",640,410,20,ORANGE,true)
+			if touch.enabled:TouchHUD.confirmation(self,"开始新行动")
+			else:mid("ENTER   开始新行动          ESC   取消",640,410,20,ORANGE,true)
 		if opening>0:draw_rect(SCREEN,Color(BLACK,opening/0.32))
 
 func plate(box:Rect2,c:Color,cut=12.0):
@@ -471,6 +601,10 @@ func menu_icon(i,p,c):
 				var y=(j-1)*10
 				draw_line(Vector2(-14,y),Vector2(14,y),c,2.5,true)
 				draw_circle(Vector2([5,-5,2][j],y),4,c)
+		3 when touch.enabled:
+			draw_circle(Vector2.ZERO,15,c,false,2.5,true)
+			draw_circle(Vector2(0,-7),2.3,c)
+			draw_line(Vector2(0,-2),Vector2(0,9),c,3,true)
 		3:
 			draw_arc(Vector2.ZERO,13,-1.03,PI+1.03,40,c,3,true)
 			draw_line(Vector2(0,-16),Vector2(0,0),c,3,true)
@@ -509,7 +643,7 @@ func title_view():
 		rect(868,y,5,56,PAPER if active else Color(ORANGE,0.7))
 		menu_icon(i,Vector2(914,y+39),fg)
 		rect(953,y+22,1,34,Color(fg,0.35))
-		label(TITLE_ACTIONS[i],981,y+(37 if i==1 else 50),28,fg,true)
+		label("操作说明" if touch.enabled and i==3 else TITLE_ACTIONS[i],981,y+(37 if i==1 else 50),28,fg,true)
 		if i==1:
 			var detail="存档无法读取" if checkpoint.failed else "暂无存档"
 			if not disabled:
@@ -518,36 +652,7 @@ func title_view():
 			label(detail,981,y+61,14,fg)
 		if active:arrow(Vector2(1170+3*sin(clock*4),y+39),1,fg)
 	label("V %s    /    同人作品"%ProjectSettings.get_setting("application/config/version"),45,682,15,Color(PAPER,0.85),true)
-	label("↑ ↓   选择      ENTER   确认",984,682,16,PAPER,true)
-
-func settings_view():
-	draw_rect(SCREEN,Color(BLACK,0.8))
-	plate(Rect2(378,100,524,529),Color("101c2a"),24)
-	rect(378,100,482,3,ORANGE)
-	label("设置",431,171,33,PAPER,true)
-	label("S E T T I N G S",542,169,15,ORANGE,true)
-	if muted:label("M  解除静音",728,169,16,ORANGE)
-	for i in 4:
-		var row=setting_row(i)
-		var p=row.position
-		var c=ORANGE if option==i else PAPER
-		draw_rect(row,Color(c,0.065))
-		if option==i:rect(p.x,p.y,4,60,ORANGE)
-		label(SETTINGS[i],p.x+17,p.y+38,20,c,true)
-		if i<2:
-			var level=music_level if i==0 else effects_level
-			for n in 10:
-				rect(588+19*n,p.y+22,16,16,ORANGE if n<level else Color("445464"))
-			label("%d%%"%(level*10),788,p.y+37,16,PAPER,true)
-		else:
-			var on=fullscreen() if i==2 else smooth_camera
-			var x=762
-			rect(x,p.y+15,68,30,CYAN if on else GRAY)
-			rect(x+(40 if on else 3),p.y+18,25,24,BLACK)
-			label("开启" if on else "关闭",699,p.y+37,17,c,true)
-	plate(CONFIG_BACK,ORANGE if option==4 else Color("324352"))
-	mid("返回主菜单",640,558,21,BLACK if option==4 else WHITE,true)
-	mid("← → 调整     ·     自动保存     ·     ESC 返回",640,610,15,GRAY)
+	if not touch.enabled:label("↑ ↓   选择      ENTER   确认",984,682,16,PAPER,true)
 
 # All deck positions are measured at the character's feet in the unzoomed cabin.
 const SPOTS=Halls.ROOMS[Halls.HOME].operators
@@ -564,9 +669,7 @@ func _physics_process(dt):
 		super(dt)
 		return
 	if replace_prompt or hall_slide>0:return
-	var walk=Input.get_vector("ui_left","ui_right","ui_up","ui_down")
-	walk+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	step_deck(walk,dt)
+	step_deck(movement_input(),dt)
 
 func step_deck(direction,dt):
 	if direction.is_zero_approx():
@@ -672,10 +775,13 @@ func cabin_view():
 	elif focus<0.08:
 		if state=="deck":
 			door_prompt()
+			if touch.enabled and not replace_prompt:TouchHUD.stick(self)
 		else:
 			plate(Rect2(459,23,362,58),Color(BLACK,0.92))
 			mid(Halls.ROOMS[hall].title,640,62,27,PAPER,true)
-			if roster().is_empty():
+			if touch.enabled:
+				footer("轻触干员查看详情     ·     轻触两侧箭头切换大厅" if not roster().is_empty() else "暂无驻场干员     ·     轻触箭头返回")
+			elif roster().is_empty():
 				footer("暂无驻场干员      /      按 A 或点击左侧箭头返回罗德舰舱")
 			else:
 				footer("A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情")
@@ -692,16 +798,19 @@ func door_prompt():
 	var ready=near_door()
 	var col=CYAN if ready else ORANGE
 	plate(Rect2(496,39,288,52),Color(BLACK,0.95))
-	mid("E   进入第一层" if ready else "出击舱门",640,74,23,col,true)
+	var prompt="轻触舱门出击" if touch.enabled else "E   进入第一层"
+	mid(prompt if ready else "出击舱门",640,74,23,col,true)
 	glow(Vector2(640,144),89,col,0.16)
 	if ready:
-		footer("按 E 进入第一层      /      ESC 重新选人")
+		footer("轻触上方舱门进入第一层" if touch.enabled else "按 E 进入第一层      /      ESC 重新选人")
 		return
 	for j in 2:
 		var tip=DOOR+Vector2(0,-75+j*16-(sin(clock*4)*4 if smooth_camera else 0.0))
 		draw_polyline(PackedVector2Array([tip+Vector2(-14,10),tip,tip+Vector2(14,10)]),col,4,true)
 	var side=near_passage()
-	if side:
+	if touch.enabled:
+		footer("拖动摇杆移动     ·     靠近后轻触舱门出击     ·     轻触箭头切换大厅")
+	elif side:
 		var guide=Halls.ROOMS[Halls.ROOMS[hall].links[side]].guide
 		footer("E   "+"".join(guide)+"      /      WASD  移动      /      ESC  重新选人")
 	else:
@@ -744,10 +853,12 @@ func details():
 		var y=175+j*127
 		var accent=ORANGE if j==2 else c
 		rect(right+18,y,313,1,Color(WHITE,0.17))
-		plate(Rect2(right+19,y+15,35,35),accent,5)
-		mid("UIO"[j],right+36,y+40,20,BLACK,true)
-		label(skill[0],right+66,y+40,19,PAPER,true)
-		if j==2:label("终结技",right+185,y+39,14,ORANGE,true)
+		var badge_width=64 if touch.enabled else 35
+		var badge=TouchHUD.ACTION_LABELS[j+1] if touch.enabled else "UIO"[j]
+		plate(Rect2(right+19,y+15,badge_width,35),accent,5)
+		mid(badge,right+19+badge_width/2,y+40,17 if touch.enabled else 20,BLACK,true)
+		label(skill[0],right+31+badge_width,y+40,19,PAPER,true)
+		if j==2 and not touch.enabled:label("终结技",right+185,y+39,14,ORANGE,true)
 		var cd=str(skill[1]).trim_suffix(".0")+" 秒"
 		label(cd,right+241,y+38,15,accent,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 		var lines=skill[2].split("\n")
@@ -757,5 +868,5 @@ func details():
 	var btn=Rect2(right,ACCEPT.position.y,350,76)
 	plate(btn,PAPER if hover==0 else c,15)
 	label("确定选择",right+32,632,28,BLACK,true)
-	label("ENTER",right+224,628,16,BLACK,true)
+	if not touch.enabled:label("ENTER",right+224,628,16,BLACK,true)
 	arrow(Vector2(right+316,621),1,BLACK)

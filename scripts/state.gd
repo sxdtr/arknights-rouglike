@@ -12,12 +12,15 @@ const WHITE = Color("f7f4eb")
 const GRAY = Color("9faab9")
 const INK = Color("0e111a")
 const SCREEN = Rect2(0,0,1280,720)
+const Touch=preload("res://scripts/touch_controls.gd")
+var touch=Touch.new()
 var checkpoint = preload("res://scripts/checkpoint.gd").new()
 var rng = RandomNumberGenerator.new()
 var pics = {}
 var sounds = {}
 var music = preload("res://scripts/soundtrack.gd").new()
-var muted = DisplayServer.get_name() == "headless"
+var silent_web=OS.has_feature("web") and AudioServer.get_driver_name()=="Dummy"
+var muted = DisplayServer.get_name() == "headless" or silent_web
 var font = SystemFont.new()
 var bold = SystemFont.new()
 var portraits = {
@@ -27,12 +30,14 @@ var portraits = {
 	"texas":preload("res://art/portraits/texas.png"),
 	"exusiai":preload("res://art/portraits/exusiai.png")
 }
-var music_level = 8
-var effects_level = 8
+var master_level=10.0
+var music_level=8.0
+var effects_level=8.0
 signal state_changed
 var state = "title":
 	set(value):
 		if value==state:return
+		touch.reset()
 		state=value
 		state_changed.emit()
 var clock = 0.0
@@ -112,9 +117,20 @@ var run_time = 0.0
 
 func _ready():
 	rng.randomize()
+	if silent_web:music.playback_enabled=false
 	for f in [font,bold]:
 		f.font_names = PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei","Arial"])
 	bold.font_weight = 700
+	if OS.has_feature("web") or OS.has_feature("mobile") or touch.enabled:
+		# Browsers cannot enumerate installed CJK fonts. Embed the used glyphs.
+		var ui_font=preload("res://art/fonts/NotoSansSC-UI.ttf")
+		var weight=TextServerManager.get_primary_interface().name_to_tag("weight")
+		font=FontVariation.new()
+		font.base_font=ui_font
+		font.variation_opentype={weight:500}
+		bold=FontVariation.new()
+		bold.base_font=ui_font
+		bold.variation_opentype={weight:700}
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	for operator in D.HEROES:
 		var id = operator[4]
@@ -137,20 +153,32 @@ func _ready():
 
 func sync_music():
 	match state:
-		"title","settings":music.switch_to("title")
+		"title","help":music.switch_to("title")
 		"select","profile","deck":music.switch_to("selection")
 		"play","reward","win","lost":
 			var boss = state=="play" and room.get("kind","")=="boss" and not room.get("cleared",true)
 			music.switch_to("theme_%d_%s" % [zone+1,"boss" if boss else "field"])
 		# Pausing or opening an event keeps the current music playing.
 
+func apply_output():
+	if silent_web:return
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_level/10.0,0.00001)))
+	AudioServer.set_bus_mute(0,muted or master_level<=0)
+
+func apply_effects():
+	# Update already playing one-shots, preserving each sound's original trim.
+	for child in get_children():
+		if child is AudioStreamPlayer and child.has_meta("base_gain"):
+			child.volume_linear=child.get_meta("base_gain")*effects_level/8.0
+
 func sound(key:String, gain = -10.0):
-	if muted or effects_level==0 or get_child_count() > 22:
+	if silent_web or muted or master_level<=0 or effects_level==0 or get_child_count() > 22:
 		return
 	var s = AudioStreamPlayer.new()
 	add_child(s)
 	s.stream = sounds[key]
-	s.volume_db = gain + linear_to_db(effects_level/8.0)
+	s.set_meta("base_gain",db_to_linear(gain))
+	s.volume_linear=db_to_linear(gain)*effects_level/8.0
 	s.finished.connect(s.queue_free)
 	s.play()
 
