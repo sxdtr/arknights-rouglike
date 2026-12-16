@@ -146,9 +146,15 @@ func economy():
 	for i in range(1,19):
 		g.depth=i
 		var next=[g.shop_price(1),g.shop_price(0)]
-		verify(next[0]>=previous[0] and next[1]>=previous[1] and next[0]==g.shop_price(5),"prices never drop")
+		verify(next[0]==base0+i-1 and next[1]>=previous[1] and next[0]==g.shop_price(5),"relic price rises every floor")
 		previous=next
-	verify(previous==[base0+8,8],"final prices")
+	verify(previous==[base0+17,8],"final prices")
+	for tier in 5:
+		g.room.stock[1]=g.tier_pools[tier][0]
+		verify(g.shop_price(1)==g.D.TIER_BASE_PRICES[tier]+17,"floor 18 tier "+str(tier))
+		g.rstats.discount=0.2
+		verify(g.shop_price(1)==roundi((g.D.TIER_BASE_PRICES[tier]+17)*0.8),"discount after floor premium")
+		g.rstats.discount=0.0
 	g.hp=g.max_hp-3
 	for roll in 100:g.box_reward(g.CENTER,roll)
 	verify(g.coins==20 and g.hp==g.max_hp-1 and g.fx.filter(func(f):return f.kind=="medkit").size()==1,"10 coin and 1 medical outcomes per 100")
@@ -199,6 +205,30 @@ func economy():
 	g.enter_room(Vector2i.ZERO,g.CENTER)
 	g.enter_room(shop_cell,g.CENTER)
 	verify(g.room.stock==after,"re-entry retains sales and unsold relics")
+	var rand_before=g.rng.state
+	g.coins=2
+	g.interact()
+	verify(g.coins==2 and g.room.stock==after and g.refresh_price()==3 and g.rng.state==rand_before,"failed refresh costs nothing and rolls nothing")
+	g.coins=12
+	g.rstats.discount=0.5
+	for fee in [3,4,5]:
+		var before=g.coins
+		g.interact()
+		verify(g.coins==before-fee and g.refresh_price()==fee+1,"fixed refresh fee and next price")
+		verify(g.room.stock[0]==g.Shop.SOLD and g.room.stock.size()==6,"medkit stays sold and five slots refill")
+		for id in g.room.stock.slice(1):
+			verify(id>=0 and id not in after and id not in g.inventory and g.room.stock.count(id)==1,"fresh unique unowned relic")
+		after=g.room.stock.duplicate()
+		g.enter_room(Vector2i.ZERO,g.CENTER)
+		g.enter_room(shop_cell,g.CENTER)
+		verify(g.room.stock==after and g.refresh_price()==fee+1,"revisiting keeps price and display")
+	g.depth=2
+	g.next_floor()
+	for p in g.plan:
+		if g.plan[p].kind=="shop":
+			g.enter_room(p,g.CENTER)
+			break
+	verify(g.refresh_price()==3 and g.room.stock[0]==g.Shop.MEDKIT,"new floor starts at three and restocks medkit")
 
 func treasure():
 	g.start_run(0)
@@ -215,17 +245,48 @@ func treasure():
 		g.coins=0
 		g.fx.clear()
 		g.interact()
-		if g.inventory.is_empty():
+		if g.state=="play":
 			cash+=1
 			amounts[g.coins]=true
-			verify(g.coins>=8 and g.coins<=15,"cash chest is always 8 to 15")
+			verify(g.coins>=8 and g.coins<=15 and g.inventory.is_empty() and g.options.is_empty(),"cash chest is always 8 to 15")
 		else:
-			verify(g.inventory.size()==1,"one collectible instead of cash")
+			verify(g.state=="reward" and g.options.size()==3 and g.inventory.is_empty() and g.coins==0,"three choices before any pickup")
+			for id in g.options:verify(g.options.count(id)==1,"distinct chest choices")
+			g.choice=i%3
+			var selected=g.options[g.choice]
+			g.confirm_option()
+			g.confirm_option()
+			verify(g.state=="play" and g.options.is_empty() and g.inventory==[selected],"only selected collectible awarded once")
 		var after=g.rng.state
 		g.interact()
 		verify(g.room.used and g.rng.state==after,"second interaction does not reroll")
 	verify(amounts.size()==8 and cash>=216 and cash<=296,"both treasure outcomes and all eight coin amounts")
 	print("Cash chests: ",cash," / 512")
+
+func elite_reward():
+	g.start_run(1)
+	g.room.kind="elite"
+	g.room.stock=[-1,5,6,7,8,9]
+	g.inventory=[1,2,3]
+	g.enemies.clear()
+	var pos=g.cell
+	g._physics_process(STEP)
+	verify(g.room.cleared and g.state=="reward" and g.coins==17 and g.choice==0,"elite coins delivered before choice")
+	verify(g.options.size()==3 and g.inventory==[1,2,3],"elite presents three cards")
+	for id in g.options:
+		verify(id not in g.inventory and id not in g.room.stock and g.options.count(id)==1,"elite excludes owned and displayed relics")
+	var time=g.run_time
+	g.game_key(KEY_ESCAPE)
+	g._physics_process(STEP)
+	verify(g.state=="reward" and time==g.run_time,"reward cannot be dismissed and freezes combat")
+	g.game_key(KEY_LEFT)
+	var selected=g.options[2]
+	g.game_key(KEY_E)
+	verify(g.state=="play" and g.options.is_empty() and g.inventory==[1,2,3,selected],"third elite card by keyboard")
+	var cash=g.coins
+	g.enter_room(pos,g.CENTER)
+	g._physics_process(STEP)
+	verify(g.state=="play" and g.coins==cash and g.inventory.size()==4,"cleared elite never rolls again")
 
 func go():
 	g=load("res://scenes/main.tscn").instantiate()
@@ -237,5 +298,6 @@ func go():
 	attacks()
 	economy()
 	treasure()
+	elite_reward()
 	print("Effects and economy checks: ",checks,"  Failures: ",failures)
 	quit(int(failures>0))

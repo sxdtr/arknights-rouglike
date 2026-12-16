@@ -1,11 +1,14 @@
 extends "res://scripts/game.gd"
 
 const TouchHUD=preload("res://scripts/touch_hud.gd")
+const PauseView=preload("res://scripts/pause_view.gd")
 const EncounterFX=preload("res://scripts/encounter_fx.gd")
 const VFX=preload("res://scripts/pixel_fx.gd")
 const Equipment=preload("res://scripts/equipment.gd")
 const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
+const LungmenFX=preload("res://scripts/lungmen_fx.gd")
+const SuiFX=preload("res://scripts/sui_fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
 var halo = GradientTexture2D.new()
@@ -48,9 +51,12 @@ func icon(key,pos,scale_factor=3.0,face=1,mod=Color.WHITE):
 	draw_set_transform(Vector2.ZERO)
 
 func diamond(p,r,color,fill=false):
-	var pts=PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r,p+Vector2.UP*r])
+	if r<0.25 or color.a<=0.0:return
+	var pts=PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r,p+Vector2.DOWN*r,p+Vector2.LEFT*r])
 	if fill: draw_colored_polygon(pts,color)
-	else: draw_polyline(pts,color,2,true)
+	else:
+		pts.append(pts[0])
+		draw_polyline(pts,color,2,true)
 
 func _draw():
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -150,7 +156,17 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/chen.png"),
 	preload("res://art/pixel/animations/kaltsit.png"),
 	preload("res://art/pixel/animations/texas.png"),
-	preload("res://art/pixel/animations/exusiai.png")
+	preload("res://art/pixel/animations/exusiai.png"),
+	preload("res://art/pixel/animations/hoshiguma.png"),
+	preload("res://art/pixel/animations/swire.png"),
+	preload("res://art/pixel/animations/lin.png"),
+	preload("res://art/pixel/animations/nian.png"),
+	preload("res://art/pixel/animations/dusk.png"),
+	preload("res://art/pixel/animations/ling.png"),
+	preload("res://art/pixel/animations/chongyue.png"),
+	preload("res://art/pixel/animations/shu.png"),
+	preload("res://art/pixel/animations/yu.png"),
+	preload("res://art/pixel/animations/wang.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -163,17 +179,46 @@ const PIVOTS = [
 	[Vector2(248,419),Vector2(694,418),Vector2(1139,419),Vector2(1582,418),
 	Vector2(247,867),Vector2(689,864),Vector2(1106,865),Vector2(1553,865)],
 	[Vector2(222,416),Vector2(667,421),Vector2(1109,421),Vector2(1554,421),
-	Vector2(232,872),Vector2(664,872),Vector2(1087,872),Vector2(1531,872)]
+	Vector2(232,872),Vector2(664,872),Vector2(1087,872),Vector2(1531,872)],
+	[Vector2(246,419),Vector2(686,419),Vector2(1134,419),Vector2(1579,419),
+	Vector2(244,862),Vector2(686,862),Vector2(1117,863),Vector2(1557,862)],
+	[Vector2(248,401),Vector2(693,402),Vector2(1136,402),Vector2(1581,402),
+	Vector2(238,852),Vector2(682,852),Vector2(1118,852),Vector2(1562,852)],
+	[Vector2(242,417),Vector2(682,417),Vector2(1129,417),Vector2(1571,417),
+	Vector2(237,868),Vector2(675,868),Vector2(1100,868),Vector2(1547,868)],
+	[Vector2(249,417),Vector2(699,417),Vector2(1140,417),Vector2(1583,417),
+	Vector2(247,864),Vector2(691,864),Vector2(1114,864),Vector2(1556,864)],
+	[Vector2(249,416),Vector2(698,416),Vector2(1140,416),Vector2(1583,416),
+	Vector2(242,861),Vector2(685,861),Vector2(1110,861),Vector2(1554,861)],
+	[Vector2(247,411),Vector2(690,411),Vector2(1137,411),Vector2(1580,411),
+	Vector2(244,859),Vector2(688,859),Vector2(1115,859),Vector2(1556,859)],
+	[Vector2(249,414),Vector2(691,414),Vector2(1137,414),Vector2(1581,414),
+	Vector2(237,865),Vector2(684,865),Vector2(1109,865),Vector2(1555,865)],
+	[Vector2(248,419),Vector2(684,419),Vector2(1137,419),Vector2(1578,419),
+	Vector2(245,865),Vector2(688,865),Vector2(1114,865),Vector2(1554,865)],
+	[Vector2(246,415),Vector2(687,415),Vector2(1133,415),Vector2(1577,415),
+	Vector2(244,865),Vector2(688,865),Vector2(1104,865),Vector2(1560,865)],
+	[Vector2(247,418),Vector2(690,418),Vector2(1135,418),Vector2(1581,418),
+	Vector2(245,861),Vector2(683,861),Vector2(1110,861),Vector2(1552,861)]
 ]
-const HEIGHTS = [432.0,410.0,405.0,398.0,416.0]
+const HEIGHTS = [432.0,410.0,405.0,398.0,416.0,396.0,384.0,405.0,
+	409.0,405.0,401.0,409.0,406.0,408.0,406.0]
 
 func draw_operator(i,feet,height,face,mod,idle_lift):
 	var frame=motion.frame()
+	if i==D.HOSHIGUMA and state!="deck" and buffs[2]>0 and attack_time>0:frame=motion.RELEASE
+	if i==D.NIAN:
+		var back_feet=feet-Vector2(0,idle_lift if frame==motion.IDLE else 0.0)
+		Equipment.SuiGear.NianFX.behind(self,back_feet,face,height,state!="deck")
 	var scale_px=height/HEIGHTS[i]
 	var pivot=PIVOTS[i][frame]
 	var extent=Vector2(384,435 if i==0 else 414)
 	if i==D.EXUSIAI:extent=Vector2(384,minf(420,pivot.y))
 	var source=Rect2(pivot-Vector2(extent.x/2,extent.y),extent)
+	if i>=D.HOSHIGUMA:
+		# Crop each complete cell independently of the pivot to keep braids and tails.
+		var size=WALK_SHEETS[i].get_size()/Vector2(4,2)
+		source=Rect2(Vector2(frame%4,floori(frame/4.0))*size,size)
 	var lift=idle_lift if frame==motion.IDLE else 0.0
 	draw_set_transform((feet-Vector2(0,lift)).round(),0,Vector2(face,1))
 	draw_texture_rect_region(WALK_SHEETS[i],Rect2((source.position-pivot)*scale_px,source.size*scale_px),source,mod)
@@ -303,7 +348,10 @@ func enemy_sprite(e,foot,bob,mod):
 
 func actors():
 	if selected==D.TEXAS:TexasFX.field(self)
+	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
+	if sui!=null:SuiFX.field(self)
 	for effect in fx:
+		if effect.kind in ["ink","ink_bloom","whirlpool","tide","feast"]:SuiFX.effect(self,effect,effect.time/effect.life)
 		if effect.kind=="storm":TexasFX.storm(self,effect)
 		if effect.kind=="sword_rain":TexasFX.rain(self,effect)
 		if effect.kind=="drizzle":TexasFX.drizzle(self,effect)
@@ -317,6 +365,9 @@ func actors():
 	if not rain.is_empty():EncounterFX.fire_lane(self)
 	for w in warnings:
 		var kind=w.get("type","")
+		if kind in [Leaders.Patriot.RING,Leaders.Patriot.CROSS]:
+			EncounterFX.formation_warning(self,w)
+			continue
 		if kind=="虫爆":
 			EncounterFX.slug_warning(self,w)
 			continue
@@ -341,19 +392,22 @@ func actors():
 		var bob=sin(clock*(12 if e.walk else 4)+e.phase)
 		var base=e.p+Vector2(0,r*0.9)
 		shadow(base,r*1.32)
+		var lift=sin(PI*e.get("air",0.0)/0.45)*38
+		base.y-=lift
 		if boss or elite:
 			glow(e.p,r*2.45,RED if boss else Color.VIOLET,0.37)
 		var modulate_foe = Color(2.4,1.8,1.8) if e.flash>0 else Color.WHITE
 		if e.cd>0 and e.cd<0.28:
 			modulate_foe=Color(1.8,1.15,0.85)
 		enemy_sprite(e,base,bob,modulate_foe)
+		if sui!=null:SuiFX.marks(self,e,lift)
 		if not boss:
-			var y=e.p.y-47-(13 if elite else 0)
+			var y=e.p.y-47-(13 if elite else 0)-lift
 			rect(e.p.x-r-2,y-2,r*2+4,8,INK)
 			rect(e.p.x-r,y,r*2*e.hp/e.max,4,RED if not elite else Color.VIOLET)
 		if elite:
 			var x=e.p.x
-			var y=e.p.y-77
+			var y=e.p.y-77-lift
 			rect(x-11,y,22,8,GOLD)
 			for dx in [-11,-2,7]: rect(x+dx,y-5,5,6,GOLD)
 		if e.stun<=0 and e.cd<0.32 and e.cd>0:
@@ -368,6 +422,7 @@ func actors():
 	for w in warnings:
 		if w.get("type","") in ["投枪","直投"]:VFX.telegraph(self,w)
 	if not mon.is_empty():draw_mon()
+	if selected in [D.LING,D.DUSK]:SuiFX.companions(self)
 	shadow(player+Vector2(0,19),30)
 	for effect in fx:
 		if effect.kind=="dash_dust":VFX.dash_dust(self,effect)
@@ -390,12 +445,24 @@ func actors():
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
 	Equipment.in_battle(self,direction,face,wobble)
+	if sui!=null:SuiFX.operator(self)
 	for effect in fx:
 		if effect.kind=="sheath":Equipment.sheath_slash(self,effect,effect.time/effect.life)
+		if effect.kind in ["fist","uplift","landing","master_strike"]:
+			SuiFX.effect(self,effect,effect.time/effect.life)
 		if effect.kind=="twin_slash":TexasFX.swipe(self,effect,effect.time/effect.life)
 		if effect.kind=="dash_wind":VFX.dash_wind(self,effect)
 	if freeze_left>0:EncounterFX.crystal(self,true)
 	for b in bullets:
+		if b.style==Leaders.Patriot.SHARD:
+			EncounterFX.shard(self,b)
+			continue
+		if b.style in ["ink_drop","go_stone","lantern"]:
+			SuiFX.projectile(self,b)
+			continue
+		if b.style=="token":
+			LungmenFX.token(self,b)
+			continue
 		if b.style=="tracer":
 			ExusiaiFX.tracer(self,b)
 			continue
@@ -424,11 +491,14 @@ func actors():
 		var r=effect.size
 		var a=effect.angle
 		match effect.kind:
+			"azure_cast","azure_stroke","azure_bloom","go_gate","go_impact","go_hit":
+				SuiFX.effect(self,effect,k)
+			"sui_link","sui_sweep","sui_hit","thrust_guard","seal","sow","rice_heal","blaze","ember","ink_arc","ink_cut","toast_gold","dragon_arc":
+				SuiFX.effect(self,effect,k)
+			"guard_up","bash","saw","thorn","dividend","delivery","champagne","coin_stream","glass_up","glass_break","prism":
+				LungmenFX.effect(self,effect)
 			"ex_hit":ExusiaiFX.hit(self,effect)
 			"ex_open":draw_arc(player+Vector2.UP*18,r*(1.0-k*k),0,TAU,64,Color(c,k),3)
-			"num","skill":
-				mid(effect.text,p.x+1,p.y-42*(1-k)+2,r,Color(INK,c.a),true)
-				mid(effect.text,p.x,p.y-42*(1-k),r,c,true)
 			"heal":
 				draw_line(effect.source,p,c,k*8,true)
 				draw_arc(p,r,0,TAU,36,c,3,true)
@@ -469,6 +539,15 @@ func actors():
 				for i in 9:
 					var pt=p+Vector2.from_angle(i*TAU/9)*(1-k)*r
 					rect(pt.x,pt.y,7*k,7*k,c)
+	# A later strike can cover the previous one in the same frame.
+	# Keep floating text above every swing, including summoned allies.
+	for effect in fx:
+		if effect.kind!="num" and effect.kind!="skill":continue
+		var k=effect.time/effect.life
+		var p=effect.p+Vector2.UP*42*(1-k)
+		var c=Color(effect.color,minf(1,k*1.7))
+		mid(effect.text,p.x+1,p.y+2,effect.size,Color(INK,c.a),true)
+		mid(effect.text,p.x,p.y,effect.size,c,true)
 	if flash>0: draw_rect(SCREEN,Color(RED,flash))
 	# Keep the stun stars and timer legible above the slash.
 	for e in enemies:
@@ -521,7 +600,7 @@ func hud():
 	for i in max_armor:
 		rect(ax+i*12,14,9,13,Color.SKY_BLUE if i<armor else Color("32435e"))
 	if armor<max_armor:
-		var advance=clampf(1-armor_wait/(ARMOR_STEP/armor_regen_scale()),0,1)
+		var advance=clampf(1-armor_wait/(ARMOR_STEP/armor_relic_scale()),0,1)
 		rect(ax+armor*12,27-13*advance,9,13*advance,MINT)
 	diamond(Vector2(375,35),10,GOLD,true)
 	label(coins,397,42,21,GOLD,true)
@@ -530,6 +609,11 @@ func hud():
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
 		mid("%d / %d"%[mon.hp,mon_max_hp()],826,54,16,WHITE,true)
+	elif sui!=null:
+		var reading=sui.label(self)
+		mid(reading[0],826,29,15,tint,true)
+		mid(reading[1],826,54,16,WHITE,true)
+	else:LungmenFX.hud(self)
 	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
 	if touch.enabled:
 		label("地图 / 暂停",894,54,15,GRAY)
@@ -556,12 +640,31 @@ func desktop_actions():
 		var cd=skill_cd[i-1] if i>0 else attack_time
 		var total=hero[9][i-1][1]/haste_scale() if i>0 else hero[8]/attack_rate()
 		var active=i>0 and buffs[i-1]>0
-		var blocked=i==0 and spirit_active()
+		var blocked=i==0 and attack_blocked()
 		var ready=cd<=0 and not active and not blocked
 		var progress=clampf(1-cd/total,0,1)
 		var status="按住" if i==0 else ("%.1f 秒"%cd if cd>0 else "就绪")
+		if sui!=null and i>0 and not active:
+			if sui.available(i-1):
+				ready=true
+				status="%d / %d"%[sui.charges[i-1],sui.capacity[i-1]]
+			if sui.automatic(i-1):
+				status="自动" if ready else status
+			elif ready:
+				var why=sui.reason(self,i-1)
+				if why!="":
+					ready=false
+					status=why
+		if selected==D.SWIRE and ready and i in [1,2]:
+			var reason=swire.reason(self,i-1)
+			if reason!="":
+				ready=false
+				status=reason
 		if active or blocked:
 			status="禁用" if blocked else "生效中"
+			if selected==D.SWIRE and i==3:status="再按投掷"
+			if selected==D.LIN and i==1:status="再按关闭"
+			if active and sui!=null and sui.cancellable(i-1):status="再按收回"
 			progress=0.0
 		rect(x,661,262,48,Color("202633"))
 		rect(x,661,42,44,col if ready else Color("414957"))
@@ -627,35 +730,11 @@ func overlay():
 		label("第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]],95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
 		mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
-		var rev_tag="   ·   复苏 ×%d"%revive_charges_left() if revive_charges_left()>0 else ""
-		label("当前角色    /    "+hero[0]+rev_tag,660,109,23,tint,true)
-		var lines=["攻击力   %d"%roundi(attack_power()),"攻速   %s"%signed_pct(attack_rate()-1.0),"技能伤害   %s"%signed_pct(skill_dmg_scale()-1.0),"技能充能   %s"%signed_pct(haste_scale()-1.0),"护甲回复   %s"%signed_pct(armor_regen_scale()-1.0),"移速   %s"%signed_pct(speed_scale()-1.0),"穿透   "+percent_text(penetration()),"击败敌人   %d"%kills]
-		for i in lines.size():
-			label(lines[i],660+(i%2)*258,157+floori(i/2.0)*34,18,WHITE)
-		var unique_ids=[]
-		var counts_map={}
-		for id in inventory:
-			if not counts_map.has(id):
-				unique_ids.append(id)
-				counts_map[id]=0
-			counts_map[id]+=1
-		var total_rows=ceili(unique_ids.size()/2.0)
-		var max_vis_rows=7
-		var max_scroll_row=maxi(0,total_rows-max_vis_rows)
-		pause_scroll=clampi(pause_scroll,0,max_scroll_row)
-		var page_hint="   （W / S 翻阅 %d/%d）"%[pause_scroll+1,max_scroll_row+1] if max_scroll_row>0 else ""
-		if touch.enabled and max_scroll_row>0:page_hint="   （上下滑动 %d/%d）"%[pause_scroll+1,max_scroll_row+1]
-		label("持有藏品    /    %d 件（%d 种）%s"%[inventory.size(),unique_ids.size(),page_hint],660,320,19,GOLD,true)
-		var start_idx=pause_scroll*2
-		var end_idx=mini(unique_ids.size(),start_idx+max_vis_rows*2)
-		for idx in range(start_idx,end_idx):
-			var vis=idx-start_idx
-			var id=unique_ids[idx]
-			var entry_text="【%s】%s"%[D.TIER_NAMES[D.item_tier(id)],D.ITEMS[id][0]]
-			if counts_map[id]>1:entry_text+=" ×%d"%counts_map[id]
-			label(entry_text,660+(vis%2)*254,357+floori(vis/2.0)*31,15,D.item_color(id))
+		PauseView.draw(self)
 		if touch.enabled:TouchHUD.pause(self)
-		else:mid("TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局",640,663,18,GRAY)
+		else:
+			var hints="TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局"
+			label(hints,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
 	elif state=="abandon":
 		mid("确定放弃本局？",640,297,46,WHITE,true)
 		mid("%s     /     第 %02d 层     /     击败 %d     /     藏品 %d     /     %02d:%02d"%[hero[0],depth,kills,inventory.size(),floori(run_time/60),int(run_time)%60],640,368,21,WHITE)
@@ -667,6 +746,12 @@ func overlay():
 		if state=="event":
 			title=D.EVENTS[room.event][0]
 			subtitle=D.EVENTS[room.event][1]
+		elif room.kind=="treasure":
+			title="宝箱藏品"
+			subtitle="选择一件藏品带走"
+		elif room.kind=="elite":
+			title="精英藏品"
+			subtitle="精英房已肃清，选择一件藏品"
 		mid(title,640,171,36,WHITE,true)
 		mid(subtitle,640,215,19,GRAY)
 		for i in 3:

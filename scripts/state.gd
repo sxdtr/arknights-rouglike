@@ -28,7 +28,17 @@ var portraits = {
 	"chen":preload("res://art/portraits/chen.png"),
 	"kaltsit":preload("res://art/portraits/kaltsit.png"),
 	"texas":preload("res://art/portraits/texas.png"),
-	"exusiai":preload("res://art/portraits/exusiai.png")
+	"exusiai":preload("res://art/portraits/exusiai.png"),
+	"hoshiguma":preload("res://art/portraits/hoshiguma.png"),
+	"swire":preload("res://art/portraits/swire.png"),
+	"lin":preload("res://art/portraits/lin.png"),
+	"nian":preload("res://art/portraits/nian.png"),
+	"dusk":preload("res://art/portraits/dusk.png"),
+	"ling":preload("res://art/portraits/ling.png"),
+	"chongyue":preload("res://art/portraits/chongyue.png"),
+	"shu":preload("res://art/portraits/shu.png"),
+	"yu":preload("res://art/portraits/yu.png"),
+	"wang":preload("res://art/portraits/wang.png")
 }
 var master_level=10.0
 var music_level=8.0
@@ -37,6 +47,12 @@ signal state_changed
 var state = "title":
 	set(value):
 		if value==state:return
+		if value=="pause" and state=="play":
+			pause_skills=false
+			pause_time=0.0
+		if state=="pause":
+			pause_hover=false
+			Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 		touch.reset()
 		state=value
 		state_changed.emit()
@@ -78,6 +94,9 @@ var stats = []
 var rstats = {}
 var revive_used = 0
 var pause_scroll = 0
+var pause_skills=false
+var pause_hover=false
+var pause_time=0.0
 var tier_pools = [[],[],[],[],[]]
 var inventory = []
 var enemies = []
@@ -342,8 +361,14 @@ func speed_scale() -> float:
 func haste_scale() -> float:
 	return maxf(0.35, 1.0 + stats[4])
 
-func armor_regen_scale() -> float:
+func armor_relic_scale() -> float:
 	return maxf(0.30, 1.0 + stats[5])
+
+func thorns_regen_bonus() -> float:
+	return 0.10 if selected==D.HOSHIGUMA and buffs[1]>0 else 0.0
+
+func armor_regen_scale() -> float:
+	return armor_relic_scale()*(1.0+thorns_regen_bonus())
 
 func skill_dmg_scale() -> float:
 	return maxf(0.20, 1.0 + stats[6])

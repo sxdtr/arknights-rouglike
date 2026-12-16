@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Motion=preload("res://scripts/motion.gd")
+const LungmenFX=preload("res://scripts/lungmen_fx.gd")
+const SuiGear=preload("res://scripts/sui_gear.gd")
 const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const FX=preload("res://scripts/pixel_fx.gd")
@@ -81,7 +83,11 @@ static func in_battle(g,direction,face,wobble):
 	var m=g.motion
 	var pulse=clampf(m.extension()/12.0,0,1)
 	var t=g.clock
-	if g.selected==g.D.EXUSIAI:
+	if g.sui!=null:
+		SuiGear.held(g,g.selected,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,true)
+	elif g.selected in [g.D.HOSHIGUMA,g.D.SWIRE,g.D.LIN]:
+		LungmenFX.held(g,g.selected,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,true)
+	elif g.selected==g.D.EXUSIAI:
 		ExusiaiFX.held(g,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,direction if m.phase<1.0 else Vector2.ZERO)
 	elif g.selected==g.D.TEXAS:
 		TexasFX.held(g,direction,face,wobble)
@@ -96,12 +102,14 @@ static func in_battle(g,direction,face,wobble):
 static func in_cabin(g,id,pos,face,zoom,bob):
 	var t=g.clock if g.smooth_camera else 0.0
 	var origin=pos-Vector2(0,bob*zoom)
-	if id in [g.D.TEXAS,g.D.EXUSIAI]:
+	if id>=g.D.TEXAS:
 		var walking=g.state=="deck" and g.selected==id
 		var frame=g.motion.frame() if walking else Motion.IDLE
 		var height=123.0*0.91 if walking else (131.0 if g.state=="select" and id==g.selected else 123.0)
 		if id==g.D.EXUSIAI:ExusiaiFX.held(g,origin,frame,face,height*zoom)
-		else:TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
+		elif id==g.D.TEXAS:TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
+		elif id>=g.D.NIAN:SuiGear.held(g,id,origin,frame,face,height*zoom,false)
+		else:LungmenFX.held(g,id,origin,frame,face,height*zoom)
 		return
 	match id:
 		0:dwdb(g,origin+Vector2(46*face,-30)*zoom,0.89*zoom,0,t)

@@ -54,6 +54,61 @@ func chen_cooldown(g):
 	press(g,KEY_U)
 	check(not g.checkpoint.failed and g.skill_cd[0]==10,"legacy partial charge does not block sheath")
 
+func swire_income(g):
+	g.start_run(g.D.SWIRE)
+	g.cast(2)
+	g.checkpoint.capture(g)
+	var old=g.checkpoint.data.duplicate(true)
+	check(old.get("income_interval")==1.5,"save current token interval")
+	old.erase("income_interval")
+	# Include old timers below 1.5 s as well as timers above the new limit.
+	for remaining in [3.0,2.0,1.0]:
+		old.income_left=remaining
+		old.buffs[2]=7.0+remaining
+		write_snapshot(g,old)
+		var before=FileAccess.get_sha256(slot)
+		g.checkpoint.open(slot)
+		check(not g.checkpoint.failed,"open old Swire timer "+str(remaining))
+		g.continue_run()
+		check(g.swire.tokens==4 and g.swire.income_left==remaining*0.5,"resume proportional token progress")
+		check(FileAccess.get_sha256(slot)==before,"loading leaves the old checkpoint intact")
+		g.tick_status(remaining*0.5-0.01)
+		check(g.swire.tokens==4,"no early credit on old save")
+		g.tick_status(0.01)
+		check(g.swire.tokens==5,"one credit on the converted boundary")
+	old.income_left=3.01
+	check(not g.checkpoint.valid(old),"reject oversized legacy timer")
+	old.income_interval=1.5
+	old.income_left=1.51
+	check(not g.checkpoint.valid(old),"reject oversized current timer")
+	old.income_interval=0.0
+	old.income_left=0.0
+	check(not g.checkpoint.valid(old),"reject invalid token interval")
+
+func roster_migration(g):
+	# v0.19.1 entry saves contained absolute values, including the old caps.
+	var hp=[4,6,5,4,3,6,4,4]
+	var armor=[5,6,4,4,4,8,5,4]
+	for i in hp.size():
+		g.start_run(i)
+		var old=g.checkpoint.data.duplicate(true)
+		old.max_hp=hp[i]
+		old.max_armor=armor[i]
+		old.skill_cd[2]=3.5
+		old.depth=14
+		for wounded in [false,true]:
+			old.hp=2 if wounded else hp[i]
+			old.armor=1 if wounded else armor[i]
+			write_snapshot(g,old)
+			g.checkpoint.open(slot)
+			check(not g.checkpoint.failed and not g.checkpoint.data.is_empty(),"read v0.19.1 operator %d"%i)
+			g.options=[1,2,3]
+			g.continue_run()
+			check(g.selected==i and g.sui==null and g.depth==14 and g.options.is_empty(),"restore operator, floor and clear stale rewards")
+			check(g.max_hp==g.D.HEROES[i][6] and g.max_armor==g.D.ARMOR[i],"new base caps on resume")
+			check(g.hp==mini(old.hp,g.max_hp) and g.armor==mini(old.armor,g.max_armor),"apply lower caps without refilling on load")
+			check(g.skill_cd[2]==3.5,"keep remaining skill cooldown")
+
 func legacy(g):
 	g.start_run(1)
 	g.coins=99
@@ -235,6 +290,8 @@ func test():
 	check(g.bullets.size()==6 and g.bullets.back().orb,"resume Spirit Burst at t=4")
 	g.tick_status(6.25)
 	check(g.buffs[1]==0.0 and g.skill_cd[1]==19.75,"Spirit Burst cooldown starts after remaining duration")
+	swire_income(g)
+	roster_migration(g)
 	legacy(g)
 	var f=FileAccess.open(slot,FileAccess.WRITE)
 	f.store_string("broken")

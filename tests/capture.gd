@@ -3,13 +3,13 @@ var g
 var failures=0
 func _initialize():
 	call_deferred("go")
-func snap(id):
+func snap(id=""):
 	g.queue_redraw()
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img = root.get_texture().get_image()
-	if img.save_png(OS.get_environment("SHOTS")+"/"+id+".png")!=OK:
+	if id!="" and img.save_png(OS.get_environment("SHOTS")+"/"+id+".png")!=OK:
 		failures+=1
 		printerr("FAIL: could not save ",id)
 	return img
@@ -18,13 +18,13 @@ func same_region(a,b,rect):
 	return a.get_region(rect).get_data()==b.get_region(rect).get_data()
 
 func check_hover(base,hot,side):
-	var area=Rect2i(g.Halls.guide_rect(side))
+	var area=Rect2i(g.Halls.guide_rect(side,g.hall))
 	var gain=Vector3.ZERO
 	for y in range(area.position.y,area.end.y,2):
 		for x in range(area.position.x,area.end.x,2):
 			var d=hot.get_pixel(x,y)-base.get_pixel(x,y)
 			gain+=Vector3(d.r,d.g,d.b)
-	if gain[gain.min_axis_index()]<12 or not same_region(base,hot,Rect2i(g.Halls.guide_rect(-side))):
+	if gain[gain.min_axis_index()]<12 or not same_region(base,hot,Rect2i(g.Halls.guide_rect(-side,g.hall))):
 		printerr("FAIL: expected brighter white guide only on side ",side)
 		failures+=1
 
@@ -34,8 +34,128 @@ func tap_key(code):
 	event.pressed=true
 	g._input(event)
 
+func bright_pixels(frame:Image,area:Rect2i) -> int:
+	var count=0
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			var c=frame.get_pixel(x,y)
+			if minf(c.r,minf(c.g,c.b))>0.55:count+=1
+	return count
+
+func check_guide(frame,side):
+	var box=Rect2i(g.Halls.guide_rect(side,g.hall))
+	var arrow=bright_pixels(frame,Rect2i(box.position+Vector2i(5 if side<0 else 73,1),Vector2i(72,box.size.y-2)))
+	var words=bright_pixels(frame,Rect2i(box.position+Vector2i(76 if side<0 else 6,box.size.y/2-51),Vector2i(66,101)))
+	print(g.hall," side ",side," pixels, arrow / label: ",arrow," / ",words)
+	if arrow<380 or words<250:
+		printerr("FAIL: illegible hall guide ",g.hall," side ",side)
+		failures+=1
+
+func check_hall_lights(base,lamps):
+	g.mouse_over(Vector2.ZERO)
+	g._process(0.70)
+	var pulse=await snap(g.hall+"_lights")
+	for lamp in lamps:
+		if same_region(base,pulse,lamps[lamp]):
+			printerr("FAIL: missing ",g.hall," light pulse on ",lamp)
+			failures+=1
+	# The Sui residents now stand along the top and bottom of the emblem.
+	var floor_region=Rect2i(520,370,235,80) if g.hall=="yan" else Rect2i(490,334,300,265)
+	if not same_region(base,pulse,floor_region):
+		printerr("FAIL: the floor insignia should remain unlit")
+		failures+=1
+	g.smooth_camera=false
+	var still=await snap()
+	g._process(0.7)
+	if not same_region(still,await snap(),Rect2i(g.SCREEN)):
+		printerr("FAIL: motion setting must freeze ",g.hall," ambient effects")
+		failures+=1
+	g.smooth_camera=true
+
+func capture_yan():
+	var resident=g.selected
+	g.click(g.Halls.guide_rect(-1,"lungmen").get_center())
+	g._process(g.Halls.SLIDE_TIME/2)
+	await snap("yan_transition")
+	g._process(g.Halls.SLIDE_TIME)
+	g.clock=0.0
+	var hall=await snap("yan")
+	if g.hall!="yan" or not g.roster().has(g.selected) or g.roster().size()!=7 or not g.guides_visible():
+		printerr("FAIL: Yan visit")
+		failures+=1
+	check_guide(hall,1)
+	if bright_pixels(hall,Rect2i(g.Halls.guide_rect(-1,"yan")))>5:
+		printerr("FAIL: unexpected guide on western wall")
+		failures+=1
+	var right=g.Halls.guide_rect(1,"yan").get_center()
+	g.mouse_over(right)
+	check_hover(hall,await snap("yan_return"),1)
+	await check_hall_lights(hall,{
+		"paper":Rect2i(144,91,58,52), "flame":Rect2i(442,191,25,20),
+		"west jade":Rect2i(551,115,21,45), "east jade":Rect2i(709,115,21,45),
+		"palace":Rect2i(992,80,48,49), "hotpot":Rect2i(941,174,37,21)
+	})
+	for id in g.roster():
+		g.click(g.roster()[id]-Vector2(0,56))
+		g.tick_camera(1.0)
+		if g.state!="profile" or g.selected!=id:
+			printerr("FAIL: Sui profile ",id)
+			failures+=1
+		var profile=await snap("operator"+str(id))
+		if id==g.D.WANG and bright_pixels(profile,Rect2i(882,427,10,96))>0:
+			failures+=1
+			printerr("FAIL: Wang profile needs a clear margin before the skill panel")
+		tap_key(KEY_ESCAPE)
+		g.tick_camera(1.0)
+	g.click(right)
+	g._process(0.5)
+	if g.hall!="lungmen" or g.selected!=resident:
+		printerr("FAIL: Yan exit should restore the active station operator")
+		failures+=1
+
+func capture_lungmen(left):
+	var previous=g.selected
+	g.click(left)
+	g._process(g.Halls.SLIDE_TIME/2)
+	await snap("lungmen_transition")
+	g._process(g.Halls.SLIDE_TIME)
+	g.clock=0.0
+	var station=await snap("lungmen")
+	if g.hall!="lungmen" or g.selected!=g.D.CHEN or g.roster().size()!=4 or g.hall_slide>0 or not g.guides_visible():
+		printerr("FAIL: Lungmen arrival")
+		failures+=1
+	check_guide(station,-1)
+	check_guide(station,1)
+	g.mouse_over(g.Halls.guide_rect(-1,"lungmen").get_center())
+	check_hover(station,await snap("lungmen_yan_hover"),-1)
+	var right=g.Halls.guide_rect(1,"lungmen").get_center()
+	g.mouse_over(right)
+	check_hover(station,await snap("lungmen_return"),1)
+	# Fixed screen regions correspond to the visible fixtures on the actual plate.
+	await check_hall_lights(station,{
+		"ceiling":Rect2i(171,71,77,20), "cabinet":Rect2i(193,117,59,70),
+		"door":Rect2i(552,97,22,54), "track":Rect2i(830,98,35,31),
+		"lattice":Rect2i(1015,175,75,19)
+	})
+	await capture_yan()
+	g.mouse_over(g.roster()[g.D.LIN]-Vector2(0,60))
+	await snap("lungmen_lin")
+	for id in g.roster():
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("operator%d"%id)
+		g.back()
+		g.tick_camera(1)
+	g.click(right)
+	g._process(0.5)
+	if g.hall!=g.Halls.HOME or g.selected!=previous:
+		printerr("FAIL: right guide should restore the active Rhodes operator")
+		failures+=1
+
 func capture_halls():
-	# Freeze the ambient animation for exact before/after hover comparisons.
+	# Only the scripted pointer and key events may change hover or selection
+	# between the two screenshots, even if the desktop cursor is moving.
+	g.set_process_input(false)
 	g.set_process(false)
 	var left=g.Halls.guide_rect(-1).get_center()
 	var right=g.Halls.guide_rect(1).get_center()
@@ -46,8 +166,7 @@ func capture_halls():
 	g.mouse_over(left)
 	hover=await snap("select_left_hover")
 	check_hover(base,hover,-1)
-	g.click(left)
-	await snap("lungmen_notice")
+	await capture_lungmen(left)
 	tap_key(KEY_S)
 	var last_choice=g.selected
 	tap_key(KEY_D)
@@ -95,10 +214,75 @@ func capture_halls():
 		printerr("FAIL: hall return before portraits")
 		failures+=1
 
+func capture_passage(name,side):
+	# Compare the same highlighted guide with the visitor away and at the edge.
+	# The operator can cover the floor marking, but it must not jump inward.
+	var running=g.is_processing()
+	g.set_process(false)
+	var foot=g.deck_pos
+	var box=g.Halls.guide_rect(side,g.hall)
+	g.deck_pos=Vector2(640,520)
+	g.mouse_over(box.get_center())
+	var before=await snap(name+"_before" if name=="yan_passage" else "")
+	g.mouse_over(Vector2.ZERO)
+	g.deck_pos=foot
+	var at_edge=await snap(name)
+	var inner=Rect2i(848 if side>0 else 336,int(box.position.y),96,int(box.size.y))
+	if g.near_passage()!=side or g.passage_sign(side)!=box or not same_region(before,at_edge,inner):
+		printerr("FAIL: displaced guide in ",name)
+		failures+=1
+	if bright_pixels(at_edge,Rect2i(box))<400:
+		printerr("FAIL: missing fixed guide in ",name)
+		failures+=1
+	g.set_process(running)
+
+func capture_yan_visit():
+	g.step_deck(Vector2.DOWN,(425.0-g.deck_pos.y)/302.0)
+	g.step_deck(Vector2.LEFT,445.0/302.0)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("lungmen_yan_passage",-1)
+	tap_key(KEY_E)
+	g._process(0.5)
+	for i in 42:g.step_deck(Vector2.LEFT,1.0/60)
+	await snap("yan_walk")
+	g.step_deck(Vector2.LEFT,(g.deck_pos.x-640.0)/302.0)
+	g.step_deck(Vector2.UP,1.0)
+	g.step_deck(Vector2.ZERO,0)
+	await snap("yan_door")
+	if g.hall!="yan" or not g.near_door() or g.state!="deck" or g.selected!=0:
+		printerr("FAIL: visiting operator at Yan door")
+		failures+=1
+	g.step_deck(Vector2.DOWN,(520.0-g.deck_pos.y)/302.0)
+	g.step_deck(Vector2.RIGHT,440.0/302.0)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("yan_passage",1)
+	tap_key(KEY_E)
+	g._process(0.5)
+	g.step_deck(Vector2.RIGHT,(640.0-g.deck_pos.x)/302.0)
+
 func capture_visit():
 	g.set_physics_process(false)
+	g.deck_pos=Vector2(198,465)
+	tap_key(KEY_E)
+	g._process(0.5)
+	for i in 45:g.step_deck(Vector2.LEFT,1.0/60)
+	await snap("lungmen_walk")
+	g.step_deck(Vector2.LEFT,(g.deck_pos.x-640.0)/302.0)
+	g.step_deck(Vector2.UP,1.0)
+	g.step_deck(Vector2.ZERO,0)
+	await snap("lungmen_door")
+	if g.hall!="lungmen" or not g.near_door() or g.state!="deck" or g.selected!=0:
+		printerr("FAIL: visiting operator at Lungmen door")
+		failures+=1
+	await capture_yan_visit()
+	g.step_deck(Vector2.DOWN,(520.0-g.deck_pos.y)/302.0)
+	g.step_deck(Vector2.RIGHT,440.0/302.0)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("lungmen_passage",1)
+	tap_key(KEY_E)
+	g._process(0.5)
 	g.deck_pos=Vector2(1034,409)
-	await snap("deck_passage")
+	await capture_passage("deck_passage",1)
 	tap_key(KEY_E)
 	g._process(0.5)
 	for i in 42:g.step_deck(Vector2.RIGHT,1.0/60)
@@ -117,6 +301,666 @@ func capture_visit():
 		printerr("FAIL: safehouse departure")
 		failures+=1
 	print("Hall render checks: ",failures," failures")
+
+func squad_room(id):
+	g.start_run(id)
+	g.message_time=0
+	g.hurt_time=0
+	g.crates.clear()
+	g.enemies.clear()
+	for offset in [Vector2(113,25),Vector2(113,-90),Vector2(-158,-38),Vector2(8,168),Vector2(251,49)]:
+		g.spawn(g.player+offset,3)
+		var enemy=g.enemies.back()
+		if id==g.D.SWIRE:enemy.p=g.player+offset*1.72
+		enemy.hp=860
+		enemy.max=860
+		enemy.cd=9
+	g.target()
+
+func sui_room(id):
+	g.rng.seed=7129
+	g.clock=0.4
+	squad_room(id)
+	var positions=[Vector2(182,-2),Vector2(159,-168),Vector2(-222,-84),Vector2(-123,163),Vector2(261,114)]
+	for i in positions.size():
+		g.enemies[i].p=g.player+positions[i]
+	g.target()
+
+func capture_population():
+	var previous_failures=failures
+	# A naturally rolled floor with the maximum regular wave and an elite
+	# room. Keep both spawn origins equal for a side-by-side comparison.
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.start_run(g.D.LING)
+	g.depth=18
+	g.rng.seed=51625
+	g.next_floor()
+	g.clock=1.0
+	g.message_time=0
+	g.hurt_time=0
+	g.target()
+	var base_hp={}
+	for e in g.enemies:base_hp[e.kind]=e.max
+	if g.room.kind!="fight" or g.enemies.size()!=12:
+		printerr("FAIL: expected twelve enemies in the regular wave")
+		failures+=1
+	await snap("fight_wave")
+	var matched=0
+	for c in g.plan:
+		if g.plan[c].kind!="elite":continue
+		g.enter_room(c,g.CENTER)
+		g.hurt_time=0
+		g.target()
+		for e in g.enemies:
+			if not base_hp.has(e.kind):continue
+			matched+=1
+			if not is_equal_approx(e.max,base_hp[e.kind]*1.65*1.30):
+				printerr("FAIL: elite life scaling on floor 18")
+				failures+=1
+		await snap("elite_wave")
+		break
+	if matched==0 or g.enemies.size()!=7:
+		printerr("FAIL: expected seven enemies and matching archetypes in the elite wave")
+		failures+=1
+	print("Population render checks: ",matched," elite HP comparisons, ",failures-previous_failures," failures")
+
+func patriot_arena(step):
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.rng.seed=4482
+	g.clock=1.4
+	g.start_run(g.D.DUSK)
+	g.depth=15
+	g.next_floor()
+	for c in g.plan:
+		if g.plan[c].kind=="boss":
+			g.enter_room(c,Vector2(438,372) if step==2 else Vector2(502,372))
+			break
+	g.hurt_time=0
+	g.message_time=0
+	g.boss_intro=0
+	var e=g.enemies[0]
+	e.p=Vector2(766 if step==2 else 981,372)
+	g.strike(e,e.max*0.54,g.Damage.TRUE)
+	e.step=step
+	e.stun=0.0
+	e.flash=0.0
+	g.fx.clear()
+	g.boss_attack(e)
+
+func capture_patriot():
+	var previous_failures=failures
+	patriot_arena(2)
+	advance(36)
+	var lead=await snap("patriot_lanes")
+	advance(86)
+	var shots=await snap("patriot_shield")
+	if g.bullets.size()!=66 or not g.warnings.is_empty() or same_region(lead,shots,Rect2i(535,150,464,426)):
+		failures+=1
+		printerr("FAIL: missing third shield salvo")
+	patriot_arena(6)
+	advance(24)
+	g.touch.move=Vector2.UP
+	advance(20)
+	var cross=await snap("patriot_cross")
+	advance(12)
+	g.touch.move=Vector2.ZERO
+	advance(56)
+	var burst=await snap("patriot_burst")
+	if g.armor!=g.max_armor or g.bullets.size()!=40 or same_region(cross,burst,Rect2i(269,183,420,420)):
+		failures+=1
+		printerr("FAIL: phase two cross and open corridor")
+	print("Patriot render checks: ",failures-previous_failures," failures")
+
+const Xianjing=preload("res://scripts/xianjing.gd")
+
+func xianjing_duel(side):
+	sui_room(g.D.LING)
+	g.enemies.clear()
+	g.spawn(g.player+Vector2(side*208,4),1)
+	var enemy=g.enemies[0]
+	enemy.cd=30.0
+	# Hold a clear side view without the visual rings of the bind status.
+	enemy.phase=-g.clock
+	enemy.hp=860
+	enemy.max=860
+	g.target()
+	g.cast(2)
+	return enemy
+
+func capture_xianjing():
+	var camera=root.canvas_transform
+	var motion=g.smooth_camera
+	for side in [1,-1]:
+		g.smooth_camera=side==1
+		var enemy=xianjing_duel(side)
+		var focus=g.player+Vector2(side*110,-29)
+		root.canvas_transform=Transform2D(0.0,Vector2.ONE*3.15,0.0,Vector2(640,360)-focus*3.15)
+		# A real second swing, after the merging flash has cleared.
+		for step in [[96,"rest",0],[9,"lift",1],[8,"cut",2],[7,"return",3]]:
+			advance(step[0])
+			var id="xianjing_"+step[1]+("_left" if side<0 else "")
+			var img=await snap(id)
+			if g.sui.spirits.size()!=1:
+				failures+=1
+				printerr("FAIL: missing fused dragon in ",id)
+				break
+			var s=g.sui.spirits[0]
+			var pose=Xianjing.stance(s,enemy)
+			var grip=Xianjing.grip_transform(Xianjing.flight_origin(s,pose),pose)
+			var steel=root.canvas_transform*(grip*Vector2(28,-1.5))
+			var bright=0
+			for i in range(-3,4):
+				for j in range(-3,4):
+					var c=img.get_pixelv(Vector2i(steel)+Vector2i(i,j))
+					if c.r>0.67 and c.g>0.84 and c.b>0.87:bright+=1
+			if pose.frame!=step[2] or pose.face!=side or bright<3:
+				failures+=1
+				printerr("FAIL: ",id," pose ",pose," blade pixels ",bright)
+	root.canvas_transform=camera
+	g.smooth_camera=motion
+
+# Sample the actual equipment outside the body. A change in the actor's
+# pose alone would also pass a whole-frame comparison if the prop vanished.
+func check_sui_detail(img,side,detail,cast):
+	var offset=detail[int(cast)]*Vector2(side,1)
+	var center=Vector2i(root.canvas_transform*(g.player+Vector2.DOWN*19+offset))
+	var count=0
+	for y in range(-8,9):
+		for x in range(-8,9):
+			var d=img.get_pixelv(center+Vector2i(x,y))-detail[2]
+			if maxf(absf(d.r),maxf(absf(d.g),absf(d.b)))<0.13:count+=1
+	if count<5:
+		failures+=1
+		printerr("FAIL: missing equipment accent ",g.hero[4]," facing ",side," cast ",cast," pixels ",count)
+
+func capture_sui_gear():
+	var camera=root.canvas_transform
+	var motion=g.smooth_camera
+	var focus=g.CENTER+Vector2.UP*24
+	root.canvas_transform=Transform2D(0.0,Vector2.ONE*4.0,0.0,Vector2(640,360)-focus*4.0)
+	# Idle and release coordinates in the 84 px sprite, then accent colour.
+	var details={
+		g.D.WANG:[Vector2(-58,-6),Vector2(-56,-4),Color("fff6dc")],
+		g.D.YU:[Vector2(-34,-36),Vector2(50,-35),Color("f32e45")],
+		g.D.SHU:[Vector2(-43,-7),Vector2(60,-34),Color("f7fff0")],
+		g.D.NIAN:[Vector2(-43,-29),Vector2(56,-31.5),Color("789c9e")]
+	}
+	for id in details:
+		g.rng.seed=7908
+		g.start_run(id)
+		g.message_time=0
+		g.hurt_time=0
+		g.enemies.clear()
+		g.crates.clear()
+		g.clock=0
+		var key="gear_"+g.hero[4]
+		for side in [1,-1]:
+			g.aim=Vector2(side,0)
+			g.motion.reset()
+			g.smooth_camera=side>0
+			var rest=await snap(key if side>0 else key+"_left")
+			g.attack()
+			g.motion.tick(g.motion.duration*0.33)
+			var cast=await snap(key+"_cast" if side>0 else "")
+			check_sui_detail(rest,side,details[id],false)
+			var release=details[id]
+			if id==g.D.NIAN:release=[Vector2.ZERO,Vector2(62,-53),Color("d2dfdd")]
+			check_sui_detail(cast,side,release,true)
+			g.fx.clear()
+			g.bullets.clear()
+			if same_region(rest,cast,Rect2i(350,340,580,134)):
+				failures+=1
+				printerr("FAIL: gear pose did not change ",key," facing ",side)
+	root.canvas_transform=camera
+	g.smooth_camera=motion
+
+# Check a region away from the HUD. Use hue ranges and a generous minimum
+# instead of exact colours so different GPUs can blend the glow differently.
+func effect_pixels(img:Image,box:Rect2i,hue:float,minimum:int,label:String):
+	var count=0
+	for y in range(box.position.y,box.end.y):
+		for x in range(box.position.x,box.end.x):
+			var c=img.get_pixel(x,y)
+			if c.v>0.43 and c.s>0.30 and absf(wrapf(c.h-hue,-0.5,0.5))<0.067:
+				count+=1
+	if count<minimum:
+		failures+=1
+		printerr("FAIL: ",label," has ",count," accent pixels, expected at least ",minimum)
+
+func capture_ink_fists():
+	for slot in 3:
+		sui_room(g.D.DUSK)
+		if slot!=0:g.enemies.clear()
+		var before=await snap()
+		g.cast(slot)
+		advance([9,10,13][slot])
+		var img=await snap(["dusk_dot","dusk_flood","dusk_wash"][slot])
+		if same_region(before,img,Rect2i(553,310,48,90)):
+			printerr("FAIL: no ink splash for ",slot)
+			failures+=1
+		effect_pixels(img,Rect2i(503,254,274,201),0.48,75,"ink splash "+str(slot))
+	for pose in 6:
+		sui_room(g.D.CHONGYUE)
+		var foe=g.enemies[0]
+		foe.p=g.player+Vector2(106,0)
+		match pose:
+			0:g.attack()
+			1,2:
+				if pose==1:g.sui.charges[0]=2
+				g.cast(0)
+			3:
+				foe.truce=1.0
+				g.enemies[1].p=g.player+Vector2(-98,-40)
+				g.cast(1)
+			4:g.cast(2)
+			5:
+				g.sui.progress=4
+				g.cast(2)
+				advance(40)
+				await snap("chongyue_aura")
+				foe.p=g.player-Vector2(121,0)
+				g.skill_cd[2]=0
+				advance(1)
+		advance([4,5,15,10,10,14][pose])
+		var name=["basic","single","triple","lift","strike","auto"][pose]
+		var img=await snap("chongyue_"+name)
+		var left=458 if pose==5 else 688
+		effect_pixels(img,Rect2i(left,301,132,138),0.11,20,name)
+		if pose==3:
+			advance(21)
+			await snap("chongyue_land")
+
+func capture_combat_fx():
+	var before=failures
+	g.set_process(false)
+	g.set_physics_process(false)
+	var smooth=g.smooth_camera
+	g.smooth_camera=true
+	await capture_ink_fists()
+	sui_room(g.D.HOSHIGUMA)
+	g.cast(1)
+	advance(35)
+	var ring=await snap("hoshi_ring")
+	effect_pixels(ring,Rect2i(580,395,118,28),0.97,130,"thorn ring below player")
+	g.cast(2)
+	advance(46)
+	g.attack()
+	advance(2)
+	var hannya=await snap("hoshi_hannya")
+	effect_pixels(hannya,Rect2i(549,244,157,64),0.44,640,"right-facing Hannya")
+	for e in g.enemies:e.p.x=2*g.player.x-e.p.x
+	advance(6)
+	g.attack()
+	advance(2)
+	var left=await snap("hoshi_left")
+	effect_pixels(left,Rect2i(574,244,157,64),0.44,640,"left-facing Hannya")
+	if same_region(left,hannya,Rect2i(582,262,105,36)):
+		failures+=1
+		printerr("FAIL: Hannya did not turn with the operator")
+	sui_room(g.D.NIAN)
+	g.cast(0)
+	advance(24)
+	g.attack()
+	advance(9)
+	var blue=await snap("nian_blue")
+	effect_pixels(blue,Rect2i(673,287,76,156),0.60,420,"blue flame slash")
+	sui_room(g.D.NIAN)
+	g.cast(1)
+	advance(38)
+	var guard=await snap("nian_guard")
+	effect_pixels(guard,Rect2i(661,328,55,72),0.12,180,"golden forward shield")
+	sui_room(g.D.NIAN)
+	g.cast(2)
+	advance(53)
+	var iron=await snap("nian_iron")
+	for i in [-1,0,1]:
+		effect_pixels(iron,Rect2i(634+14*i,349+8*abs(i),12,20),0.13,18,"hex "+str(i+2))
+	for j in 8:
+		var pos=Vector2i((g.player+Vector2.from_angle(j*TAU/8)*208).round())
+		effect_pixels(iron,Rect2i(pos-Vector2i(10,34),Vector2i(20,48)),0.12,28,"iron tablet "+str(j))
+	g.attack()
+	advance(8)
+	await snap("nian_iron_slash")
+	for id in [g.D.SHU,g.D.YU]:
+		sui_room(id)
+		g.projectile(g.player+Vector2(79,0),Vector2.LEFT,480,2,false,g.RED)
+		g.attack()
+		advance(5)
+		if not g.bullets.is_empty():
+			printerr("FAIL: crossing shot was not deflected by ",g.hero[4])
+			failures+=1
+		await snap(g.hero[4]+"_thrust")
+	sui_room(g.D.SHU)
+	g.hp=2
+	g.cast(0)
+	advance(14)
+	await snap("shu_heal")
+	g.cast(1)
+	advance(47)
+	await snap("shu_rice")
+	sui_room(g.D.SHU)
+	g.cast(2)
+	advance(39)
+	var field=await snap("shu_green")
+	effect_pixels(field,Rect2i(545,556,190,33),0.34,125,"four-body green field rim")
+	sui_room(g.D.SHU)
+	g.player=g.FIELD.position+Vector2(34,42)
+	g.cast(2)
+	advance(33)
+	var corner=await snap("shu_corner")
+	effect_pixels(corner,Rect2i(129,347,72,29),0.34,42,"field clipped at the corner")
+	sui_room(g.D.SHU)
+	g.player.x-=112
+	g.cast(2)
+	g.player.x+=224
+	g.hp=2
+	g.cast(1)
+	advance(32)
+	var overlap=await snap("shu_overlap")
+	effect_pixels(overlap,Rect2i(469,568,118,20),0.34,80,"harvest rim during second skill")
+	effect_pixels(overlap,Rect2i(817,331,23,78),0.34,30,"second skill rim inside harvest duration")
+	sui_room(g.D.YU)
+	g.cast(0)
+	advance(46)
+	await snap("yu_guard")
+	sui_room(g.D.YU)
+	g.cast(1)
+	advance(9)
+	await snap("yu_pull")
+	sui_room(g.D.YU)
+	g.cast(2)
+	advance(55)
+	var fire=await snap("yu_fire")
+	effect_pixels(fire,Rect2i(646,238,58,78),0.03,110,"fire wall")
+	sui_room(g.D.LING)
+	g.cast(1)
+	advance(7)
+	await snap("ling_blue")
+	advance(8)
+	var ink=await snap("ling_ink")
+	effect_pixels(ink,Rect2i(763,300,104,120),0.53,260,"blue ink around bound target")
+	advance(30)
+	await snap("ling_bind")
+	sui_room(g.D.WANG)
+	g.attack()
+	advance(7)
+	await snap("wang_throw")
+	advance(6)
+	await snap("wang_strike")
+	sui_room(g.D.WANG)
+	g.cast(0)
+	advance(10)
+	await snap("wang_pair")
+	advance(10)
+	await snap("wang_contact")
+	advance(10)
+	await snap("wang_drain")
+	sui_room(g.D.WANG)
+	g.cast(1)
+	advance(19)
+	await snap("wang_line")
+	sui_room(g.D.WANG)
+	var base=await snap()
+	g.cast(2)
+	advance(4)
+	await snap("wang_drop")
+	advance(6)
+	await snap("wang_splash")
+	advance(5)
+	var flood=await snap("wang_ink")
+	advance(14)
+	var board=await snap("wang_board")
+	if same_region(flood,base,Rect2i(516,396,96,32)) or same_region(board,base,Rect2i(160,212,128,96)) or not g.sui.stones.is_empty():
+		printerr("FAIL: expected ink and luminous board before the first wave")
+		failures+=1
+	advance(11)
+	await snap("wang_stones")
+	advance(5)
+	await snap("wang_burst")
+	advance(6)
+	await snap("wang_play")
+	advance(163)
+	if g.sui.fade_left>0 or g.sui.ammo!=0:
+		printerr("FAIL: board did not finish")
+		failures+=1
+	await snap("wang_clear")
+	sui_room(g.D.WANG)
+	g.smooth_camera=false
+	g.cast(2)
+	advance(30)
+	await snap("wang_calm")
+	g.smooth_camera=smooth
+	print("Combat effect captures: ",failures-before," failures")
+
+func capture_sui():
+	var previous_failures=failures
+	g.set_process(false)
+	g.set_physics_process(false)
+	await capture_sui_gear()
+	sui_room(g.D.NIAN)
+	g.cast(1)
+	advance(11)
+	g.hurt(1,false,false,false,g.enemies[0])
+	await snap("nian_seal")
+	sui_room(g.D.DUSK)
+	g.attack()
+	advance(8)
+	await snap("dusk_ink")
+	advance(34)
+	await snap("dusk_freeling")
+	g.cast(0)
+	advance(8)
+	await snap("dusk_brush")
+	sui_room(g.D.DUSK)
+	g.cast(1)
+	advance(34)
+	g.attack()
+	advance(4)
+	await snap("dusk_flash")
+	advance(5)
+	await snap("dusk_flood")
+	sui_room(g.D.DUSK)
+	g.cast(2)
+	advance(42)
+	g.attack()
+	advance(17)
+	await snap("dusk_scroll")
+	advance(19)
+	if g.sui.spirits.size()!=1 or g.sui.spirits[0].kind!="freeling":
+		printerr("FAIL: Dusk's summoned dragon")
+		failures+=1
+	await snap("dusk_dragon")
+	sui_room(g.D.DUSK)
+	g.cast(1)
+	g.cast(2)
+	for n in 3:
+		g.attack()
+		advance(35)
+	if g.sui.spirits.size()!=3:
+		printerr("FAIL: Dusk spreads three little dragons")
+		failures+=1
+	await snap("dusk_three")
+	sui_room(g.D.LING)
+	g.cast(0)
+	advance(13)
+	g.attack()
+	advance(6)
+	await snap("ling_qingping")
+	g.cast(1)
+	advance(2)
+	await snap("ling_xiaoyao")
+	sui_room(g.D.LING)
+	g.cast(2)
+	advance(16)
+	await snap("ling_pair")
+	advance(23)
+	await snap("ling_merge")
+	advance(26)
+	if g.sui.spirits.size()!=1 or g.sui.spirits[0].kind!="xianjing":
+		printerr("FAIL: Ling's higher form")
+		failures+=1
+	await snap("ling_xianjing")
+	advance(6)
+	await snap("ling_slash")
+	await capture_xianjing()
+	sui_room(g.D.CHONGYUE)
+	g.enemies[0].p=g.player+Vector2.RIGHT*106
+	g.sui.progress=4
+	g.cast(2)
+	advance(10)
+	g.attack()
+	advance(3)
+	await snap("chongyue_twin")
+	sui_room(g.D.SHU)
+	g.hp=3
+	g.cast(0)
+	advance(19)
+	g.player+=Vector2(104,52)
+	g.cast(2)
+	advance(17)
+	await snap("shu_fields")
+	sui_room(g.D.YU)
+	g.cast(2)
+	g.cast(1)
+	advance(13)
+	g.attack()
+	advance(6)
+	await snap("yu_feast")
+	await capture_combat_fx()
+	print("Sui capture checks: ",failures-previous_failures," failures")
+
+func capture_squad():
+	var previous_failures=failures
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.rng.seed=9025
+	squad_room(g.D.HOSHIGUMA)
+	# One at 86 px crosses the 78 + 7 px boundary mid-swing. The farther
+	# shot at 96 px is still outside after three frames.
+	for offset in [Vector2(84,9),Vector2(68,-30),Vector2(56,48),Vector2(-135,10),Vector2(86,0),Vector2(96,0)]:
+		g.projectile(g.player+offset,-offset.normalized(),105,8,false,g.RED,7)
+	var safe=g.bullets.slice(3)
+	g.attack()
+	if g.bullets!=safe:
+		printerr("FAIL: basic shield attack should initially block three shots")
+		failures+=1
+	advance(3)
+	if g.bullets!=[safe[0],safe[2]]:
+		printerr("FAIL: moving shield should block only the incoming fourth shot")
+		failures+=1
+	await snap("hoshiguma_bash")
+	squad_room(g.D.HOSHIGUMA)
+	g.armor-=2
+	g.armor_wait=0.6
+	g.cast(1)
+	advance(12)
+	g.hurt(1,false,false,false,g.enemies[2])
+	advance(4)
+	await snap("hoshiguma_thorns")
+	g.cast(0)
+	g.cast(2)
+	advance(45)
+	g.attack()
+	advance(4)
+	await snap("hoshiguma_saw")
+	squad_room(g.D.SWIRE)
+	g.hp-=2
+	g.cast(0)
+	advance(14)
+	await snap("swire_heal")
+	await capture_trap()
+	squad_room(g.D.SWIRE)
+	g.cast(2)
+	g.tick_status(6.0)
+	advance(24)
+	g.attack()
+	advance(6)
+	await snap("swire_tokens")
+	g.cast(2)
+	advance(7)
+	await snap("swire_coins")
+	await capture_crystals()
+	squad_room(g.D.LIN)
+	g.cast(0)
+	g.cast(1)
+	advance(32)
+	g.attack()
+	advance(7)
+	await snap("lin_wall")
+	g.cast(2)
+	advance(28)
+	g.hurt(1)
+	advance(7)
+	await snap("lin_shatter")
+	g.enemies[0].hp=1
+	g.attack()
+	advance(6)
+	await snap("lin_recast")
+	print("Lungmen combat render checks: ",failures-previous_failures," failures")
+
+func capture_trap():
+	squad_room(g.D.SWIRE)
+	g.enemies.clear()
+	for offset in [Vector2(330,0),Vector2(-410,-161),Vector2(380,170),Vector2(-421,165)]:
+		g.spawn(g.player+offset,3 if g.enemies.is_empty() else 1)
+		g.enemies.back().cd=12
+	var runner=g.enemies[0]
+	runner.hp=800
+	runner.max=800
+	var pos=g.player
+	g.cast(1)
+	g.touch.move=Vector2.LEFT
+	advance(38)
+	g.touch.move=Vector2.ZERO
+	advance(44)
+	await snap("swire_charging")
+	advance(120)
+	await snap("swire_armed")
+	if g.swire.bottles.size()!=1 or g.swire.bottles[0].p!=pos or runner.hp!=800:
+		printerr("FAIL: visible enemies must not move or trigger a distant trap")
+		failures+=1
+	advance(70)
+	await snap("swire_champagne")
+	if not g.swire.bottles.is_empty() or runner.hp>=700 or runner.slow<=0:
+		printerr("FAIL: approaching enemy should take two hits")
+		failures+=1
+
+func capture_crystals():
+	squad_room(g.D.LIN)
+	g.cast(2)
+	advance(60)
+	var orbit=await snap("lin_orbit")
+	g.hurt(1)
+	advance(40)
+	var broken=await snap("lin_orbit_broken")
+	# After one second the pair lies on the SW/NE diagonal. Another 2/3 s
+	# moves both stars by a quarter turn, even with the wall broken.
+	for side in [-1,1]:
+		var offset=Vector2(-1,1).normalized()*side*4*g.D.BODY
+		var before=Rect2i(Vector2i(g.player+offset)-Vector2i(23,23),Vector2i(46,46))
+		var after=Rect2i(Vector2i(g.player+offset.rotated(PI/2))-Vector2i(23,23),Vector2i(46,46))
+		if crystal_pixels(orbit,before)<80 or crystal_pixels(broken,after)<80 or crystal_pixels(broken,before)>45:
+			printerr("FAIL: two crystal stars must orbit independently of the wall")
+			failures+=1
+	# Skip the rest of the buff without moving foes or the player.
+	g.tick_status(g.buffs[2])
+	var ended=await snap()
+	for side in [-1,1]:
+		var offset=Vector2(-1,-1).normalized()*side*4*g.D.BODY
+		var area=Rect2i(Vector2i(g.player+offset)-Vector2i(23,23),Vector2i(46,46))
+		if crystal_pixels(ended,area)>45:
+			printerr("FAIL: stale crystal after skill ended")
+			failures+=1
+
+func crystal_pixels(img,area):
+	var count=0
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			var c=img.get_pixel(x,y)
+			if c.b>0.72 and c.b-c.g>0.16 and c.r>c.g:count+=1
+	return count
 
 func texas_room():
 	g.start_run(g.D.TEXAS)
@@ -435,6 +1279,7 @@ func capture_sheath():
 		print("Yellow sheath samples on side ",side,": ",yellow)
 
 func capture_results():
+	var previous_failures=failures
 	g.start_run(0)
 	g.depth=g.D.total_floors()
 	g.zone=g.D.theme_index(g.depth)
@@ -498,7 +1343,7 @@ func capture_results():
 	g._physics_process(0.01)
 	g.results.update_pointer(g.results.RETURN_BUTTON.get_center())
 	await snap("lost_hover")
-	print("Results render checks: ",failures," failures")
+	print("Results render checks: ",failures-previous_failures," failures")
 
 func capture_shop():
 	g.set_physics_process(false)
@@ -513,6 +1358,8 @@ func capture_shop():
 		g.coins=50
 		g.room.stock=[-1,g.D.find_item("金酒之杯"),g.D.find_item("发泡胶"),g.D.find_item("不灭的火炬"),g.D.find_item("战壕沙袋"),g.D.find_item("未知仪器")]
 		await snap("shop")
+		g.player=g.Shop.COUNTER+Vector2(78,48)
+		await snap("shop_counter")
 		g.player=g.Shop.SLOTS[2]+Vector2(45,48)
 		await snap("shop_detail")
 		tap_key(KEY_E)
@@ -541,10 +1388,14 @@ func capture_shop():
 				break
 		g.hurt_time=0
 		tap_key(KEY_E)
-		var shot="chest_coins" if g.inventory.is_empty() else "chest_relic"
+		var shot="chest_relic" if g.state=="reward" else "chest_coins"
 		if not captured.has(shot) and g.room.used:
 			advance(6)
 			await snap(shot)
+			if g.state=="reward":
+				tap_key(KEY_D)
+				tap_key(KEY_ENTER)
+				await snap("chest_selected")
 			captured[shot]=true
 		if captured.size()==2:break
 	if captured.size()!=2:
@@ -553,6 +1404,122 @@ func capture_shop():
 	g.rng.state=saved_rng
 	g.set_process(true)
 
+func shop_tap(p):
+	for down in [true,false]:
+		var event=InputEventScreenTouch.new()
+		event.position=p+g.touch.margin
+		event.pressed=down
+		g._input(event)
+
+func capture_shop_touch():
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.start_run(g.D.TEXAS)
+	g.coins=60
+	for cell in g.plan:
+		if g.plan[cell].kind=="shop":
+			g.enter_room(cell,g.Shop.SLOTS[1]+Vector2(-56,38))
+			break
+	g.hurt_time=0
+	g.room.stock=[-1,0,1,2,3,4]
+	await snap("mobile_shop")
+	shop_tap(g.Shop.ACTION.get_center())
+	if g.inventory!=[0] or g.coins!=50:
+		failures+=1
+		printerr("FAIL: mobile detail purchase")
+	await snap("mobile_bought")
+	g.message_time=0
+	g.player=g.Shop.COUNTER+Vector2(78,48)
+	await snap("mobile_counter")
+	shop_tap(g.Shop.COUNTER)
+	advance(25)
+	await snap("mobile_refreshed")
+	if g.coins!=47 or g.refresh_price()!=4 or g.room.stock[1]<0:
+		failures+=1
+		printerr("FAIL: mobile refresh")
+	for cell in g.plan:
+		if g.plan[cell].kind=="treasure":
+			g.enter_room(cell,g.CENTER)
+			break
+	g.rng.seed=1
+	shop_tap(g.CENTER)
+	shop_tap(g.Touch.card(1).get_center())
+	await snap("mobile_chest")
+	shop_tap(g.Touch.PICK.get_center())
+	if g.state!="play" or g.inventory.size()!=2:
+		failures+=1
+		printerr("FAIL: mobile chest choice")
+	for cell in g.plan:
+		if g.plan[cell].kind=="fight":
+			g.plan[cell].kind="elite"
+			g.enter_room(cell,g.CENTER)
+			break
+	for enemy in g.enemies:g.strike(enemy,enemy.hp,g.Damage.TRUE)
+	advance(1)
+	shop_tap(g.Touch.card(2).get_center())
+	await snap("mobile_elite")
+	shop_tap(g.Touch.PICK.get_center())
+	if g.state!="play" or g.inventory.size()!=3:
+		failures+=1
+		printerr("FAIL: mobile elite choice")
+
+func capture_pause():
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=true
+	g.rng.seed=7334
+	g.start_run(g.D.DUSK)
+	g.depth=2
+	g.next_floor()
+	for id in g.D.ITEMS.size():
+		if g.D.ITEMS[id][0] in ["折戟-一夫当关","断杖-典训"]:g.give(id)
+	g.message_time=0
+	g.hurt_time=0
+	g.target()
+	tap_key(KEY_TAB)
+	var overview=await snap("pause_overview")
+	var arrow=Rect2i(1064,262,80,124)
+	var map=Rect2i(60,70,540,515)
+	var initial_clock=g.clock
+	g._process(0.56)
+	g._physics_process(0.56)
+	var pulse=await snap()
+	if same_region(overview,pulse,arrow) or g.clock!=initial_clock or not same_region(overview,pulse,map):
+		failures+=1
+		printerr("FAIL: pause arrow should glow independently of the frozen battle")
+	g.smooth_camera=false
+	var still=await snap()
+	g._process(0.56)
+	var reduced=await snap()
+	if not same_region(still,reduced,arrow) or bright_pixels(still,arrow)<300:
+		failures+=1
+		printerr("FAIL: reduced motion needs a steady white arrow")
+	g.smooth_camera=true
+	tap_key(KEY_D)
+	var details=await snap("pause_skills")
+	if not g.pause_skills or g.state!="pause" or not same_region(overview,details,map) or same_region(overview,details,Rect2i(650,120,390,452)):
+		failures+=1
+		printerr("FAIL: skill page must change only the right panel")
+	for frame in [overview,details]:
+		var tip_x=1125 if frame==overview else 1083
+		if bright_pixels(frame,arrow)<300 or bright_pixels(frame,Rect2i(tip_x-8,316,16,16))<22:
+			failures+=1
+			printerr("FAIL: missing white page arrow or wrong direction")
+	tap_key(KEY_LEFT)
+	g.inventory=range(38)
+	await snap("pause_many")
+	if OS.get_cmdline_user_args().has("--pause-only"):
+		for id in g.D.HEROES.size():
+			g.start_run(id)
+			g.message_time=0
+			tap_key(KEY_TAB)
+			tap_key(KEY_RIGHT)
+			var sheet=await snap("pause_"+g.hero[4])
+			for y in [128,213,339,465]:
+				if bright_pixels(sheet,Rect2i(650,y+36,390,30))<70:
+					failures+=1
+					printerr("FAIL: missing description for ",g.hero[0]," at ",y)
+
 func capture_mobile():
 	g=load("res://scenes/main.tscn").instantiate()
 	g.touch.enabled=true
@@ -560,6 +1527,7 @@ func capture_mobile():
 	g.set_process(false)
 	g.set_physics_process(false)
 	g.muted=true
+	g.checkpoint.path=""
 	g.rng.seed=731
 	await snap("mobile_title")
 	g.title_action(2)
@@ -576,6 +1544,16 @@ func capture_mobile():
 	g.title_action(0)
 	g.opening=0
 	await snap("mobile_select")
+	g.click(g.Halls.guide_rect(-1).get_center())
+	g._process(0.5)
+	await snap("mobile_lungmen")
+	g.click(g.Halls.guide_rect(-1,"lungmen").get_center())
+	g._process(0.5)
+	await snap("mobile_yan")
+	g.click(g.Halls.guide_rect(1,"yan").get_center())
+	g._process(0.5)
+	g.click(g.Halls.guide_rect(1,"lungmen").get_center())
+	g._process(0.5)
 	g.profile(0)
 	g.tick_camera(1)
 	await snap("mobile_profile")
@@ -583,6 +1561,25 @@ func capture_mobile():
 	g.tick_camera(1)
 	g.deck_pos=Vector2(617,296)
 	await snap("mobile_deck")
+	var initial=g.touch.snapshot()
+	g.touch.mirror()
+	g.click(g.Halls.guide_rect(-1).get_center())
+	g._process(0.5)
+	g.click(g.passage_sign(-1).get_center())
+	g._process(0.5)
+	g.step_deck(Vector2.RIGHT,0.50)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("mobile_yan_passage",1)
+	g.click(g.passage_sign(1).get_center())
+	g._process(0.5)
+	g.step_deck(Vector2.RIGHT,574.0/302.0)
+	g.step_deck(Vector2.RIGHT,0.50)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("mobile_lungmen_passage",1)
+	g.click(g.passage_sign(1).get_center())
+	g._process(0.5)
+	g.touch.restore(initial)
+	g.deck_pos=Vector2(617,296)
 	g.checkpoint.data={"depth":2}
 	g.request_deployment()
 	await snap("mobile_replace")
@@ -619,6 +1616,13 @@ func capture_mobile():
 	g.inventory=range(28)
 	g.state="pause"
 	await snap("mobile_pause")
+	var page=g.Touch.PAUSE_PAGE.get_center()
+	g.touch.press(g,3,page)
+	g.touch.release(g,3,page,false)
+	await snap("mobile_pause_skills")
+	if not g.pause_skills or g.state!="pause":
+		failures+=1
+		printerr("FAIL: tap to view mobile skills")
 	g.open_settings()
 	g.setting_action(g.Settings.EDIT)
 	var editor=g.editor
@@ -661,6 +1665,66 @@ func capture_mobile():
 	g.message_time=0
 	g.hurt_time=0
 	await snap("mobile_edge")
+	squad_room(g.D.SWIRE)
+	g.cast(1)
+	g.cast(2)
+	g.touch.move=Vector2.LEFT
+	advance(28)
+	g.touch.move=Vector2.ZERO
+	g.attack()
+	advance(5)
+	await snap("mobile_swire")
+	squad_room(g.D.LIN)
+	g.cast(0)
+	g.cast(2)
+	advance(25)
+	g.attack()
+	advance(6)
+	await snap("mobile_lin")
+	sui_room(g.D.DUSK)
+	g.cast(0)
+	g.cast(2)
+	advance(46)
+	g.attack()
+	advance(14)
+	await snap("mobile_dusk")
+	sui_room(g.D.LING)
+	g.cast(2)
+	advance(63)
+	g.cast(1)
+	advance(9)
+	await snap("mobile_ling")
+	xianjing_duel(-1)
+	advance(96)
+	await snap("mobile_xianjing")
+	advance(17)
+	await snap("mobile_xianjing_cut")
+	sui_room(g.D.CHONGYUE)
+	g.sui.progress=5
+	g.cast(1)
+	advance(8)
+	await snap("mobile_chongyue")
+	for id in [g.D.HOSHIGUMA,g.D.WANG]:
+		sui_room(id)
+		var o=g.touch.center_at(3)
+		g.touch.press(g,11,o)
+		g.touch.release(g,11,o,false)
+		advance(44)
+		if id==g.D.HOSHIGUMA:
+			var j=g.touch.center_at(0)
+			g.touch.press(g,12,j)
+			advance(27)
+			var saw=await snap("mobile_saw")
+			effect_pixels(saw,Rect2i(545,241,178,68),0.44,610,"touch Hannya")
+			if g.attack_time<=0 or not g.touch.pressed(0):
+				failures+=1
+				printerr("FAIL: touch saw no longer cutting")
+			g.touch.release(g,12,j,false)
+		else:
+			await snap("mobile_wang")
+			if g.sui.ammo!=16:
+				failures+=1
+				printerr("FAIL: touch board first wave")
 	g.music.stop()
 
 func go():
@@ -674,6 +1738,52 @@ func go():
 	root.add_child(g)
 	g.muted=true
 	g.rng.seed=7334
+	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--shop-only"):
+		await capture_shop()
+		g.music.stop()
+		g.queue_free()
+		await process_frame
+		g=load("res://scenes/main.tscn").instantiate()
+		g.touch.enabled=true
+		root.add_child(g)
+		g.muted=true
+		g.checkpoint.path=""
+		g.rng.seed=2161
+		await capture_shop_touch()
+		g.music.stop()
+		await create_timer(0.25).timeout
+		print("Shop captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--sui-fx-only"):
+		await capture_combat_fx()
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--pause-only"):
+		await capture_pause()
+		print("Pause captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--patriot-only"):
+		await capture_population()
+		await capture_patriot()
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--sui-only"):
+		g.title_action(0)
+		g.opening=0
+		await capture_halls()
+		await capture_sui()
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--lungmen-only"):
+		g.title_action(0)
+		g.opening=0
+		await capture_halls()
+		await capture_squad()
+		quit(int(failures>0))
+		return
 	await snap("title")
 	g.checkpoint.data={"depth":15}
 	g.menu_item=1
@@ -685,7 +1795,7 @@ func go():
 	g.title_action(0)
 	g.opening=0
 	await capture_halls()
-	for i in 3:
+	for i in g.SPOTS:
 		g.profile(i)
 		g.tick_camera(1.0)
 		await snap("operator%d"%i)
@@ -872,9 +1982,15 @@ func go():
 	await capture_exusiai()
 	await capture_dash()
 	await capture_results()
+	await capture_squad()
+	await capture_sui()
+	await capture_population()
+	await capture_patriot()
+	await capture_pause()
 	g.music.stop()
 	g.queue_free()
 	await process_frame
 	await capture_mobile()
 	await create_timer(0.25).timeout
+	print("All captures. Failures: ",failures)
 	quit(int(failures>0))

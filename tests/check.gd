@@ -42,15 +42,19 @@ func go():
 	root.add_child(g)
 	g.rng.seed=8211
 	for hero in g.D.HEROES.size():
+		g.options=[11,19,23]
 		g.start_run(hero)
+		check(g.options.is_empty(),"no previous boss rewards carried into the next run")
 		g.hp-=1
-		if hero==1:
+		if hero==g.D.SHU:g.hp=floori(g.max_hp*0.5)
+		if hero in [g.D.CHEN,g.D.CHONGYUE]:
 			g.enemies[0].p=g.player+Vector2.RIGHT*125
-			g.enemies[0].hp=500
+			g.enemies[0].hp=5000
 		g.attack()
-		for i in 3:
+		# Swire starts with 3 tokens. Activate her third skill to afford both purchases.
+		for i in ([2,0,1] if hero==g.D.SWIRE else [0,1,2]):
 			g.cast(i)
-			check(g.skill_cd[i]>0,"cooldown")
+			check(g.skill_cd[i]>0,"cooldown "+str([hero,i]))
 		if hero==2:check(not g.mon.is_empty() and g.hp==g.max_hp and g.shield,"summon/heal")
 		for i in 220: g._physics_process(1.0/60)
 		if hero==1:check(0<g.skill_cd[0] and g.skill_cd[0]<g.skill_cd[1] and g.skill_cd[1]<g.skill_cd[2],"independent cooldowns")
@@ -58,6 +62,10 @@ func go():
 		g.hp=1
 		g.armor=0
 		g.shield=false
+		# Resolve a lethal hit after any innate shields and temporary blocks expire.
+		g.hoshi.guards=0
+		g.lin.wall_wait=1.0
+		if hero==g.D.NIAN:g.sui.progress=0
 		g.hurt(9)
 		g._physics_process(0.016)
 		check(g.state=="lost","death")
@@ -95,6 +103,9 @@ func go():
 						var n=g.inventory.size()
 						var coins=g.coins
 						g.interact()
+						if g.state=="reward":
+							check(g.options.size()==3 and g.inventory.size()==n,"treasure choice before pickup")
+							g.confirm_option()
 						var after=g.coins
 						g.interact()
 						check(g.room.used and g.coins==after and (g.inventory.size()==n+1 or (g.inventory.size()==n and after-coins in range(8,16))),"single chest reward")
@@ -105,6 +116,9 @@ func go():
 							g.strike(e,9999)
 						g._physics_process(0.016)
 						check(g.room.cleared and g.bullets.is_empty(),"immediate clear")
+						if g.room.kind=="elite":
+							check(g.state=="reward" and g.options.size()==3,"elite choice")
+							g.confirm_option()
 						check(g.warnings.all(func(w):return w.get("type","")=="虫爆"),"only slug fuses remain")
 			g.enter_room(dest,g.CENTER)
 			if depth%3==0:
@@ -144,5 +158,5 @@ func go():
 			check(g.can_interact() and g.nearby(),"gate open")
 			g.interact()
 		check(g.state=="win" and g.depth==18,"victory")
-	print("Five campaigns with simulated clears and fifteen skills. Failures: ",failures)
+	print(g.D.HEROES.size()," campaigns with simulated clears and ",g.D.HEROES.size()*3," skills. Failures: ",failures)
 	quit(int(failures>0))

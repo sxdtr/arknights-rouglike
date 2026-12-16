@@ -140,7 +140,8 @@ func check_positions(layout,note):
 			check(pt.distance_to(target)>r+23.9,note+" interaction clearance "+str(i))
 	var deck=layout.base(true)
 	var rad=layout.hit_radius(Layout.MOVE,true)
-	for box in [Layout.Halls.guide_rect(-1),Layout.Halls.guide_rect(1),T.DECK_DOOR]:
+	for box in [Layout.Halls.guide_rect(-1),Layout.Halls.guide_rect(1),
+			Layout.Halls.guide_rect(-1,"lungmen"),Layout.Halls.guide_rect(1,"lungmen"),T.DECK_DOOR]:
 		check(deck.distance_to(deck.clamp(box.position,box.end))>rad,note+" deck gates")
 
 func check_editor():

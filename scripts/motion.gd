@@ -5,6 +5,7 @@ const IDLE = 4
 const WINDUP = 5
 const RELEASE = 6
 const RECOVER = 7
+const RELEASE_END = 0.63
 const STRIDE = 96.0
 
 var stride := 0.0
@@ -12,8 +13,10 @@ var moving := false
 var phase := 1.0
 var duration := 0.25
 var direction := Vector2.RIGHT
+var guard_arc
 
 func reset():
+	guard_arc = null
 	stride = 0.0
 	moving = false
 	phase = 1.0
@@ -24,16 +27,18 @@ func travel(distance: float, backwards := false):
 	stride = fposmod(stride + (-advance if backwards else advance), 1.0) if moving else 0.0
 
 func strike(aim: Vector2, seconds: float):
+	guard_arc = null
 	direction = aim
 	duration = seconds
 	phase = 0.0
 
 func tick(dt: float):
 	phase = minf(1.0, phase + dt / duration)
+	if phase >= RELEASE_END: guard_arc = null
 
 func frame() -> int:
 	if phase < 0.18: return WINDUP
-	if phase < 0.63: return RELEASE
+	if phase < RELEASE_END: return RELEASE
 	if phase < 1.0: return RECOVER
 	return int(stride * 4) if moving else IDLE
 

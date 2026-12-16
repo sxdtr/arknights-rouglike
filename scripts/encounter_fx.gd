@@ -6,6 +6,55 @@ const SNOW=preload("res://art/pixel/fx/chill.svg")
 const CRIMSON=Color("ff4754")
 const COOL=Color("82eeff")
 const STRAW=Color("ffe75d")
+const Formation=preload("res://scripts/patriot.gd")
+
+static func formation_warning(g,w):
+	var t=clampf(1.0-w.time/w.life,0.0,1.0)
+	var p=w.p
+	if w.type==Formation.RING:
+		# Amber dashes are actual projectile lanes. Teal brackets point at
+		# the two gaps without covering the operator, even near the walls.
+		for d in Formation.directions(w):
+			var start=p+d*(72+t*9)
+			g.draw_line(start,start+d*(9+11*t),Color(g.INK,0.82),6)
+			g.draw_line(start,start+d*(8+11*t),Formation.GLOW,3)
+		for side in [1,-1]:
+			var d=Vector2.from_angle(w.angle)*side
+			var across=d.orthogonal()
+			for j in 2:
+				var tip=p+d*(94+j*14+t*8)
+				var left=tip-d*9
+				var arrow=PackedVector2Array([left-across*11,tip,left+across*11])
+				g.draw_polyline(arrow,Color(g.INK,0.87),6)
+				g.draw_polyline(arrow,Color("74f5dc"),3)
+			g.draw_arc(p,63,d.angle()-1.07,d.angle()+1.07,24,Color(Formation.GLOW,0.20),2)
+			g.draw_arc(p,63,d.angle()-1.07,d.angle()-1.07+maxf(0.01,t)*2.14,24,Formation.GLOW,2)
+		return
+	var r=w.r
+	var col=Formation.RUST if w.center else Formation.GLOW
+	g.draw_circle(p,r,Color(g.INK,0.25))
+	g.draw_circle(p,r*t,Color(col,0.26))
+	g.draw_arc(p,r,0,TAU,48,Color(g.INK,0.8),5)
+	g.draw_arc(p,r,0,TAU,48,col,2)
+	g.draw_arc(p,r-5,-PI/2,-PI/2+TAU*maxf(0.001,t),48,Color(col,0.85),2.5)
+	if w.center:
+		for j in 4:
+			var d=Vector2.from_angle(w.angle+j*PI/2)
+			g.draw_line(p+d*21,p+d*(r-12),col,3)
+			g.draw_line(p+d*(r+4),p+d*(Formation.SPACING-63),Color(col,0.68),2)
+	else:
+		var d=Vector2.from_angle(w.angle)
+		g.draw_line(p-d*8,p+d*7,col,2)
+		g.diamond(p+d*10,4,col,true)
+
+static func shard(g,b):
+	var p=b.p.round()
+	var d=b.v.normalized()
+	g.glow(p,15,b.color,0.48)
+	g.draw_line(p-d*16,p,Color(b.color,0.55),4)
+	g.diamond(p,9,g.INK,true)
+	g.diamond(p,7,b.color,true)
+	g.diamond(p,3.7,Color("fff9d9"),true)
 
 static func boss_bar(g):
 	if g.enemies.is_empty():return

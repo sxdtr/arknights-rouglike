@@ -16,7 +16,11 @@ func start_run(index):
 	aim = Vector2.RIGHT
 	facing = 1
 	dash_cd=0.0
+	hoshi.guards=0
+	lin.wall_wait=0.0
+	swire.reset()
 	selected = index
+	sui=Sui.create(index)
 	hero = D.HEROES[index]
 	tint = Color(hero[5])
 	max_hp = hero[6]
@@ -27,6 +31,7 @@ func start_run(index):
 	stats = [0.0,0.0,0,0.0,0.0,0,0.0,0]
 	revive_used = 0
 	pause_scroll = 0
+	options.clear()
 	inventory.clear()
 	rebuild_relics()
 	skill_cd = [0.0,0.0,0.0]
@@ -45,6 +50,7 @@ func start_run(index):
 
 func continue_run():
 	if checkpoint.data.is_empty():return
+	options.clear()
 	checkpoint.restore(self)
 	hero=D.HEROES[selected]
 	tint=Color(hero[5])
@@ -61,6 +67,7 @@ func next_floor(restoring=false):
 		sound("gate")
 		return
 	zone = D.theme_index(depth)
+	if sui!=null:sui.begin_floor(self)
 	if not restoring:checkpoint.capture(self)
 	plan = Plan.generate(rng,depth)
 	enter_room(Vector2i.ZERO,CENTER)
@@ -93,6 +100,7 @@ func enter_room(pos,origin):
 	hurt_time = 0.8
 	message_time = 0.0
 	end_sequence()
+	swire.bottles.clear()
 	if not mon.is_empty():
 		mon.p=clamp_pos(origin+Vector2(0,66),26)
 		mon.raise=0.0
@@ -102,12 +110,12 @@ func enter_room(pos,origin):
 	warnings.clear()
 	bullets.clear()
 	fx.clear()
+	if sui!=null:sui.enter(self)
 	sync_music()
 	if not room.seen:
 		room.seen = true
 		if room.kind=="shop":
-			var shop_w = [34,34,20,9,3] if zone<3 else [20,30,28,16,6]
-			room.stock = [Shop.MEDKIT] + roll_tier_items(shop_w,Shop.SLOTS.size()-1)
+			room.stock = [Shop.MEDKIT] + shop_relics()
 		if room.kind=="event":
 			room.event = rng.randi_range(0,D.EVENTS.size()-1)
 	if room.cleared:
@@ -132,16 +140,39 @@ func enter_room(pos,origin):
 		if box.distance_to(player)>86 and crates.all(func(c):return c.distance_to(box)>54):
 			crates.append(box)
 	var count = 3+mini(4,floori(depth/6.0))+rng.randi_range(0,1)
+	if room.kind=="fight":count+=rng.randi_range(2,5)
 	for i in count:
-		var p:Vector2
-		for attempt in 100:
-			p = Vector2(rng.randi_range(126,1154),rng.randi_range(177,573))
-			if p.distance_to(player)>288 and crates.all(func(c):return p.distance_to(c)>60) and enemies.all(func(e):return p.distance_to(e.p)>86):
-				break
+		var p=enemy_spawn()
 		var pool=D.ARCHETYPES[zone]
 		var skin=rng.randi_range(0,pool.size()-1)
 		if pool[skin]==5 and i>0:skin=1
 		spawn(p,pool[skin],-1,skin)
+
+func spawn_clear(p:Vector2) -> bool:
+	if p.distance_squared_to(player)<=288*288:return false
+	for c in crates:
+		if p.distance_squared_to(c)<=60*60:return false
+	for e in enemies:
+		if p.distance_squared_to(e.p)<=86*86:return false
+	return true
+
+func enemy_spawn() -> Vector2:
+	for attempt in 100:
+		var p=Vector2(rng.randi_range(126,1154),rng.randi_range(177,573))
+		if spawn_clear(p):return p
+	# A dense room can exhaust the random attempts. Search the same bounds
+	# instead of accepting an occupied location on the last attempt.
+	for y in range(177,574,12):
+		for x in range(126,1155,12):
+			if spawn_clear(Vector2(x,y)):return Vector2(x,y)
+	push_error("No valid entry point for an enemy in layout %s"%room.layout)
+	return FIELD.position+Vector2(40,40)
+
+func offer_relics(weights):
+	options=roll_tier_items(weights,3)
+	choice=0
+	state="reward"
+	sync_music()
 
 func finish_room():
 	room.cleared = true
@@ -151,28 +182,27 @@ func finish_room():
 	# The doors open immediately. Only slug fuses remain live until we leave.
 	warnings=warnings.filter(func(w):return w.get("type","")=="虫爆")
 	end_sequence()
+	swire.bottles.clear()
 	var reward = maxi(0,3+floori(zone/2.0)+int(rstats.get("room_gold",0)))
 	if room.kind=="elite":
 		reward += 4
 		var elite_w = [10,34,33,17,6] if zone<3 else [4,24,36,25,11]
-		give(roll_tier_items(elite_w,1)[0])
+		offer_relics(elite_w)
 	elif room.kind=="boss":
 		reward += 10
 		regen(1)
 		var boss_w = [0,0,46,38,16] if zone<3 else [0,0,22,46,32]
-		options = roll_tier_items(boss_w,3)
-		choice = 0
-		state = "reward"
-		sync_music()
+		offer_relics(boss_w)
 	else:
 		toast("区域肃清    +%d 金币"%reward)
 	coins += reward
 	sound("clear")
 
 func interact():
-	if not can_interact():return
+	if state!="play" or not can_interact():return
 	if room.kind=="shop":
-		buy_nearby()
+		if Shop.near_merchant(self):refresh_shop()
+		else:buy_nearby()
 		return
 	if not nearby():
 		return
@@ -190,15 +220,40 @@ func interact():
 			toast("打开宝箱    获得 %d 枚金币"%amount)
 			sound("coin")
 		else:
-			give(roll_tier_items([44,33,15,6,2],1)[0])
+			offer_relics([44,33,15,6,2])
 	elif room.kind=="event":
 		state=room.kind
 		sound("step")
 
+func shop_relics():
+	var weights=[34,34,20,9,3] if zone<3 else [20,30,28,16,6]
+	return roll_tier_items(weights,Shop.SLOTS.size()-1)
+
+func refresh_price():
+	return 3+room.get("refreshes",0)
+
+func refresh_shop():
+	var cost=refresh_price()
+	if coins<cost:
+		toast("金币不足    还差 %d 枚"%(cost-coins))
+		return
+	# Roll before replacing stock so blocked_items also excludes the old display.
+	var fresh=shop_relics()
+	if fresh.size()!=Shop.SLOTS.size()-1:
+		toast("新藏品不足")
+		return
+	room.stock=[room.stock[0]]+fresh
+	room.refreshes=room.get("refreshes",0)+1
+	coins-=cost
+	for i in range(1,Shop.SLOTS.size()):
+		add_effect("burst",Shop.SLOTS[i]+Vector2.UP*22,D.item_color(room.stock[i]),38,0.32)
+	sound("coin")
+	toast("已刷新 5 件藏品    -%d 金币"%cost)
+
 func shop_price(slot):
 	var id=room.stock[slot]
 	if id==Shop.SOLD:return 0
-	var base=4+floori((depth-1)/4.0) if id==Shop.MEDKIT else D.TIER_BASE_PRICES[D.item_tier(id)]+floori((depth-1)/2.0)
+	var base=4+floori((depth-1)/4.0) if id==Shop.MEDKIT else D.TIER_BASE_PRICES[D.item_tier(id)]+depth-1
 	return maxi(1,roundi(base*(1.0-float(rstats.get("discount",0.0)))))
 
 func buy_nearby():
@@ -227,6 +282,7 @@ func buy_nearby():
 func confirm_option():
 	if state=="reward":
 		give(options[choice])
+		options.clear()
 		state="play"
 	elif state=="event":
 		if choice!=2:
@@ -256,6 +312,22 @@ func _input(event):
 		return
 	game_key(event.keycode)
 
+const PAUSE_ROWS=7
+
+func pause_item_counts() -> Dictionary:
+	var counts={}
+	for id in inventory:counts[id]=counts.get(id,0)+1
+	return counts
+
+func pause_scroll_limit(kinds:int) -> int:
+	return maxi(0,ceili(kinds/2.0)-PAUSE_ROWS)
+
+func flip_pause_page():
+	if state!="pause":return
+	touch.reset()
+	pause_skills=not pause_skills
+	sound("step")
+
 func game_key(key):
 	if key==KEY_M:
 		if silent_web:return
@@ -281,8 +353,10 @@ func game_key(key):
 				KEY_O: cast(2)
 		"pause":
 			if key in [KEY_ESCAPE,KEY_TAB,KEY_ENTER]: state="play"
-			if key in [KEY_S,KEY_DOWN]: pause_scroll+=1
-			if key in [KEY_W,KEY_UP]: pause_scroll=maxi(0,pause_scroll-1)
+			if change:flip_pause_page()
+			if not pause_skills:
+				if key in [KEY_S,KEY_DOWN]: pause_scroll=mini(pause_scroll+1,pause_scroll_limit(pause_item_counts().size()))
+				if key in [KEY_W,KEY_UP]: pause_scroll=maxi(0,pause_scroll-1)
 			if key==KEY_R: state="abandon"
 			if key==KEY_Q and not checkpoint.data.is_empty():
 				state="title"
@@ -388,6 +462,11 @@ func _physics_process(dt):
 	motion.tick(dt)
 	amiya_cast=maxf(0,amiya_cast-dt)
 	wall_shake=maxf(0,wall_shake-dt)
+	# Retain the fractional frame of an uninterrupted spinning attack.
+	# A fresh press after stopping never earns a stored hit.
+	var saw_overrun=0.0
+	if selected==D.HOSHIGUMA and buffs[2]>dt and attack_time>0:
+		saw_overrun=maxf(0.0,dt-attack_time)
 	attack_time-=dt
 	if attack_time<0.00001:attack_time=0.0
 	hurt_time=maxf(0.0,hurt_time-dt)
@@ -405,6 +484,7 @@ func _physics_process(dt):
 	if hp>0:
 		var player_from=player
 		player_tick(dt)
+		if saw_overrun>0 and attack_time>0:attack_time=maxf(0.0,attack_time-saw_overrun)
 		if boss_intro>0:return
 		special_tick(dt)
 		foes_tick(dt)
@@ -424,5 +504,7 @@ func _physics_process(dt):
 func _process(dt):
 	if state in ["title","settings","select","profile","play","deck"]:
 		clock+=dt
+	elif state=="pause" and smooth_camera:
+		pause_time+=dt
 	message_time-=dt
 	queue_redraw()

@@ -36,25 +36,51 @@ func check_sheath():
 		g._physics_process(0.15)
 		check(not g.fx.has(trail) and g.motion.phase==1.0,"sheath fades with recovery")
 
+func check_flying_dragon():
+	var dragon=preload("res://scripts/xianjing.gd")
+	var atlas=dragon.atlas.get_image()
+	check(atlas.get_pixel(0,0).a==0.0,"no rectangular backdrop while flying")
+	# One ivory talon from each foot, ordered rear to front. The raised
+	# hind foot in the second pose falls below the midpoint of the atlas.
+	var claws=[
+		[Vector2i(140,424),Vector2i(275,481),Vector2i(474,438),Vector2i(580,390)],
+		[Vector2i(920,473),Vector2i(1039,514),Vector2i(1265,369),Vector2i(1367,344)],
+		[Vector2i(99,887),Vector2i(176,923),Vector2i(300,882),Vector2i(372,894)],
+		[Vector2i(884,881),Vector2i(1003,959),Vector2i(1189,913),Vector2i(1292,895)]
+	]
+	for frame in claws.size():
+		var cell=dragon.CELLS[frame]
+		var muzzle=dragon.MOUTH[frame]
+		check(cell.has_point(muzzle) and atlas.get_pixelv(Vector2i(muzzle)).a>0.9,"visible bite point "+str(frame))
+		for point in claws[frame]:
+			var c=atlas.get_pixelv(point)
+			check(cell.has_point(Vector2(point)) and c.a>0.9 and c.r>0.85 and c.g>0.75 and c.r>c.b,"visible claw "+str(point))
+			var bottom=(point.y-dragon.BASE[frame].y)*dragon.SCALE-1.0
+			check(bottom<9.0,"claw stays above ground shadow even at lowest hover "+str(point))
+
 func run():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.set_physics_process(false)
+	check_flying_dragon()
 	g.rng.seed=622
 	var m=g.motion
 	var dwdb=g.Equipment.DWDB.get_image()
 	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in g.D.HEROES.size():
-		if i in [g.D.TEXAS,g.D.EXUSIAI]:g.hall="penguin"
+		g.hall=g.Halls.residence(i)
+		check(g.PIVOTS[i].size()==8 and g.WALK_SHEETS[i]!=null,"complete movement and attack sheet for "+str(i))
 		g.profile(i)
 		g.deploy()
 		check(m.frame()==m.IDLE,"deploy rests")
 		var seen={}
+		# Walk towards open floor. Nian starts less than one stride from the west wall.
+		var direction=Vector2.RIGHT if g.deck_pos.x<g.HOME.x else Vector2.LEFT
 		for j in 18:
-			g.step_deck(Vector2.LEFT,1.0/60)
+			g.step_deck(direction,1.0/60)
 			seen[m.frame()]=true
-		check(seen.size()==4 and g.deck_facing==-1,"four deck steps")
+		check(seen.size()==4 and g.deck_facing==direction.x,"four deck steps for "+str(i))
 		g.step_deck(Vector2.ZERO,1.0/60)
 		check(m.frame()==m.IDLE,"stop")
 		g.deck_pos=Vector2(165,360)

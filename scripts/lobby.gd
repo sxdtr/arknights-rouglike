@@ -25,14 +25,34 @@ const INFO = [
 	"普攻可清除前方敌弹，鞘击可远距眩晕。",
 	"Mon3tr 继承攻击，150 生命，指令可叠加。",
 	"双剑普攻可清除前方敌弹，擅长范围控制。",
-	"高速物理射击，擅长集中火力打击单个目标。"
+	"高速物理射击，擅长集中火力打击单个目标。",
+	"普攻抵挡前方敌弹，荆棘可反击攻击者。",
+	"每击败一名敌人得 1 枚代币，上限 10 枚。",
+	"普攻群伤。碎璧造成法伤并眩晕 1 秒。",
+	"每层初始有三重护盾，普攻挥刃清弹。",
+	"墨弹溅射，首击唤出小自在。击杀叠化境。",
+	"召唤物自动追敌，受召唤强度加成。",
+	"普攻有概率标记止戈，提升对其伤害。",
+	"直刺 1 身位挡弹。治疗播种，田中回甲。",
+	"直刺 1 身位挡弹。灼燃爆发真伤减法抗。",
+	"自动布棋。连子增伤并忽视部分法抗。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
 	"chen": Rect2(146,0,570,1024),
 	"kaltsit": Rect2(700,48,674,1900),
 	"texas": Rect2(330,0,1536,2020),
-	"exusiai": Rect2(309,0,515,1024)
+	"exusiai": Rect2(309,0,515,1024),
+	"hoshiguma": Rect2(266,72,918,1348),
+	"swire": Rect2(198,26,1696,2008),
+	"lin": Rect2(370,36,1578,1992),
+	"nian": Rect2(64,197,1950,1772),
+	"dusk": Rect2(63,97,1937,1792),
+	"ling": Rect2(94,184,1880,1810),
+	"chongyue": Rect2(381,2,1220,2032),
+	"shu": Rect2(155,14,1170,1446),
+	"yu": Rect2(133,0,1092,1352),
+	"wang": Rect2(185,0,1155,1472)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -68,7 +88,7 @@ var editor=LayoutEditor.new()
 func _ready():
 	super()
 	touch.enabled=touch.enabled or (OS.has_feature("web") and DisplayServer.is_touchscreen_available())
-	touch.set_targets(DOORS+[CENTER]+Shop.SLOTS)
+	touch.set_targets(DOORS+[CENTER,Shop.COUNTER,Shop.ACTION.get_center()]+Shop.SLOTS)
 	add_child(results)
 	if touch.enabled:setup_touch()
 	pref_enabled=DisplayServer.get_name()!="headless" and OS.get_environment("SHOTS").is_empty() and not OS.get_cmdline_args().has("--quit-after")
@@ -230,9 +250,14 @@ func guides_visible():
 
 func near_passage():
 	if state!="deck" or not guides_visible():return 0
-	if absf(deck_pos.y-Halls.GUIDE_Y)>110 or absf(deck_pos.x-HOME.x)<388:return 0
+	if absf(deck_pos.x-HOME.x)<388:return 0
 	var side=signi(int(deck_pos.x-HOME.x))
+	# The physical passage remains accessible when its label is higher up.
+	if absf(deck_pos.y-Halls.GUIDE_Y)>110 and not passage_sign(side).has_point(deck_pos):return 0
 	return side if Halls.ROOMS[hall].links.has(side) else 0
+
+func passage_sign(side:int) -> Rect2:
+	return Halls.guide_rect(side,hall)
 
 func switch_hall(side):
 	if not guides_visible():return
@@ -259,7 +284,7 @@ func switch_hall(side):
 	tick_camera(1.0)
 	if state=="deck":
 		# Enter just inside the opposite passage without covering its sign.
-		deck_pos=Vector2(HOME.x-side*287,Halls.GUIDE_Y+42)
+		deck_pos=Vector2(HOME.x-side*287,next.get("entry_y",Halls.GUIDE_Y+42))
 		deck_facing=side
 		motion.reset()
 	else:
@@ -268,12 +293,7 @@ func switch_hall(side):
 
 func browse():
 	if state!="profile":
-		hall=Halls.HOME
-		if state in ["deck","win","lost"] and not roster().has(selected):
-			for id in Halls.ROOMS:
-				if Halls.ROOMS[id].operators.has(selected):
-					hall=id
-					break
+		hall=Halls.residence(selected) if state in ["deck","win","lost"] else Halls.HOME
 	if not roster().has(selected):selected=hall_selection()
 	hall_slide=0.0
 	message_time=0.0
@@ -302,7 +322,7 @@ func deploy():
 	if not roster().has(selected):return
 	transition("deck")
 	deck_pos=roster()[selected]
-	deck_facing=-1 if selected in [2,D.EXUSIAI] else 1
+	deck_facing=-1 if deck_pos.x>HOME.x else 1
 	motion.reset()
 	move_camera(HOME,0.0)
 	sound("coin")
@@ -325,7 +345,7 @@ func title_action(index):
 
 func back():
 	if state=="select" and hall!=Halls.HOME:
-		var side=Halls.ROOMS[hall].links.find_key(Halls.HOME)
+		var side=Halls.return_side(hall)
 		if side!=null:switch_hall(side)
 		else:browse()
 		return
@@ -352,7 +372,7 @@ func hit(p):
 	if state in ["help","select","profile","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
 	if guides_visible():
 		for side in Halls.ROOMS[hall].links:
-			if Halls.guide_rect(side).has_point(p):
+			if passage_sign(side).has_point(p):
 				return HIT_LEFT if side<0 else HIT_RIGHT
 	match state:
 		"help":
@@ -476,8 +496,14 @@ func _input(event):
 		result_action(event)
 		return
 	if state not in MENU:
-		if state=="pause" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and Touch.PAUSE_SETTINGS.has_point(event.position):
-			open_settings()
+		if state=="pause" and event is InputEventMouseMotion:
+			pause_hover=Touch.PAUSE_PAGE.has_point(event.position)
+			var hot=pause_hover or Touch.PAUSE_SETTINGS.has_point(event.position)
+			Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hot else Input.CURSOR_ARROW)
+			return
+		if state=="pause" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			if Touch.PAUSE_PAGE.has_point(event.position):flip_pause_page()
+			elif Touch.PAUSE_SETTINGS.has_point(event.position):open_settings()
 			return
 		if event is InputEventKey and event.pressed and not event.echo:route_action(event.keycode)
 		return
@@ -696,7 +722,12 @@ func deck_actor(i,z,pos,active):
 	var h=D.HEROES[i]
 	var color=Color(h[5])
 	var controlling=state=="deck" and i==selected
-	var dir=deck_facing if controlling else (-1 if i in [2,D.EXUSIAI] else 1)
+	var dir=deck_facing if controlling else (-1 if Halls.ROOMS[Halls.residence(i)].operators[i].x>HOME.x else 1)
+	# Keep both ends of Wang's silhouette between the profile controls.
+	if i==D.WANG and focus>0:
+		var fit=smoothstep(0.6,1.0,focus)
+		z*=1.0-0.10*fit
+		pos+=Vector2(dir*20,-9)*fit
 	var idle=sin(clock*2.8+i)*1.6 if smooth_camera else 0.0
 	var bob=0.0 if controlling and motion.moving else idle
 	var sz=131 if active and state=="select" else 123
@@ -716,6 +747,7 @@ func deck_actor(i,z,pos,active):
 	if controlling:
 		draw_operator(i,pos,sz*z*0.91,dir,Color.WHITE,bob*z)
 	else:
+		if i==D.NIAN:Equipment.SuiGear.NianFX.behind(self,pos+Vector2.UP*bob*z,dir,sz*z,false)
 		icon(h[4],center,sz*z/24.0,dir,Color.WHITE if lit else Color(0.78,0.83,0.92))
 	Equipment.in_cabin(self,i,pos,dir,z,bob)
 	if state=="select" and focus<0.05 and active:
@@ -738,12 +770,12 @@ func draw_hall(id,offset):
 	Halls.light_room(self,id,offset,z)
 	if focus>0:
 		draw_rect(SCREEN,Color(BLACK,0.48*focus))
+	# The passage stays on the floor while operators walk across it.
 	if guides_visible():
 		var close=near_passage()
 		for side in room_data.links:
-			var dest=Halls.ROOMS[room_data.links[side]]
 			var hot=close==side or hover==(HIT_LEFT if side<0 else HIT_RIGHT)
-			Halls.draw_guide(self,side,dest.guide,hot)
+			Halls.draw_guide(self,side,hot)
 	# A visiting operator walks independently of this room's resident roster.
 	var feet=room_data.operators.duplicate()
 	if state=="deck":
@@ -756,6 +788,19 @@ func draw_hall(id,offset):
 	for i in order:
 		if focus>0.4 and i!=selected:continue
 		deck_actor(i,z,world(feet[i])+offset,i==active_id)
+
+func selection_hint():
+	if not roster().is_empty():
+		if touch.enabled:
+			var links=Halls.ROOMS[hall].links
+			var side="两侧" if links.size()==2 else ("右侧" if links.has(1) else "左侧")
+			return "轻触干员查看详情     ·     轻触"+side+"箭头切换大厅"
+		return "A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情"
+	var side=Halls.return_side(hall)
+	if side==null:return "暂无驻场干员"
+	var arrow="右侧箭头" if side>0 else "左侧箭头"
+	var action="轻触" if touch.enabled else ("按 D 或点击" if side>0 else "按 A 或点击")
+	return "暂无驻场干员     ·     "+action+arrow+Halls.passage_label(hall,side)
 
 func cabin_view():
 	draw_rect(SCREEN,BLACK)
@@ -779,12 +824,7 @@ func cabin_view():
 		else:
 			plate(Rect2(459,23,362,58),Color(BLACK,0.92))
 			mid(Halls.ROOMS[hall].title,640,62,27,PAPER,true)
-			if touch.enabled:
-				footer("轻触干员查看详情     ·     轻触两侧箭头切换大厅" if not roster().is_empty() else "暂无驻场干员     ·     轻触箭头返回")
-			elif roster().is_empty():
-				footer("暂无驻场干员      /      按 A 或点击左侧箭头返回罗德舰舱")
-			else:
-				footer("A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情")
+			footer(selection_hint())
 		if message_time>0 and not replace_prompt:
 			plate(Rect2(476,595,328,45),Color(BLACK,0.95),8)
 			mid(message,640,624,19,PAPER,true)
@@ -811,8 +851,7 @@ func door_prompt():
 	if touch.enabled:
 		footer("拖动摇杆移动     ·     靠近后轻触舱门出击     ·     轻触箭头切换大厅")
 	elif side:
-		var guide=Halls.ROOMS[Halls.ROOMS[hall].links[side]].guide
-		footer("E   "+"".join(guide)+"      /      WASD  移动      /      ESC  重新选人")
+		footer("E   "+Halls.passage_label(hall,side)+"      /      WASD  移动      /      ESC  重新选人")
 	else:
 		footer("WASD  移动    /    靠近舱门按 E 出击    /    侧边按 E 切换大厅    /    ESC  选人")
 
@@ -838,12 +877,14 @@ func details():
 		var box=[PREV,NEXT][j]
 		plate(box,c if hover==j+1 else Color(BLACK,0.84),7)
 		arrow(box.get_center(),-1 if j==0 else 1,BLACK if hover==j+1 else WHITE,13)
-	plate(Rect2(444,582,392,77),Color(BLACK,0.92))
-	for j in 4:
-		var tx=493+98*j
-		mid(["生命","护甲","攻击","攻击间隔"][j],tx,609,15,GRAY)
-		mid([str(h[6]),str(D.ARMOR[selected]),str(h[7]),str(h[8])+" 秒"][j],tx,643,20,PAPER,true)
-		if j<3:rect(tx+49,600,1,42,Color(WHITE,0.29))
+	plate(Rect2(426,582,428,77),Color(BLACK,0.92))
+	var values=[str(h[6]),str(D.ARMOR[selected]),str(h[7]),"%.2f 秒"%h[8],"%.2f 秒"%D.HIT_GRACE[selected]]
+	var edges=[426,500,574,648,751,854]
+	for j in values.size():
+		var tx=(edges[j]+edges[j+1])*0.5
+		mid(["生命","护甲","攻击","攻击间隔","受击保护"][j],tx,609,15,GRAY)
+		mid(values[j],tx,643,20,PAPER,true)
+		if j>0:rect(edges[j],600,1,42,Color(WHITE,0.29))
 	plate(Rect2(right,82,350,480),Color(BLACK,0.95),20)
 	rect(right,82,310,3,c)
 	label("技能介绍",right+22,124,25,WHITE,true)

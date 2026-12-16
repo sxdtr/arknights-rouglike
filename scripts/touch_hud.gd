@@ -82,7 +82,7 @@ static func action(g,i:int,preview=null):
 	var duration=0.0
 	var period=1.0
 	var locked=preview==null and g.action_locked()
-	var blocked=preview==null and attack and g.spirit_active()
+	var blocked=preview==null and attack and g.attack_blocked()
 	if preview==null:
 		if attack:
 			cooldown=g.attack_time
@@ -95,11 +95,23 @@ static func action(g,i:int,preview=null):
 			duration=g.buffs[i-1]
 			period=g.hero[9][i-1][1]/g.haste_scale()
 	var active=duration>0
+	var reason=""
+	if preview==null and g.selected==g.D.SWIRE and i in [1,2] and cooldown<=0:
+		reason=g.swire.reason(g,i-1)
+		blocked=reason!=""
 	var cooling=cooldown>0 and not active
+	var stocks=-1
+	var auto_cast=false
+	if preview==null and g.sui!=null and i in [1,2,3]:
+		stocks=g.sui.charges.get(i-1,-1)
+		auto_cast=g.sui.automatic(i-1)
+		if not auto_cast and not active and (stocks>0 or not cooling):
+			reason=g.sui.reason(g,i-1)
+			blocked=reason!=""
 	var down=preview==null and g.touch.pressed(i)
 	var color=ACTIVE if active else accent
 	var progress=clampf(1.0-cooldown/maxf(period,0.001),0,1) if cooling else 1.0
-	var dim=(locked or blocked or cooling) and not active
+	var dim=(locked or blocked or (cooling and stocks<=0)) and not active
 	# Preserve sight of the operator in the corners without moving any hit areas.
 	var real_r=controls.radius_at(i)
 	var fade=1.0 if preview!=null else lerpf(0.16,1.0,smoothstep(real_r,real_r+55,(g.player-Vector2(0,22)).distance_to(anchor)))
@@ -122,14 +134,30 @@ static func action(g,i:int,preview=null):
 	# Rasterize at the selected font size instead of enlarging cached glyphs.
 	g.draw_set_transform(Vector2.ZERO)
 	var scale=controls.scale_at(i)
+	if stocks>=0:
+		var badge=anchor+Vector2(0.68,-0.68)*r*scale
+		g.draw_circle(badge,12*scale,Color(DARK,alpha))
+		g.draw_arc(badge,12*scale,0,TAU,24,Color(color,alpha),1.5)
+		g.mid(str(stocks),badge.x,badge.y+5*scale,roundi(16*scale),Color(g.WHITE,alpha),true)
 	if attack:
 		g.mid(title,anchor.x,anchor.y+6*scale,roundi(ATTACK_SIZE*scale),Color(EDGE if dim else g.WHITE,alpha*maxf(0.28,fade)),true)
 		g.mid("禁用" if blocked else (time_text(cooldown)+" 秒" if cooling else "长按连击"),anchor.x,anchor.y+40*scale,roundi(20*scale),Color(EDGE if dim else color,alpha),true)
+	elif reason!="":
+		g.mid(title,anchor.x,anchor.y,roundi(TIMER_LABEL_SIZE*scale),Color(g.WHITE,alpha),true)
+		g.mid(reason,anchor.x,anchor.y+22*scale,roundi(15*scale),Color(EDGE,alpha),true)
 	elif active or cooling:
 		var status="生效" if active else "冷却"
+		if active and g.selected==g.D.SWIRE and i==3:status="再按投掷"
+		if active and g.selected==g.D.LIN and i==1:status="再按关闭"
+		if active and g.sui!=null and g.sui.cancellable(i-1):status="再按收回"
+		if stocks>0:status="充能"
+		if auto_cast:status="自动"
 		g.mid(title,anchor.x,anchor.y-14*scale,roundi(TIMER_LABEL_SIZE*scale),Color(color,alpha),true)
 		g.mid(time_text(duration if active else cooldown),anchor.x,anchor.y+11*scale,roundi(25*scale),Color(g.WHITE,alpha),true)
 		g.mid(status,anchor.x,anchor.y+29*scale,roundi(14*scale),Color(color if active else EDGE,alpha),true)
+	elif auto_cast:
+		g.mid(title,anchor.x,anchor.y,roundi(TIMER_LABEL_SIZE*scale),Color(color,alpha),true)
+		g.mid("自动",anchor.x,anchor.y+22*scale,roundi(15*scale),Color(EDGE,alpha),true)
 	else:
 		g.mid(title,anchor.x,anchor.y+8*scale,roundi(READY_SIZE*scale),Color(g.WHITE,alpha*(0.55 if locked else 1.0)),true)
 
@@ -175,7 +203,7 @@ static func help(g):
 		["移动","拖动左下摇杆，松手停止"],
 		["战斗","长按普攻自动瞄准并连续攻击，轻触技能一、技能二或技能三"],
 		["闪避","轻触闪避，沿移动方向冲刺一个身位"],
-		["互动","靠近后轻触舱门、宝箱、商品或出口"],
+		["互动","靠近后轻触舱门、宝箱、商品或出口，轻触坎诺特刷新藏品"],
 		["暂停","轻触右上角的地图或暂停键"]
 	]
 	for i in rows.size():

@@ -4,6 +4,7 @@ extends RefCounted
 const VIOLET = Color("cf86ff")
 const ICE = Color("95edff")
 const FLAME = Color("ff672e")
+const Patriot=preload("res://scripts/patriot.gd")
 
 # Twelve equal rows span the arena. The two omitted neighbours form
 # one continuous passage, fixed from the first warning frame.
@@ -33,6 +34,11 @@ static func tick_rain(g,dt):
 			var p=Vector2(wave.x,g.FIELD.position.y+(row+0.5)*wave.width)
 			g.projectile(p,Vector2.RIGHT,RAIN_SPEED,15,false,FLAME,wave.width/2.0)
 			g.bullets.back().style="fire"
+			if g.tracks_attacker():
+				for enemy in g.enemies:
+					if enemy.boss==6:
+						g.bullets.back().attacker=enemy
+						break
 			g.add_effect("burst",p,FLAME,25,0.22)
 		g.sound("boom",-13)
 		return
@@ -118,6 +124,7 @@ static func attack(g,e):
 				var spot=g.player+Vector2.from_angle(j*TAU/3+angle)*(0 if j==0 else 142)
 				mark(g,g.clamp_pos(spot,22),66,1.26,11,"ice")
 		5:
+			if Patriot.special(g,e,n,hard,dir):return
 			if hard and n%2==1:
 				# Show a fixed line, then throw along that line without retargeting.
 				mark(g,g.player,16,0.68,17,"直投")
@@ -152,6 +159,10 @@ static func attack(g,e):
 static func resolve(g,w):
 	var kind=w.get("type","")
 	var impact=w.p
+	if kind==Patriot.RING:
+		Patriot.fire_ring(g,w)
+		return
+	if kind==Patriot.CROSS:Patriot.fire_cross(g,w)
 	if kind=="直投":
 		g.projectile(w.source,w.dir,670,w.power,false,g.GOLD,13)
 		g.bullets.back().style="javelin"
@@ -177,7 +188,7 @@ static func resolve(g,w):
 	var reach=w.r if kind=="虫爆" else w.r+9
 	var is_explosion=not burning and kind!="ice"
 	if impact.distance_to(g.player)<=reach:
-		var vulnerable=g.hurt(w.power,w.ice,burning,is_explosion)
+		var vulnerable=g.hurt(w.power,w.ice,burning,is_explosion,w.get("attacker"))
 		if vulnerable and kind=="破甲" and not g.rstats.get("fire_blast_ward",false):
 			g.armor_wait=maxf(5.0,g.armor_wait)
 			g.add_effect("skill",g.player+Vector2.UP*64,g.GOLD,17,0.9,"护甲停充 5s")
@@ -189,6 +200,7 @@ static func resolve(g,w):
 		g.mon_hurt(mon_raw)
 	var color=ICE if w.ice else (FLAME if kind in ["引燃","灼息","C4","虫爆"] else g.RED)
 	g.add_effect("ring",impact,color,w.r,0.31)
-	if kind=="震地":g.add_effect("quake",impact,g.GOLD,w.r,0.5)
+	if kind in ["震地",Patriot.CROSS]:g.add_effect("quake",impact,g.GOLD,w.r,0.5)
 	elif kind not in ["ice","灼息","引燃","投枪","虫爆"]:g.add_effect("beam",impact,color,38,0.3)
-	g.sound("boom",-15)
+	# Several outer points of the cross detonate on the same beat.
+	if kind!=Patriot.CROSS or w.center:g.sound("boom",-15)

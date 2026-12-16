@@ -14,14 +14,20 @@ const ARMOR_DELAY = 3.0
 const ARMOR_STEP = 1.25
 const ENEMY_HP_SCALE = 2.0
 const ENEMY_DEFENSE_SCALE = 1.5
+const ELITE_HP_SCALE = 1.65*1.30
 const SPIRIT_DURATION = 10.0
 const SPIRIT_INTERVAL = 1.0
 const SPIRIT_ORBS = 8
 const SPIRIT_GAP = 0.105
 
 const Leaders=preload("res://scripts/leaders.gd")
+const Sui=preload("res://scripts/sui_roster.gd")
+var sui=null
 var exusiai=preload("res://scripts/exusiai.gd").new()
 var texas=preload("res://scripts/texas.gd").new()
+var hoshi=preload("res://scripts/hoshiguma.gd").new()
+var swire=preload("res://scripts/swire.gd").new()
+var lin=preload("res://scripts/lin.gd").new()
 
 func enemy_resistance(base:float) -> float:
 	# As in damage_to(), 1.0 is neutral and only the excess is Arts resistance.
@@ -34,7 +40,7 @@ func spawn(pos,kind,boss=-1,skin=-1):
 	var defense = [1,2,1,6,1,2][kind]+depth*0.18
 	var resistance = [1.03,1.08,1.14,1.02,1.17,1.12][kind]+depth*0.009
 	if elite:
-		life *= 1.65
+		life *= ELITE_HP_SCALE
 		radius = 23
 		defense += 1.5
 		resistance += 0.05
@@ -53,7 +59,7 @@ func spawn(pos,kind,boss=-1,skin=-1):
 	enemies.append({"p":pos,"skin":maxi(0,skin if skin>=0 else D.ARCHETYPES[zone].find(kind)),
 		"pose":0.0,"second":false,"charged":false,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
 		"cd":rng.randf_range(0.75,1.55),"flash":0.0,"push":Vector2.ZERO,
-		"defense":defense,"resistance":resistance,"stun":0.0,"silence":0.0,"arts_down":0.0,
+		"defense":defense,"resistance":resistance,"stun":0.0,"silence":0.0,"arts_down":0.0,"slow":0.0,
 		"step":0,"face":-1,"walk":false,"phase":rng.randf()*6.28})
 
 func nearest(pos):
@@ -75,7 +81,7 @@ func ctrl_scale() -> float:
 func mon_max_hp() -> int:
 	return maxi(1,roundi(D.MON_HP*maxf(0.35,1.0+float(rstats.get("summon",0.0)))))
 
-func damage_to(e,amount,kind):
+func damage_to(e,amount,kind,arts_ignore=0.0):
 	var mult=1.0
 	match kind:
 		Damage.PHYSICAL:mult=maxf(0.25,1.0+float(rstats.get("phys_dmg",0.0)))
@@ -83,7 +89,8 @@ func damage_to(e,amount,kind):
 		Damage.TRUE:mult=maxf(0.25,1.0+float(rstats.get("true_dmg",0.0)))
 	if room.get("kind","")=="elite" or e.get("boss",-1)>=0:
 		mult*=maxf(0.25,1.0+float(rstats.get("elite_dmg",0.0)))
-	if e.get("stun",0.0)>0 or e.get("silence",0.0)>0 or e.get("arts_down",0.0)>0:
+	if (e.get("slow",0.0)>0 or e.get("stun",0.0)>0 or e.get("silence",0.0)>0
+			or e.get("arts_down",0.0)>0 or e.get("bind",0)>0 or e.get("go_slow",0)>0):
 		mult*=maxf(0.25,1.0+float(rstats.get("ctrl_dmg",0.0)))
 	if armor>0 or shield:
 		mult*=maxf(0.25,1.0+float(rstats.get("armor_dmg",0.0)))
@@ -94,29 +101,42 @@ func damage_to(e,amount,kind):
 		Damage.ARTS:
 			# 1.0 is the neutral damage multiplier, only the excess is resistance.
 			if e.get("arts_down",0.0)>0:remaining*=0.70
-			return amount/(1.0+(e.resistance-1.0)*remaining)
+			return amount/(1.0+(e.resistance-1.0)*remaining*(1.0-arts_ignore))
 	return amount
 
-func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
+func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignore=0.0,final_scale=1.0):
 	if e.hp<=0:return
 	# Apply on hit before checking deaths, including a lethal first hit.
 	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0*ctrl_scale()
-	var value=damage_to(e,amount,kind)
+	var value=damage_to(e,amount,kind,arts_ignore)*final_scale
 	e.hp-=value
 	Leaders.change_phase(self,e)
 	e.flash=0.115
 	if knock>0:
 		e.push=player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
+	var cutting=selected==D.HOSHIGUMA and final_scale<1.0
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
 	if selected==D.EXUSIAI:p=exusiai.number_pos(e,run_time)
+	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG]:p=sui.number_pos(e,run_time)
+	elif cutting:
+		# Alternate short-lived labels. Keep each cut visible without a
+		# solid column of numbers over the target and incoming shots.
+		var side=1 if e.p.x>=player.x else -1
+		var slot=(e.get("cut_slot",0)+1)%3 if run_time-e.get("cut_at",-1.0)<0.23 else 0
+		e.cut_slot=slot
+		e.cut_at=run_time
+		p=e.p+Vector2([4,24,-16][slot]*side,-50)
 	if e.stun>0:p.x+=58 if e.p.x>=player.x else -58
-	add_effect("num",p,HIT_COLORS[kind],16,0.48,str(roundi(value)))
+	add_effect("num",p,HIT_COLORS[kind],14 if cutting else 16,0.29 if cutting else 0.48,str(roundi(value)))
 	if e.hp<=0:
 		kills+=1
+		if selected==D.SWIRE:swire.earn()
+		if sui!=null:sui.on_kill(self)
 		var kh=float(rstats.get("kill_haste",0.0))
 		if kh>0:
 			for si in 3:
 				if buffs[si]<=0:skill_cd[si]=maxf(0.0,skill_cd[si]-kh)
+			if sui!=null:sui.refill(self)
 		# Slot 4 is an explosive slug only in the Outskirts and Underground.
 		if zone in [1,3] and e.boss<0 and e.skin==4 and e.silence<=0:
 			Leaders.mark(self,e.p,D.BODY*3,2.0,12,"虫爆",zone==3)
@@ -126,14 +146,17 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0):
 func action_locked():
 	return boss_intro>0 or freeze_left>0 or player_stun>0
 
+func resist_scale():
+	return 0.5 if selected==D.NIAN and buffs[2]>0 else 1.0
+
 # Only a direct hit that passes the guard can apply a status. Projectile
 # power still scales damage to Mon3tr, while operators use the theme tier.
-func hurt(_raw,ice=false,fire=false,explosion=false) -> bool:
+func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 	if dash_time>0 or hurt_time>0 or hp<=0 or boss_intro>0:return false
 	if fire and rstats.get("fire_blast_ward",false):
 		add_effect("num",player-Vector2(0,58),GOLD,17,0.48,"免疫火焰")
 		return false
-	hurt_time=0.85
+	hurt_time=D.HIT_GRACE[selected]
 	if shield:
 		shield=false
 		add_effect("ring",player,WHITE,96,0.34)
@@ -146,17 +169,26 @@ func hurt(_raw,ice=false,fire=false,explosion=false) -> bool:
 	if explosion and rstats.get("fire_blast_ward",false):
 		loss=maxi(1,roundi(base_loss*(1.0-D.Relics.BLAST_REDUCTION)))
 		keep_armor_timer=(base_loss==1)
+	if selected==D.HOSHIGUMA:
+		if hoshi.intercept(self,attacker):return false
+		if buffs[0]>0:loss=maxi(1,loss-1)
+	if selected==D.LIN:
+		loss=lin.absorb(self,loss)
+		if loss==0:return false
+	if sui!=null:
+		loss=sui.defend(self,loss,attacker)
+		if loss==0:return false
 	take_points(loss,keep_armor_timer)
 	if ice and freeze_left<=0 and not rstats.get("frost_immune",false):
 		if chill_left>0:
 			chill_left=0.0
-			freeze_left=FREEZE_DURATION
+			freeze_left=FREEZE_DURATION*resist_scale()
 			motion.reset()
 			end_sequence()
 			add_effect("burst",player+Vector2.UP*23,Leaders.ICE,58,0.3)
 		else:
-			chill_left=5.0
-			slow_time=1.5
+			chill_left=5.0*resist_scale()
+			slow_time=1.5*resist_scale()
 	if fire and not rstats.get("fire_blast_ward",false):
 		if burn_left<=0:burn_tick=2.0
 		burn_left=4.0
@@ -207,6 +239,13 @@ func attack_power():
 	if selected==D.TEXAS:
 		if buffs[0]>0:bonus+=0.70
 		if buffs[1]>0:bonus+=0.50
+	if selected==D.HOSHIGUMA:
+		if buffs[0]>0:bonus+=0.40
+		if buffs[2]>0:bonus+=1.00
+	if selected==D.LIN:
+		if buffs[0]>0:bonus+=0.60
+		if buffs[2]>0:bonus+=0.95
+	if sui!=null:bonus+=sui.power_bonus(self)
 	var atk_pct=stats[0]+floori(coins/5.0)*float(rstats.get("coin_atk",0.0))
 	if hp*2<=max_hp:atk_pct+=float(rstats.get("low_hp_atk",0.0))
 	return hero[7]*maxf(0.25,1.0+atk_pct)*(1.0+bonus)
@@ -218,6 +257,11 @@ func attack_rate():
 	if selected==2:
 		if buffs[0]>0:rate+=0.20
 		if buffs[1]>0:rate+=SYNERGY_HASTE
+	if selected==D.HOSHIGUMA and buffs[2]>0:return maxf(0.35,rate+0.40)*hoshi.CUTS
+	if selected==D.LIN:
+		if buffs[1]>0:rate+=0.60
+		if buffs[0]>0:rate/=1.35
+	if sui!=null:rate=sui.rate(self,rate)
 	return maxf(0.35,rate)
 
 func spell_type():
@@ -249,8 +293,11 @@ func in_slash(p,radius):
 func spirit_active() -> bool:
 	return selected==0 and buffs[1]>0
 
+func attack_blocked():
+	return spirit_active() or (sui!=null and sui.blocking(self))
+
 func attack():
-	if action_locked() or spirit_active():return
+	if action_locked() or attack_blocked():return
 	target()
 	attack_time=hero[8]/attack_rate()
 	if selected==D.EXUSIAI:
@@ -260,7 +307,15 @@ func attack():
 		texas.attack(self)
 		return
 	motion.strike(aim,attack_time*0.73)
-	if selected==1:
+	if sui!=null:
+		sui.attack(self)
+	elif selected==D.HOSHIGUMA:
+		hoshi.attack(self)
+	elif selected==D.SWIRE:
+		swire.attack(self)
+	elif selected==D.LIN:
+		lin.attack(self)
+	elif selected==D.CHEN:
 		sound("slash",-14)
 		add_effect("sweep",player,Color.WHITE,BASIC_REACH,motion.duration,"",aim.angle())
 		fx.back().side=signf(aim.x) if absf(aim.x)>0.025 else facing
@@ -303,8 +358,27 @@ func draw_blade():
 			bullets.erase(b)
 	sound("slash")
 
-func cast(idx):
-	if state!="play" or skill_cd[idx]>0 or buffs[idx]>0 or hp<=0 or action_locked():return
+func cast(idx,automated=false):
+	if state!="play" or hp<=0 or action_locked():return
+	if sui!=null and sui.automatic(idx) and not automated:return
+	if buffs[idx]>0:
+		if sui!=null and sui.cancel(self,idx):sound("step")
+		if selected==D.SWIRE and idx==2:swire.cash_out(self)
+		if selected==D.LIN and idx==0:
+			buffs[0]=0.0
+			sound("step")
+		return
+	if skill_cd[idx]>0 and (sui==null or not sui.available(idx)):return
+	if sui!=null:
+		var blocked=sui.reason(self,idx)
+		if blocked!="":
+			toast(blocked)
+			return
+	if selected==D.SWIRE:
+		var reason=swire.reason(self,idx)
+		if reason!="":
+			toast(reason)
+			return
 	var e=nearest(player)
 	if selected==1 and idx==0 and (e==null or e.p.distance_to(player)>SHEATH_REACH+e.r):
 		toast("目标不在鞘击范围内")
@@ -315,15 +389,28 @@ func cast(idx):
 	target()
 	motion.strike(aim,0.28)
 	if selected==0:amiya_cast=1.05
-	skill_cd[idx]=hero[9][idx][1]/haste_scale()
+	if sui!=null:sui.spend(self,idx)
+	else:skill_cd[idx]=hero[9][idx][1]/haste_scale()
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
 	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
+	if sui!=null:
+		sui.cast(self,idx)
+		return
 	if selected==D.EXUSIAI:
 		exusiai.cast(self,idx)
 		return
 	if selected==D.TEXAS:
 		texas.cast(self,idx)
+		return
+	if selected==D.HOSHIGUMA:
+		hoshi.cast(self,idx)
+		return
+	if selected==D.SWIRE:
+		swire.cast(self,idx)
+		return
+	if selected==D.LIN:
+		lin.cast(self,idx)
 		return
 	match selected*3+idx:
 		0:
@@ -392,12 +479,16 @@ func tick_spirit(before,after):
 func end_sequence():
 	exusiai.volleys.clear()
 	texas.reset()
+	swire.stop()
 	ult_count=0
 	slash_target=null
 
 func tick_status(dt):
 	var previous_spirit=buffs[1]
 	var previous_rain=buffs[2]
+	# Armor wait is stored in seconds at the permanent rate. Apply Thorns to
+	# the portion of this step with the buff, including a partly filled bar.
+	var armor_elapsed=dt+minf(dt,buffs[1])*thorns_regen_bonus()
 	for i in 3:
 		# Only the part of this step after the active window counts as cooldown.
 		var elapsed=maxf(0.0,dt-buffs[i])
@@ -405,6 +496,12 @@ func tick_status(dt):
 		if skill_cd[i]<0.00001:skill_cd[i]=0.0
 		buffs[i]-=dt
 		if buffs[i]<0.00001:buffs[i]=0.0
+	if selected==D.HOSHIGUMA and buffs[1]<=0:hoshi.guards=0
+	if selected==D.SWIRE and previous_rain>0:
+		swire.income(minf(dt,previous_rain))
+		if buffs[2]<=0 and not action_locked():
+			swire.cash_out(self)
+	if selected==D.LIN:lin.tick(self,dt)
 	if selected==0 and previous_spirit>0:
 		tick_spirit(previous_spirit,buffs[1])
 	if selected==D.TEXAS and previous_rain>0:
@@ -417,10 +514,10 @@ func tick_status(dt):
 			freeze_left=0.0
 			add_effect("thaw",player+Vector2.UP*22,Leaders.ICE,72,0.42)
 	if armor<max_armor:
-		armor_wait-=dt
-		if armor_wait<=0:
+		armor_wait-=armor_elapsed
+		if armor_wait<=0.00001:
 			armor+=1
-			armor_wait=ARMOR_STEP/armor_regen_scale() if armor<max_armor else 0.0
+			armor_wait=ARMOR_STEP/armor_relic_scale() if armor<max_armor else 0.0
 			add_effect("ring",player,Color.SKY_BLUE,36,0.19)
 
 	# Keep the tick cadence across refreshes. Include the final tick at 4 s.
@@ -437,10 +534,12 @@ func tick_status(dt):
 			if burn_left<=0.00001:
 				burn_left=0.0
 				burn_tick=0.0
+	if sui!=null:sui.tick(self,dt)
 
 func special_tick(dt):
 	if selected==D.EXUSIAI:exusiai.tick(self,dt)
 	if selected==D.TEXAS:texas.tick_combo(self,dt)
+	if selected==D.SWIRE:swire.tick(self,dt)
 	if ult_count>0:
 		ult_wait-=dt
 		if ult_wait<=0:
@@ -521,10 +620,24 @@ func spiral(e,count,angle,velocity,color=RED):
 	for i in count:
 		projectile(e.p,Vector2.from_angle(angle+i*TAU/count),velocity,10,false,color,7)
 
+# Keep the original attacker through fans, delayed impacts and phase changes.
+func tracks_attacker():
+	return selected in [D.HOSHIGUMA,D.NIAN,D.YU]
+
+func tag_attack(e,first_shot,first_warning):
+	if e==null or not tracks_attacker():return
+	for i in range(first_shot,bullets.size()):bullets[i].attacker=e
+	for i in range(first_warning,warnings.size()):warnings[i].attacker=e
+
 func boss_attack(e):
+	var first_shot=bullets.size()
+	var first_warning=warnings.size()
 	Leaders.attack(self,e)
+	tag_attack(e,first_shot,first_warning)
 
 func foe_attack(e):
+	var first_shot=bullets.size()
+	var first_warning=warnings.size()
 	e.pose=0.21
 	var elite=room.kind=="elite"
 	e.cd=rng.randf_range(1.8,2.4)*(0.86 if elite else 1.0)/(1.0+0.005*depth)
@@ -548,6 +661,7 @@ func foe_attack(e):
 					ally.hp=minf(ally.max,ally.hp+ally.max*0.05)
 					add_effect("ring",ally.p,MINT,38,0.32)
 			fan(e,3+extra,0.29,194,7)
+	tag_attack(e,first_shot,first_warning)
 	sound("bolt",-21)
 
 func foes_tick(dt):
@@ -555,7 +669,7 @@ func foes_tick(dt):
 		if e.hp <= 0:
 			continue
 		e.pose=maxf(0,e.pose-dt)
-		for key in ["silence","arts_down"]:
+		for key in ["silence","arts_down","slow"]:
 			if e[key]>0:
 				e[key]-=dt
 				if e[key]<0.00001:e[key]=0.0
@@ -580,6 +694,8 @@ func foes_tick(dt):
 		if boss:
 			velocity = (54 if not e.second else 106) if e.boss==5 else 78+zone*6
 			desired = [231,118,322,306,231,30,175][e.boss]
+		if e.slow>0:velocity*=0.20
+		if e.get("go_slow",0)>0:velocity*=0.50
 		var move = dir if dist>desired else dir.orthogonal()*0.47*sin(clock+e.phase)
 		if dist<desired*0.65:
 			move -= dir*0.62
@@ -591,7 +707,7 @@ func foes_tick(dt):
 				boss_attack(e)
 			elif e.kind not in [0,3] or dist<150:
 				foe_attack(e)
-		if e.boss==5 and warnings.any(func(w):return w.get("type","")=="直投"):
+		if e.get("bind",0)>0 or (e.boss==5 and warnings.any(func(w):return w.get("type","") in ["直投",Leaders.Patriot.RING])):
 			move=Vector2.ZERO
 			e.push=Vector2.ZERO
 		e.walk = move.length()>0.3
@@ -603,7 +719,7 @@ func foes_tick(dt):
 		if not mon.is_empty() and mon.p.distance_to(e.p)<e.r+24:
 			mon_hurt(12 if boss else 8)
 		if dist<e.r+17 and rain.is_empty():
-			hurt(12 if boss else 8,e.boss==4,e.boss==6)
+			hurt(12 if boss else 8,e.boss==4,e.boss==6,false,e)
 
 func break_box(pos):
 	if pos not in crates:return
@@ -627,9 +743,9 @@ func box_reward(pos,roll):
 func straight_impact(b,from):
 	var point=Geometry2D.get_closest_point_to_segment(player,from,b.p)
 	if dash_time<=0 and point.distance_to(player)<=14+b.r:
-		if hurt(b.power):
+		if hurt(b.power,false,false,false,b.get("attacker")):
 			knockback=b.v.normalized()*1370
-			player_stun=2.0
+			player_stun=2.0*resist_scale()
 			motion.reset()
 			end_sequence()
 		add_effect("burst",point,RED,60,0.31)
@@ -643,6 +759,10 @@ func straight_impact(b,from):
 	return false
 
 func hazards_tick(dt,player_from=player):
+	# While parrying, the visible edge follows the same moving origin.
+	# The fading trail stays behind once the release ends.
+	if motion.guard_arc!=null and dash_time<=0:
+		motion.guard_arc.trail.p=player
 	for effect in fx:
 		if dash_time<=0 and not rstats.get("frost_immune",false) and effect.kind=="frost" and effect.p.distance_to(player)<effect.size:
 			slow_time=maxf(slow_time,0.28)
@@ -653,7 +773,10 @@ func hazards_tick(dt,player_from=player):
 		w.time-=dt
 		if w.get("type","")=="C4" and w.time>1.05:w.p=clamp_pos(player+w.offset,12)
 		if w.time<=0.00001:
+			var first_shot=bullets.size()
+			var first_warning=warnings.size()
 			Leaders.resolve(self,w)
+			tag_attack(w.get("attacker"),first_shot,first_warning)
 			warnings.erase(w)
 	for i in range(active_bullets-1,-1,-1):
 		var b=bullets[i]
@@ -675,29 +798,42 @@ func hazards_tick(dt,player_from=player):
 			if exusiai.impact(self,b,previous) or b.life<=0 or not FIELD.grow(12).has_point(b.p):
 				bullets.remove_at(i)
 			continue
+		if motion.guard_arc!=null and motion.guard_arc.parry(self,b,previous,player_from):
+			bullets.remove_at(i)
+			continue
 		if b.style=="javelin":
 			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
 			continue
 		if b.life<=0 or not FIELD.grow(12).has_point(b.p):
 			bullets.remove_at(i)
 			continue
+		if selected in [D.SHU,D.YU] and sui.parry(self,b,previous,player_from):
+			bullets.remove_at(i)
+			continue
+		if selected==D.YU and sui.intercept(self,b,previous):
+			bullets.remove_at(i)
+			continue
 		for c in crates:
 			if c.distance_to(b.p)<24+b.r:
 				break_box(c)
+				if b.style=="ink_drop":sui.impact(self,b,b.p)
+				elif b.style=="go_stone":add_effect("go_impact",b.p,b.color,25,0.25,"",b.v.angle())
 				b.life=0
 				break
 		if b.life>0:
 			if b.ally:
 				for e in enemies:
 					if e.hp>0 and e.p.distance_to(b.p)<e.r+b.r:
-						strike(e,b.power,b.kind)
-						add_effect("burst",b.p,b.color,24,0.21)
+						if b.style=="ink_drop":sui.impact(self,b,b.p)
+						else:
+							strike(e,b.power,b.kind)
+							add_effect("go_impact" if b.style=="go_stone" else "burst",b.p,b.color,24,0.21,"",b.v.angle())
 						b.life=0
 						break
 			elif not mon.is_empty() and mon.p.distance_to(b.p)<22+b.r:
 				mon_hurt(b.power)
 				b.life=0
 			elif dash_time<=0 and player.distance_to(b.p)<14+b.r:
-				hurt(b.power,b.style=="ice",b.style=="fire")
+				hurt(b.power,b.style=="ice",b.style=="fire",false,b.get("attacker"))
 				b.life=0
 		if b.life<=0:bullets.remove_at(i)

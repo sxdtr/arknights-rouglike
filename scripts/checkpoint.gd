@@ -6,8 +6,13 @@ const FIELDS = ["selected","depth","hp","max_hp","coins","kills","inventory","st
 	"armor","max_armor","armor_wait","shield","buffs","skill_cd","attack_time",
 	"mon","run_time","aim","facing"]
 const D = preload("res://scripts/data.gd")
+const Sui=preload("res://scripts/sui_roster.gd")
+const Hoshi=preload("res://scripts/hoshiguma.gd")
+const Swire=preload("res://scripts/swire.gd")
+const Lin=preload("res://scripts/lin.gd")
 const VERSION = 2
 const OLD_THEME_LENGTH = 5
+const OLD_SWIRE_INTERVAL = 3.0
 var path := ""
 var data := {}
 var failed := false
@@ -45,12 +50,24 @@ func valid(s):
 	if not cooldown is float or not is_finite(cooldown) or cooldown<0.0:return false
 	var rev=s.get("revive_used",0)
 	if not rev is int or rev<0:return false
+	# Old slots predate these operators. Absent values keep their starting state.
+	var guards=s.get("guards",0)
+	var tokens=s.get("tokens",0)
+	var credit=s.get("income_left",0.0)
+	var interval=s.get("income_interval",OLD_SWIRE_INTERVAL)
+	var glass=s.get("wall_wait",0.0)
+	if not guards is int or guards<0 or guards>Hoshi.GUARDS:return false
+	if not tokens is int or tokens<0 or tokens>Swire.CAP:return false
+	if not interval is float or interval not in [OLD_SWIRE_INTERVAL,Swire.INCOME]:return false
+	if not credit is float or not is_finite(credit) or credit<0 or credit>interval:return false
+	if not glass is float or not is_finite(glass) or glass<0 or glass>Lin.RECOVERY:return false
 	if not s.depth is int or s.depth<1 or s.depth>D.total_floors():return false
 	if not s.inventory is Array or not s.mon is Dictionary:return false
 	for item_id in s.inventory:
 		if not item_id is int or item_id<0 or item_id>=D.ITEMS.size():return false
 	for key in ["stats","buffs","skill_cd"]:
 		if not s[key] is Array or s[key].size()!=(8 if key=="stats" else 3):return false
+	if not Sui.valid(s):return false
 	return s.hp>0 and s.hp<=s.max_hp and s.armor>=0 and s.armor<=s.max_armor
 
 func checksum(payload):
@@ -62,6 +79,14 @@ func checksum(payload):
 func capture(game):
 	if path.is_empty():return
 	var record = {"version":VERSION, "rng":game.rng.state, "dash_cd":game.dash_cd, "revive_used":game.revive_used}
+	match game.selected:
+		D.HOSHIGUMA:record.guards=game.hoshi.guards
+		D.SWIRE:
+			record.tokens=game.swire.tokens
+			record.income_left=game.swire.income_left
+			record.income_interval=Swire.INCOME
+		D.LIN:record.wall_wait=game.lin.wall_wait
+	if game.sui!=null:record.sui=game.sui.snapshot()
 	for key in FIELDS:record[key]=game.get(key)
 	data=record.duplicate(true)
 	var payload=var_to_bytes(record)
@@ -78,8 +103,18 @@ func capture(game):
 func restore(game):
 	var copy=data.duplicate(true)
 	for key in FIELDS:game.set(key,copy[key])
+	game.hoshi.guards=copy.get("guards",0)
+	game.swire.reset()
+	game.swire.tokens=copy.get("tokens",Swire.START)
+	# Pre-0.18.2 saves only stored seconds. Keep the fraction left on the tick.
+	if copy.has("income_left"):
+		var interval=copy.get("income_interval",OLD_SWIRE_INTERVAL)
+		game.swire.income_left=copy.income_left*(Swire.INCOME/interval)
+	game.lin.wall_wait=copy.get("wall_wait",0.0)
 	game.dash_cd=copy.get("dash_cd",0.0)
 	game.revive_used=copy.get("revive_used",0)
+	game.sui=Sui.create(game.selected)
+	if game.sui!=null:game.sui.load_snapshot(copy.sui)
 	game.rebuild_relics()
 	game.hp=mini(copy.hp, game.max_hp)
 	game.armor=mini(copy.armor, game.max_armor)

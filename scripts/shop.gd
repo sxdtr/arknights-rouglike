@@ -5,11 +5,18 @@ const MEDKIT=-1
 const SOLD=-2
 const REACH=74.0
 const COUNTER=Vector2(640,320)
+const MERCHANT_HIT=Rect2(548,234,184,165)
+const ACTION=Rect2(842,163,128,37)
+const REFRESH=-2
 # World anchors shared by the floor display, proximity hint and purchase.
 const SLOTS=[
 	Vector2(410,325),Vector2(875,325),
 	Vector2(410,476),Vector2(565,476),Vector2(720,476),Vector2(875,476)
 ]
+
+static func near_merchant(g) -> bool:
+	# Keep the counter's reach separate from both lower displays.
+	return g.room.kind=="shop" and g.player.distance_squared_to(COUNTER)<=98*98
 
 static func nearest_slot(g) -> int:
 	if g.room.kind!="shop":return -1
@@ -31,9 +38,14 @@ static func draw_room(g):
 	var h=136+roundf(1.4*sin(time*2.3))
 	var size=Vector2(roundf(h*MERCHANT.get_width()/MERCHANT.get_height()),h)
 	g.draw_texture_rect(MERCHANT,Rect2((foot-Vector2(size.x/2,h-5)).round(),size),false)
-	g.plate(Rect2(592,370,96,25),Color("091323ed"),5)
-	g.mid("坎诺特",640,388,15,g.WHITE,true)
-	for dx in [-37,37]:g.diamond(Vector2(640+dx,382),3,g.GOLD,true)
+	if not near_merchant(g):
+		var fee=g.refresh_price()
+		g.plate(Rect2(548,370,184,28),Color("091323ed"),5)
+		g.mid("坎诺特",586,390,16,g.WHITE,true)
+		g.rect(620,378,1,13,Color("465468"))
+		g.mid("刷新",648,390,15,g.GOLD,true)
+		g.diamond(Vector2(680,384),6,g.GOLD,true)
+		g.mid(str(fee),706,390,16,g.GOLD if g.coins>=fee else Color("ff9384"),true)
 	for slot in g.room.stock.size():
 		draw_lot(g,slot,slot==focus,time)
 
@@ -72,37 +84,50 @@ static func draw_lot(g,slot,active,time):
 		var tip=at+Vector2.UP*(50+roundf(sin(time*5)*2))
 		g.draw_polyline(PackedVector2Array([tip+Vector2(-7,-6),tip,tip+Vector2(7,-6)]),g.WHITE,3)
 
-static func draw_hint(g):
+static func focus(g) -> int:
+	if near_merchant(g):return REFRESH
 	var slot=nearest_slot(g)
-	if slot<0:
-		if g.player.distance_to(COUNTER)<102:
-			g.plate(Rect2(481,184,318,38),Color("08121ff2"),8)
-			g.mid("走近后轻触商品购买" if g.touch.enabled else "走近商品查看详情，按 E 购买",640,209,17,g.WHITE,true)
-		return
-	var id=g.room.stock[slot]
-	if id==SOLD:return
-	var med=id==MEDKIT
-	var price=g.shop_price(slot)
-	var color=g.MINT if med else g.D.item_color(id)
-	var title="急救包" if med else g.D.ITEMS[id][0]
-	var desc="恢复 2 点生命，不超过生命上限" if med else g.D.ITEMS[id][1]
-	var tier="补给" if med else g.D.TIER_NAMES[g.D.item_tier(id)]
+	return slot if slot>=0 and g.room.stock[slot]!=SOLD else -1
+
+static func draw_hint(g):
+	var target=focus(g)
+	if target==-1:return
+	var refresh=target==REFRESH
+	var price=g.refresh_price() if refresh else g.shop_price(target)
+	var color=g.GOLD
+	var full=false
 	var y=130
 	var panel=Rect2(303,y,674,76)
+	if not refresh:
+		var item=g.room.stock[target]
+		color=g.MINT if item==MEDKIT else g.D.item_color(item)
+		full=item==MEDKIT and g.hp>=g.max_hp
 	g.plate(panel.grow(1),Color(color,0.80),11)
 	g.plate(panel,Color("08121ff7"),10)
 	g.rect(304,y+1,5,61,color)
-	g.shop_icon(id,Vector2(350,y+38),52)
-	g.rect(394,y+11,50,23,Color(color,0.17))
-	g.mid(tier,419,y+28,15,color,true)
-	g.label(title,455,y+30,20,g.WHITE,true,367)
-	g.fit_mid(desc,609,y+60,16,12,433,Color("d8e2ed"),false)
+	if refresh:
+		var icon_size=Vector2(60*MERCHANT.get_width()/float(MERCHANT.get_height()),60)
+		g.draw_texture_rect(MERCHANT,Rect2(Vector2(350,y+38)-icon_size/2,icon_size),false)
+		g.label("坎诺特",394,y+30,20,color,true)
+		g.label("刷新全部藏品",472,y+30,17,g.WHITE,true)
+		g.label("每次费用 +1 金币",394,y+59,16,Color("d8e2ed"))
+	else:
+		var id=g.room.stock[target]
+		var med=id==MEDKIT
+		var title="急救包" if med else g.D.ITEMS[id][0]
+		var desc="恢复 2 点生命，不超过生命上限" if med else g.D.ITEMS[id][1]
+		var tier="补给" if med else g.D.TIER_NAMES[g.D.item_tier(id)]
+		g.shop_icon(id,Vector2(350,y+38),52)
+		g.rect(394,y+11,50,23,Color(color,0.17))
+		g.mid(tier,419,y+28,15,color,true)
+		g.label(title,455,y+30,20,g.WHITE,true,367)
+		g.fit_mid(desc,609,y+60,16,12,433,Color("d8e2ed"),false)
 	g.rect(834,y+10,1,56,Color("465468"))
-	var full=med and g.hp>=g.max_hp
 	var ok=not full and g.coins>=price
-	g.diamond(Vector2(877,y+24),7,g.GOLD,true)
-	g.mid("%d 金币"%price,918,y+30,17,g.GOLD,true)
-	var buy="轻触商品" if g.touch.enabled else "E   购买"
-	var action=buy if ok else ("生命已满" if full else "金币不足")
-	g.plate(Rect2(849,y+39,113,27),color if ok else Color("392431"),5)
-	g.mid(action,905,y+59,16,g.INK if ok else Color("ffaaa2"),true)
+	g.diamond(Vector2(872,y+18),7,g.GOLD,true)
+	g.mid("%d 金币"%price,918,y+24,17,g.GOLD,true)
+	var action="点击购买" if g.touch.enabled else "E   购买"
+	if refresh:action="点击刷新" if g.touch.enabled else "E   刷新"
+	if not ok:action="生命已满" if full else "金币不足"
+	g.plate(ACTION,color if ok else Color("392431"),6)
+	g.mid(action,ACTION.get_center().x,ACTION.get_center().y+7,18,g.INK if ok else Color("ffaaa2"),true)

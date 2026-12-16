@@ -20,8 +20,8 @@ const TOP=94.0
 const DESIGN=Vector2(1280,720)
 # Verified non-overlapping positions even with every control at 150%.
 # Only needed when projecting a crowded layout onto a different screen.
-const SPACIOUS=[Vector2(1050,554),Vector2(800,615),Vector2(930,190),
-	Vector2(1165,202),Vector2(700,225),Vector2(230,554)]
+const SPACIOUS=[Vector2(1050,554),Vector2(800,615),Vector2(1020,246),
+	Vector2(1178,182),Vector2(700,225),Vector2(230,554)]
 var margin:=Vector2.ZERO
 var pad:=Vector2.ZERO
 var bounds:=Rect2(0,TOP,1280,720-TOP)
@@ -32,6 +32,14 @@ var anchors:Array=[]
 var points:Array=CENTERS+[STICK]
 var deck_point:=DECK_STICK
 var protected_points:Array=[]
+var deck_targets=[DECK_DOOR]
+
+func _init():
+	# A single deck layout must leave every hall's visible guides tappable.
+	for id in Halls.ROOMS:
+		for side in Halls.ROOMS[id].links:
+			var box=Halls.guide_rect(side,id)
+			if box not in deck_targets:deck_targets.append(box)
 
 func set_targets(targets:Array):
 	reserved=targets
@@ -122,7 +130,7 @@ func bounded(i:int,p:Vector2,deck=false) -> Vector2:
 func available(i:int,p:Vector2,taken:Array,deck=false) -> bool:
 	var r=hit_radius(i,deck)
 	if deck:
-		for box in [Halls.guide_rect(-1),Halls.guide_rect(1),DECK_DOOR]:
+		for box in deck_targets:
 			if p.distance_to(p.clamp(box.position,box.end))<r+1:return false
 		return true
 	# Leave a central touch target at every door, shop item and interactable.

@@ -191,8 +191,8 @@ func draw_operator_card():
 		g.draw_line(Vector2(351+i*10,160),Vector2(357+i*10,149),Color(col,0.82),4)
 	var id=g.hero[4]
 	var src=g.ART[id]
-	var w=486.0*src.size.x/src.size.y
-	g.draw_texture_rect_region(g.portraits[id],Rect2(223-w/2,138,w,486),src)
+	var size=src.size*minf(486.0/src.size.y,364.0/src.size.x)
+	g.draw_texture_rect_region(g.portraits[id],Rect2(Vector2(223,381)-size/2,size),src)
 	g.rect(50,626,346,1,Color(col,0.4))
 	g.rect(50,626,53,3,col)
 	g.label(g.hero[0],57,664,26,g.PAPER,true)

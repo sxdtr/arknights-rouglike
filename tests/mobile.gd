@@ -42,6 +42,8 @@ func layout():
 	check(not Input.is_emulating_mouse_from_touch(),"no synthetic mouse clicks")
 	check(HUD.ACTION_LABELS==["普攻","技能一","技能二","技能三","闪避"],"mobile action labels in input order")
 	var ui_font=preload("res://art/fonts/NotoSansSC-UI.ttf")
+	for c in "点击购买刷新全部件藏品急救包不变本层已次每费用金币不足宝箱藏品选择一件带走精英房已肃清请先靠近坎诺特":
+		check(ui_font.has_char(c.unicode_at(0)),"shop and reward glyph "+c)
 	for i in T.KEYS.size():
 		var title=HUD.ACTION_LABELS[i]
 		for c in title:check(ui_font.has_char(c.unicode_at(0)),"bundled label glyph "+c)
@@ -98,6 +100,41 @@ func lobby():
 	simulated.position=Vector2(289,315)
 	g._input(simulated)
 	check(g.state=="select","ignore emulated click")
+	var selected=g.selected
+	tap(g.Halls.guide_rect(-1).get_center())
+	g._process(0.6)
+	check(g.hall=="lungmen" and g.roster().size()==4,"touch opens Lungmen")
+	check("轻触干员" in g.selection_hint() and "两侧" in g.selection_hint(),"touch hint for the populated station")
+	for id in g.roster():
+		tap(g.roster()[id]-Vector2(0,54))
+		g.tick_camera(1)
+		check(g.state=="profile" and g.selected==id,"touch Lungmen operator "+str(id))
+		tap(g.CROSS.get_center())
+		g.tick_camera(1)
+	var resident=g.selected
+	tap(g.Halls.text_center(-1,1,"lungmen"))
+	g._process(0.5)
+	check(g.hall=="yan" and g.roster().size()==7 and "轻触右侧箭头" in g.selection_hint(),"touch enters Yan with correct hint")
+	for id in g.roster():
+		tap(g.roster()[id]-Vector2(0,54))
+		g.tick_camera(1)
+		check(g.state=="profile" and g.selected==id,"touch Sui operator "+str(id))
+		tap(g.CROSS.get_center())
+		g.tick_camera(1)
+	tap(g.DOOR)
+	tap(g.Halls.guide_rect(-1,"yan").get_center())
+	check(g.state=="select" and g.hall=="yan" and g.roster().has(g.selected),"Yan has no west exit")
+	tap(g.Halls.text_center(1,2,"yan"))
+	g._process(0.5)
+	check(g.hall=="lungmen" and g.selected==resident,"touch restores station selection")
+	tap(g.Halls.guide_rect(-1,"lungmen").get_center())
+	g._process(0.5)
+	g._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	g._process(0.5)
+	check(g.hall=="lungmen" and g.selected==resident,"Android back goes east one hall")
+	tap(g.Halls.text_center(1,1,"lungmen"))
+	g._process(0.6)
+	check(g.hall==g.Halls.HOME and g.selected==selected,"tap right text returns to Rhodes")
 	tap(g.Halls.guide_rect(1).get_center())
 	g._process(0.6)
 	check(g.hall=="penguin","open safehouse")
@@ -110,6 +147,7 @@ func lobby():
 	tap(g.ACCEPT.get_center())
 	g.tick_camera(1)
 	check(g.state=="deck","deploy")
+	visit_lungmen()
 	tap(g.DOOR)
 	check(g.state=="deck","door requires proximity")
 	finger(6,T.DECK_STICK)
@@ -121,6 +159,49 @@ func lobby():
 	check(g.near_door(),"walk to door using joystick")
 	tap(g.DOOR)
 	check(g.state=="play" and g.selected==3 and g.depth==1,"touch door starts floor")
+
+func visit_lungmen():
+	var initial=g.touch.snapshot()
+	for expected in [g.Halls.HOME,"lungmen"]:
+		tap(g.Halls.guide_rect(-1).get_center())
+		g._process(0.5)
+		check(g.state=="deck" and g.hall==expected and g.selected==g.D.TEXAS,"carry visitor west to "+expected)
+	check(g.passage_sign(1)==g.Halls.guide_rect(1,"lungmen"),"entry doesn't move the return sign")
+	tap(g.passage_sign(-1).get_center())
+	g._process(0.5)
+	check(g.hall=="yan" and g.selected==g.D.TEXAS and g.state=="deck","touch carries visitor through station to Yan")
+	var yan_return=g.Halls.guide_rect(1,"yan")
+	finger(7,g.touch.base(true))
+	move(7,g.touch.base(true)+Vector2.RIGHT*84)
+	ticks(31)
+	finger(7,g.touch.base(true),false)
+	check(g.near_passage()==1 and g.passage_sign(1)==yan_return,"Yan sign fixed when visitor stands in passage")
+	tap(yan_return.get_center()-Vector2(140,0))
+	check(g.hall=="yan","no displaced touch target")
+	tap(yan_return.get_center())
+	g._process(0.5)
+	check(g.hall=="lungmen" and g.selected==g.D.TEXAS,"touch the fixed sign to return to station")
+	g.touch.mirror()
+	var stick=g.touch.base(true)
+	finger(7,stick)
+	move(7,stick+Vector2(84,0))
+	ticks(151)
+	finger(7,stick,false)
+	check(g.near_passage()==1,"reach return passage with right joystick")
+	var sign=g.Halls.guide_rect(1,"lungmen")
+	check(g.passage_sign(1)==sign and sign.end.y<stick.y-g.touch.hit_radius(T.MOVE,true),"mirrored stick leaves guide fixed")
+	# A custom joystick must respect the same fixed passage.
+	g.touch.place(T.MOVE,sign.get_center())
+	stick=g.touch.base(true)
+	check(g.passage_sign(1)==sign and stick.distance_to(stick.clamp(sign.position,sign.end))>g.touch.hit_radius(T.MOVE,true),"custom joystick leaves fixed sign usable")
+	tap(sign.get_center())
+	g._process(0.5)
+	check(g.hall==g.Halls.HOME and g.selected==g.D.TEXAS,"touch fixed sign to return to ship")
+	g.touch.restore(initial)
+	tap(g.Halls.guide_rect(1).get_center())
+	g._process(0.5)
+	check(g.hall=="penguin" and g.state=="deck","visitor returns to safehouse")
+	g.deck_pos=g.roster()[g.selected]
 
 func aspect_ratios():
 	for size in [Vector2i(1600,720),Vector2i(1024,768),Vector2i(932,430),Vector2i(1280,720)]:
@@ -149,8 +230,20 @@ func aspect_ratios():
 		check(g.touch.move.x<-0.9 and g.attack_time>0 and g.buffs[0]>0,"multi-touch after resize "+str(size))
 		tap(offset+T.PAUSE.get_center(),3)
 		check(g.state=="pause" and not g.touch.pressed(0),"pause on "+str(size))
+		tap(offset+Vector2(1104,324))
+		check(g.pause_skills and g.state=="pause","skills at offset "+str(size))
 		tap(offset+T.PAUSE_OPTIONS[3].get_center())
 		check(g.state=="play","resume on "+str(size))
+		room_test("shop")
+		g.room.stock=[g.Shop.MEDKIT,3,4,5,6,7]
+		g.coins=100
+		var button=offset+g.Shop.ACTION.get_center()
+		tap(button)
+		check(g.coins==97 and g.refresh_price()==4,"refresh banner at offset "+str(size))
+		g.player=g.Shop.SLOTS[1]
+		var offer=g.room.stock[1]
+		tap(button)
+		check(g.inventory==[offer] and g.room.stock[1]==g.Shop.SOLD,"buy banner at offset "+str(size))
 		g.state="win"
 		tap(g.results.RETURN_BUTTON.get_center()+offset)
 		check(g.state=="select","return on "+str(size))
@@ -194,7 +287,7 @@ func combat():
 	tap(T.CENTERS[2],9)
 	check(g.buffs[1]==10 and g.spirit_active(),"I activates spirit")
 	tap(T.CENTERS[3],9)
-	check(g.buffs[2]==10 and g.attack_power()==52.5,"O while stick and J held")
+	check(g.buffs[2]==10 and g.attack_power()==g.hero[7]*3.5,"O while stick and J held")
 	ticks(10)
 	check(g.skill_cd[0]==15 and g.skill_cd[1]==20 and g.skill_cd[2]==30,"active duration before cooldown")
 	finger(2,T.STICK,false,true)
@@ -233,13 +326,26 @@ func combat():
 	check(g.state=="play","Android back resumes")
 	for index in g.D.HEROES.size():
 		g.start_run(index)
+		if index==g.D.SWIRE:g.hp-=1
+		if index==g.D.SHU:g.hp=floori(g.max_hp*0.5)
 		g.enemies[0].p=g.player+Vector2(55,0)
 		g.enemies[0].hp=9999
 		tap(T.CENTERS[0])
 		check(g.attack_time>0,"J for "+str(index))
 		tap(T.CENTERS[1])
 		tap(T.CENTERS[2])
+		if index==g.D.SWIRE:
+			check(g.hp==g.max_hp and g.swire.tokens==0,"heal spends all three starting tokens")
+			check(g.swire.bottles.is_empty() and g.skill_cd[1]==0,"no touch purchase while out of tokens")
 		tap(T.CENTERS[3])
+		if index==g.D.SWIRE:
+			check(g.swire.tokens==1,"activating cash out gets a token")
+			tap(T.CENTERS[2])
+			check(g.swire.tokens==0 and g.swire.bottles.size()==1 and g.swire.bottles[0].p==g.player,"touch trap deployed at feet")
+			g.tick_status(1.49)
+			check(g.swire.tokens==0,"no early payment after touch activation")
+			g.tick_status(0.01)
+			check(g.swire.tokens==1,"touch activation pays at 1.5 seconds")
 		check(g.skill_cd.min()>0,"U/I/O for "+str(index))
 		tap(T.CENTERS[4])
 		check(g.dash_cd>0,"SHIFT for "+str(index))
@@ -275,12 +381,57 @@ func interact():
 	tap(p+Vector2.UP*24)
 	tap(p)
 	check(g.coins==1000-price and g.inventory==[7] and g.room.stock[5]==g.Shop.SOLD,"buy exact item once")
-	g.hp=1
+	var button=g.Shop.ACTION.get_center()
+	var balance=g.coins
+	tap(button)
+	tap(g.Shop.COUNTER)
+	check(g.coins==balance and g.refresh_price()==3,"no hidden offer or remote refresh")
+	g.player=g.Shop.SLOTS[1]
+	finger(3,button)
+	move(3,button+Vector2.RIGHT*53)
+	finger(3,button,false)
+	finger(1,button)
+	finger(1,button,false,true)
+	finger(2,button)
+	g.player=g.Shop.SLOTS[2]
+	finger(2,button,false)
+	finger(4,button)
+	g.player=g.CENTER
+	finger(4,button,false)
+	check(g.coins==balance and g.inventory==[7],"moving between offers or canceling never buys or refreshes")
+	g.player=g.Shop.SLOTS[1]
+	price=g.shop_price(1)
+	tap(button)
+	tap(button)
+	check(g.coins==balance-price and g.inventory==[7,3],"banner buys focused item once")
+	g.player=g.CENTER
+	g.coins=7
+	tap(g.Shop.COUNTER)
+	check(g.coins==4 and g.room.stock[0]==g.Shop.MEDKIT and g.room.stock[1]>=0 and g.room.stock[5]>=0,"merchant tap refills sold relics only")
+	finger(1,button)
+	g.game_key(KEY_E)
+	finger(1,button,false)
+	check(g.coins==0 and g.refresh_price()==5,"one refresh when a pending touch spans keyboard payment")
+	var stock=g.room.stock.duplicate()
+	tap(g.Shop.COUNTER)
+	check(g.room.stock==stock and g.coins==0 and g.refresh_price()==5,"poor refresh preserves price and stock")
 	g.player=g.Shop.SLOTS[0]
-	tap(g.player)
-	check(g.hp==3,"tap medkit")
+	g.coins=100
+	g.hp=g.max_hp
+	tap(button)
+	check(g.coins==100 and g.room.stock[0]==g.Shop.MEDKIT,"full health banner refuses sale")
+	g.hp=1
+	tap(button)
+	check(g.hp==3 and g.coins==96,"tap medkit banner")
 	room_test("treasure")
+	g.rng.seed=1 # Relic chest
 	tap(g.CENTER-Vector2(0,26))
+	check(g.state=="reward" and g.options.size()==3,"tap chest for a choice")
+	var prize=g.options[1]
+	tap(T.card(1).get_center())
+	check(g.choice==1 and prize not in g.inventory,"chest waits for confirmation")
+	tap(T.PICK.get_center())
+	check(g.state=="play" and prize in g.inventory,"chest grants selected card")
 	var coins=g.coins
 	var owned=g.inventory.size()
 	tap(g.CENTER)
@@ -296,11 +447,14 @@ func interact():
 	check(g.choice==1 and g.state=="event","event choice requires confirmation")
 	tap(T.PICK.get_center())
 	check(g.coins==coins+10 and g.room.used,"confirm event")
-	g.state="reward"
-	g.options=[19,20,21]
+	room_test("elite")
+	g.room.cleared=false
+	ticks(1)
+	check(g.state=="reward" and g.options.size()==3,"elite room opens selection")
+	prize=g.options[2]
 	tap(T.card(2).get_center())
 	tap(T.PICK.get_center())
-	check(g.state=="play" and g.inventory.has(21),"touch reward")
+	check(g.state=="play" and g.inventory.has(prize),"touch elite reward")
 	for i in 4:
 		var neighbor=g.cell+g.Plan.DIRS[i]
 		if neighbor in g.plan:
@@ -319,6 +473,22 @@ func dialogs():
 	move(2,Vector2(800,-120))
 	finger(2,Vector2(800,-120),false)
 	check(g.pause_scroll==12,"pause scrolling bounded")
+	var arrow=T.PAUSE_PAGE.get_center()
+	finger(1,arrow)
+	finger(1,arrow,false,true)
+	check(not g.pause_skills,"cancelled touch leaves overview")
+	finger(1,arrow)
+	move(1,arrow+Vector2.DOWN*52)
+	finger(1,arrow+Vector2.DOWN*52,false)
+	check(not g.pause_skills and g.pause_scroll==12,"drag on arrow cannot scroll or turn page")
+	tap(arrow)
+	check(g.pause_skills and g.state=="pause","tap shows skills")
+	finger(2,T.LIST.get_center())
+	move(2,T.LIST.get_center()+Vector2.DOWN*158)
+	finger(2,T.LIST.get_center()+Vector2.DOWN*158,false)
+	check(g.pause_scroll==12 and g.pause_skills,"hidden inventory does not scroll")
+	tap(arrow)
+	check(g.state=="pause" and not g.pause_skills and g.pause_scroll==12,"tap again preserves scroll")
 	tap(T.PAUSE_OPTIONS[2].get_center())
 	check(g.state=="abandon","ask before clearing")
 	tap(T.CANCEL.get_center())

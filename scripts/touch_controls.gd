@@ -6,8 +6,9 @@ const KEYS=[KEY_J,KEY_U,KEY_I,KEY_O,KEY_SHIFT]
 const PAUSE=Rect2(1190,5,72,60)
 const MAP=Rect2(880,0,310,70)
 const PAUSE_SETTINGS=Rect2(1038,72,150,56)
+const PAUSE_PAGE=Rect2(1054,256,100,182)
 const CENTER_HIT=Rect2(541,277,198,207)
-const LIST=Rect2(640,300,586,278)
+const LIST=Rect2(640,300,414,278)
 const PAUSE_OPTIONS=[Rect2(96,636,262,66),Rect2(386,636,214,66),Rect2(628,636,228,66),Rect2(884,636,300,66)]
 const CANCEL=Rect2(374,428,242,74)
 const CONFIRM=Rect2(664,428,242,74)
@@ -26,6 +27,8 @@ var tap_id:=NONE
 var origin:=Vector2.ZERO
 var scroll_start:=0
 var tap_valid:=false
+var shop_target:=NONE
+var shop_cost:=0
 
 func reset():
 	stick_id=NONE
@@ -74,7 +77,8 @@ func handle(g,event:InputEvent) -> bool:
 	if event is InputEventScreenDrag:
 		drag(g,event.index,event.position)
 		return true
-	if not enabled:return false
+	# A physical mouse may also use shop offers without enabling the touch HUD.
+	if not enabled and not (g.state=="play" and g.room.kind=="shop"):return false
 	# Keep real mouse navigation on hybrid devices and allow --touch previews.
 	if event is InputEventMouse and event.device==InputEvent.DEVICE_ID_EMULATION:return true
 	if g.state not in ["play","deck","reward","event","pause","abandon"]:return false
@@ -89,7 +93,7 @@ func handle(g,event:InputEvent) -> bool:
 
 func press(g,id:int,p:Vector2):
 	if g.hall_slide>0 or id==stick_id or id==tap_id or held.has(id):return
-	if not g.replace_prompt and g.state in ["deck","play"]:
+	if enabled and not g.replace_prompt and g.state in ["deck","play"]:
 		if g.state=="play":
 			if PAUSE.grow(4).has_point(p) or MAP.has_point(p):
 				g.route_action(KEY_TAB)
@@ -113,6 +117,9 @@ func press(g,id:int,p:Vector2):
 	tap_id=id
 	origin=p
 	tap_valid=true
+	if g.state=="play" and g.room.kind=="shop":
+		shop_target=g.Shop.focus(g)
+		shop_cost=g.refresh_price()
 	if g.results.visible:
 		g.results.press(p)
 		g.results.update_pointer(p)
@@ -135,8 +142,8 @@ func drag(g,id:int,p:Vector2):
 		var motion=InputEventMouseMotion.new()
 		motion.position=p
 		g.results.handle_input(motion)
-	elif g.state=="pause" and LIST.has_point(origin):
-		var end=maxi(0,ceili(g.inventory.size()/2.0)-7)
+	elif g.state=="pause" and not g.pause_skills and LIST.has_point(origin):
+		var end=g.pause_scroll_limit(g.pause_item_counts().size())
 		g.pause_scroll=clampi(scroll_start+roundi((origin.y-p.y)/31.0),0,end)
 	elif g.state=="settings" and g.dragging>=0:
 		g.slide_volume(p.x)
@@ -180,6 +187,9 @@ func release(g,id:int,p:Vector2,canceled:bool):
 			if tapped(PICK,p):g.route_action(KEY_ENTER)
 			elif g.state=="event" and tapped(LEAVE,p):g.route_action(KEY_ESCAPE)
 		"pause":
+			if tapped(PAUSE_PAGE,p):
+				g.flip_pause_page()
+				return
 			if tapped(PAUSE_SETTINGS,p):
 				g.open_settings()
 				return
@@ -199,12 +209,22 @@ func tapped(box:Rect2,p:Vector2) -> bool:
 func interact_at(g,p:Vector2):
 	if g.action_locked() or not g.room.cleared:return
 	if g.room.kind=="shop":
+		# The player may move while holding the shared purchase/refresh button.
+		if shop_target!=g.Shop.focus(g) or shop_cost!=g.refresh_price():return
+		if shop_target!=NONE and tapped(g.Shop.ACTION.grow(9),p):
+			g.interact()
+			return
+		if tapped(g.Shop.MERCHANT_HIT,p):
+			if shop_target==g.Shop.REFRESH:g.interact()
+			else:g.toast("请先靠近坎诺特")
+			return
 		for i in g.room.stock.size():
 			if not tapped(slot_rect(g.Shop.SLOTS[i]),p):continue
 			if g.room.stock[i]==g.Shop.SOLD:return
-			if i==g.Shop.nearest_slot(g):g.interact()
+			if i==shop_target:g.interact()
 			else:g.toast("请先靠近这件商品")
 			return
+		if not enabled:return
 	elif g.can_interact() and tapped(CENTER_HIT,p):
 		if g.nearby():g.interact()
 		else:g.toast("请先靠近目标")
