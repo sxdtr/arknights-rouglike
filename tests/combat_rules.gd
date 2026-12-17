@@ -55,7 +55,10 @@ func roster_stats():
 		["vigil",4,5,30,0.28,1.25],
 		["bellone",4,5,33,0.21,0.90],
 		["suzuran",4,5,40,0.26,1.30],
-		["angelina",4,5,40,0.28,1.30]
+		["angelina",4,5,40,0.28,1.30],
+		["saga",6,6,43,0.32,1.05],
+		["haruka",4,5,29,0.32,1.20],
+		["mizuki",5,5,48,0.56,1.10]
 	]
 	verify(profiles.size()==g.D.HEROES.size() and profiles.size()==g.D.ARMOR.size() and profiles.size()==g.D.HIT_GRACE.size(),"one profile per operator")
 	for i in profiles.size():

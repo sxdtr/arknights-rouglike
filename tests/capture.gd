@@ -85,9 +85,7 @@ func capture_yan():
 		printerr("FAIL: Yan visit")
 		failures+=1
 	check_guide(hall,1)
-	if bright_pixels(hall,Rect2i(g.Halls.guide_rect(-1,"yan")))>5:
-		printerr("FAIL: unexpected guide on western wall")
-		failures+=1
+	check_guide(hall,-1)
 	var right=g.Halls.guide_rect(1,"yan").get_center()
 	g.mouse_over(right)
 	check_hover(hall,await snap("yan_return"),1)
@@ -171,9 +169,7 @@ func capture_siracusa(penguin):
 		printerr("FAIL: Siracusa visit")
 		failures+=1
 	check_guide(hall,-1)
-	if bright_pixels(hall,Rect2i(g.passage_sign(1)))>5:
-		printerr("FAIL: unexpected guide on eastern wall")
-		failures+=1
+	check_guide(hall,1)
 	var west=g.passage_sign(-1).get_center()
 	g.mouse_over(west)
 	check_hover(hall,await snap("siracusa_return"),-1)
@@ -200,6 +196,47 @@ func capture_siracusa(penguin):
 	if g.hall!="penguin" or g.selected!=resident:
 		printerr("FAIL: Siracusa exit should restore the active Penguin operator")
 		failures+=1
+
+func capture_ring():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=true
+	g.title_action(0)
+	g.opening=0
+	var visited={}
+	for step in g.Halls.ROOMS.size():
+		var id=g.hall
+		if visited.has(id) or not g.guides_visible():
+			printerr("FAIL: repeated or unreachable hall ",id)
+			failures+=1
+			break
+		visited[id]=true
+		var current=await snap("ring_"+id)
+		check_guide(current,-1)
+		check_guide(current,1)
+		g.click(g.passage_sign(1).get_center())
+		if id in ["blacksteel","siracusa"]:
+			g._process(g.Halls.SLIDE_TIME*0.5)
+			await snap("slide_"+id)
+		g._process(0.5)
+	if g.hall!=g.Halls.HOME or visited.size()!=27:failures+=1
+	g.profile(0)
+	g.deploy()
+	g.tick_camera(1)
+	for i in 3:
+		g.switch_hall(-1)
+		g._process(0.5)
+	g.deck_pos=Vector2(640,265)
+	await snap("ring_door")
+	if g.hall!="blacksteel" or not g.near_door():failures+=1
+	g.touch.enabled=true
+	g.deck_pos=Vector2(690,480)
+	g.switch_hall(1)
+	g._process(0.5)
+	await snap("ring_touch")
+	if g.hall!="yan" or g.selected!=0:failures+=1
+	print("Ring captures: ",visited.size(),"  Failures: ",failures)
 
 func capture_halls():
 	# Only the scripted pointer and key events may change hover or selection
@@ -2080,6 +2117,47 @@ func capture_terminal():
 	g.rng.seed=7334
 	print("Terminal captures. Failures: ",failures)
 
+func capture_higashi():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.title_action(0)
+	g.opening=0
+	for step in 3:
+		g.switch_hall(1)
+		g._process(0.5)
+	if g.hall!="higashi":failures+=1
+	await snap("higashi")
+	for id in [g.D.SAGA,g.D.HARUKA,g.D.MIZUKI]:
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("profile_"+g.D.HEROES[id][4])
+		g.back()
+		g.tick_camera(1)
+	g.smooth_camera=true
+	for id in [g.D.SAGA,g.D.HARUKA,g.D.MIZUKI]:
+		for slot in [-1,0,1,2]:
+			g.start_run(id,false,true)
+			g.player=g.CENTER
+			g.clock=0.0
+			g.hurt_time=0
+			g.aim=Vector2.RIGHT
+			g.enemies[0].p=g.player+Vector2(76,8)
+			g.enemies[1].p=g.player+Vector2(-72,-55)
+			g.enemies[2].p=g.player+Vector2(84,72)
+			if slot>=0:g.cast(slot)
+			if not (id==g.D.SAGA and slot==1):g.attack()
+			if id==g.D.HARUKA and slot==2:
+				g.hurt_time=0
+				g.hurt(1,false,false,false,g.enemies[1])
+			for frame in 8:g._physics_process(1.0/60)
+			var key=g.D.HEROES[id][4]+"_"+["j","u","i","o"][slot+1]
+			await snap(key)
+			if slot==2 or (id==g.D.SAGA and slot in [0,1]):
+				for frame in (18 if slot==1 else 22):g._physics_process(1.0/60)
+				await snap(key+"_hold")
+
 func go():
 	root.size=Vector2i(1280,720)
 	if OS.get_cmdline_user_args().has("--mobile-only"):
@@ -2092,6 +2170,16 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--higashi-only"):
+		await capture_higashi()
+		print("Higashi captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--ring-only"):
+		await snap("title")
+		await capture_ring()
+		quit(int(failures>0))
+		return
 	if OS.get_cmdline_user_args().has("--training-only"):
 		await capture_training()
 		print("Training captures. Failures: ",failures)

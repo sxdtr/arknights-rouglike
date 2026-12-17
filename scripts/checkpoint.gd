@@ -90,7 +90,8 @@ func capture(game):
 			record.income_left=game.swire.income_left
 			record.income_interval=Swire.INCOME
 		D.LIN:record.wall_wait=game.lin.wall_wait
-	if Sui.SIRACUSA.has(game.selected):record.siracusa=game.sui.snapshot()
+	if Sui.HIGASHI.has(game.selected):record.higashi=game.sui.snapshot()
+	elif Sui.SIRACUSA.has(game.selected):record.siracusa=game.sui.snapshot()
 	elif game.sui!=null:record.sui=game.sui.snapshot()
 	for key in FIELDS:record[key]=game.get(key)
 	data=record.duplicate(true)
@@ -122,7 +123,7 @@ func restore(game):
 	game.dash_cd=copy.get("dash_cd",0.0)
 	game.revive_used=copy.get("revive_used",0)
 	game.sui=Sui.create(game.selected)
-	if game.sui!=null:game.sui.load_snapshot(copy.get("siracusa",copy.get("sui")))
+	if game.sui!=null:game.sui.load_snapshot(copy.get("higashi",copy.get("siracusa",copy.get("sui"))))
 	game.rebuild_relics()
 	game.hp=mini(copy.hp, game.max_hp)
 	game.armor=mini(copy.armor, game.max_armor)

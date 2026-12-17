@@ -124,7 +124,7 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 	var cutting=selected==D.HOSHIGUMA and final_scale<1.0
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
 	if selected==D.EXUSIAI:p=exusiai.number_pos(e,run_time)
-	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG] or Sui.SIRACUSA.has(selected):p=sui.number_pos(e,run_time)
+	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG] or Sui.SIRACUSA.has(selected) or Sui.HIGASHI.has(selected):p=sui.number_pos(e,run_time)
 	elif cutting:
 		# Alternate short-lived labels. Keep each cut visible without a
 		# solid column of numbers over the target and incoming shots.
@@ -414,7 +414,8 @@ func cast(idx,automated=false):
 	else:skill_cd[idx]=hero[9][idx][1]/haste_scale()
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
-	add_effect("skill",player-Vector2(0,78),tint,19,0.7,hero[9][idx][0])
+	var above_umbrella=selected==D.MIZUKI and (idx==2 or buffs[2]>0)
+	add_effect("skill",player-Vector2(0,116 if above_umbrella else 78),tint,19,0.7,hero[9][idx][0])
 	if sui!=null:
 		sui.cast(self,idx)
 		return
@@ -645,7 +646,7 @@ func spiral(e,count,angle,velocity,color=RED):
 
 # Keep the original attacker through fans, delayed impacts and phase changes.
 func tracks_attacker():
-	return selected in [D.HOSHIGUMA,D.NIAN,D.YU]
+	return selected in [D.HOSHIGUMA,D.NIAN,D.YU,D.HARUKA]
 
 func tag_attack(e,first_shot,first_warning):
 	if e==null or not tracks_attacker():return

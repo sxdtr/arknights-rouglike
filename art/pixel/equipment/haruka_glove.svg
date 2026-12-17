@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 44 44">
+<!-- A curled left fist over the cylindrical grip, with the thumb on top. -->
+<defs>
+ <linearGradient id="leather" x1="0%" y1="0%" x2="85%" y2="93%">
+  <stop stop-color="#ff6850"/><stop offset=".28" stop-color="#cb3432"/>
+  <stop offset=".69" stop-color="#a42129"/><stop offset="1" stop-color="#5c1425"/>
+ </linearGradient>
+</defs>
+<path d="M6 12L14 6Q16 4 20 6L26 4Q29 4 30 7L36 11L40 20L38 29L34 34L30 35L27 38L21 38L18 36L12 36L7 31L4 23Z" fill="url(#leather)" stroke="#271121" stroke-width="3" stroke-linejoin="round"/>
+<path d="M11 18Q14 13 19 13Q26 10 32 13L35 17L37 24L34 31L29 33L22 32L15 34L12 30L8 23Z" fill="#c33131"/>
+<path d="M9 24L13 29L19 28L23 30L27 28L31 29L37 24L35 31L31 34L28 33L25 36H21L18 34L13 34L10 30Z" fill="#711629"/>
+<path d="M18 36L16 31L15 25M27 36L25 31L24 24M33 33L32 28L31 22" stroke="#4c1122" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+<path d="M6 20Q4 14 11 12L22 8Q26 8 26 13Q26 16 22 17L15 19L10 24" stroke="#531021" stroke-width="2" fill="url(#leather)"/>
+<path d="M8 16L12 13L21 10L23 11L22 13L13 15L8 19ZM28 10L32 12L34 17L30 14ZM12 23L13 22L13 26L12 26ZM18 21H21L20 26H19ZM26 20L29 21V25L27 23Z" fill="#ec5948"/>
+<path d="M11 14L18 11L15 14L11 15ZM30 11L33 14L32 15Z" fill="#ff9676"/>
+</svg>

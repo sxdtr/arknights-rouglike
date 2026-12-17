@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="112" viewBox="0 0 18 56">
+<!-- Hanging paper wish with a punched brass eye, embossed waves and seal. -->
+<path d="M9 3V14" stroke="#251c28" stroke-width="4"/>
+<path d="M9 3V12" stroke="#f5ddb5" stroke-width="1.5"/>
+<path d="M1 16L5 11H13L17 16V54H1Z" stroke="#342033" stroke-width="2" fill="#c5abb7"/>
+<path d="M3 17L6 13L13 14L15 16V52L3 53Z" fill="#fff9e4"/>
+<path d="M11 14L15 17V51H12L14 33Z" fill="#c8d6df"/>
+<circle cx="9" cy="17" r="2.65" fill="#573040" stroke="#b59268" stroke-width="1.5"/>
+<path d="M4 22H14M5 28Q11 23 12 28Q13 31 9 30M5 33Q12 29 12 34Q11 36 8 35M5 38Q11 34 12 39L11 41H8" stroke="#8d7c9c" stroke-width="1.4" fill="none"/>
+<path fill="#a1322c" d="M5 44H11V50H5Z"/>
+<path stroke="#ffd6ae" stroke-width="1" fill="none" d="M6 46L9 46V49"/>
+</svg>

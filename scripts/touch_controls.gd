@@ -92,7 +92,8 @@ func handle(g,event:InputEvent) -> bool:
 	return false
 
 func press(g,id:int,p:Vector2):
-	if g.hall_slide>0 or id==stick_id or id==tap_id or held.has(id):return
+	if id==stick_id or id==tap_id or held.has(id):return
+	if g.hall_slide>0 and g.hit(p)!=g.HIT_BACK:return
 	if enabled and not g.replace_prompt and g.state in ["deck","play"]:
 		if g.state=="play":
 			if g.training.active and g.training.RESET.has_point(p):
@@ -169,7 +170,8 @@ func release(g,id:int,p:Vector2,canceled:bool):
 	if g.dragging>=0:
 		g.finish_drag()
 		return
-	if canceled or not tap_valid or p.distance_to(origin)>28.0 or g.hall_slide>0:return
+	if canceled or not tap_valid or p.distance_to(origin)>28.0:return
+	if g.hall_slide>0 and g.hit(p)!=g.HIT_BACK:return
 	match g.state:
 		"deck":
 			if tapped(DECK_DOOR,p):

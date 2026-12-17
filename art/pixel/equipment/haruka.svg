@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="272" viewBox="0 0 336 136">
+<!-- The longitudinal axis runs from the silver counterweight to the fork.
+     Design coordinates: grip (102,68), front lens (250,68). -->
+<defs>
+ <linearGradient id="steel" x1="0%" y1="0%" x2="0%" y2="100%">
+  <stop stop-color="#4c4753"/><stop offset=".12" stop-color="#a29daa"/>
+  <stop offset=".28" stop-color="#fff8eb"/><stop offset=".43" stop-color="#fffefd"/>
+  <stop offset=".51" stop-color="#d3d5d1"/><stop offset=".69" stop-color="#9d9395"/>
+  <stop offset=".89" stop-color="#554d5a"/><stop offset="1" stop-color="#a4a0af"/>
+ </linearGradient>
+ <linearGradient id="vermilion" x1="0%" y1="0%" x2="10%" y2="100%">
+  <stop stop-color="#560d23"/><stop offset=".22" stop-color="#a82622"/>
+  <stop offset=".38" stop-color="#ff6652"/><stop offset=".45" stop-color="#ce322c"/>
+  <stop offset=".74" stop-color="#9e161d"/><stop offset="1" stop-color="#460e21"/>
+ </linearGradient>
+ <linearGradient id="pearl" x1="0%" y1="0%" x2="66%" y2="94%">
+  <stop stop-color="#4b424c"/><stop offset=".22" stop-color="#fffff5"/>
+  <stop offset=".5" stop-color="#b6abad"/><stop offset=".64" stop-color="#746972"/>
+  <stop offset=".82" stop-color="#ffeed7"/><stop offset="1" stop-color="#e4deda"/>
+ </linearGradient>
+ <linearGradient id="lacquer" x1="14%" y1="0%" x2="88%" y2="100%">
+  <stop stop-color="#781426"/><stop offset=".17" stop-color="#c43235"/>
+  <stop offset=".3" stop-color="#ff7563"/><stop offset=".42" stop-color="#e92c31"/>
+  <stop offset=".68" stop-color="#911721"/><stop offset=".9" stop-color="#dc332a"/>
+  <stop offset="1" stop-color="#7a1019"/>
+ </linearGradient>
+ <radialGradient id="lantern" cx="48%" cy="43%" r="59%">
+  <stop stop-color="#fffdd6"/><stop offset=".37" stop-color="#ffedaa"/>
+  <stop offset=".74" stop-color="#ffbf58"/><stop offset="1" stop-color="#ad4a16"/>
+ </radialGradient>
+</defs>
+<!-- Long ferrule, steel rails, black grip and tied silk. -->
+<g stroke="#201827" stroke-width="2" stroke-linejoin="round">
+ <path fill="url(#steel)" d="M2 68L18 61L23 64H84L91 61H124L130 63H170V73H130L124 75H91L84 72H23L18 75Z"/>
+ <path fill="url(#steel)" d="M15 62L21 60H30L34 62V74L30 76H21L15 74Z"/>
+ <path fill="#625262" d="M72 63L77 61H82L85 63V73L82 75H77L72 73Z"/>
+ <path fill="#46333b" d="M88 61H154V75H88Z"/>
+ <path fill="#726469" d="M121 59L130 58L135 61V75L130 78L121 77Z"/>
+ <path fill="url(#steel)" d="M122 59H130V77H122ZM83 61H89V75H83Z"/>
+ <path fill="url(#steel)" d="M137 60H145V76H137Z"/>
+ <path fill="url(#vermilion)" d="M109 62L113 59L119 61L113 68L119 74L114 77L108 73L111 68Z"/>
+</g>
+<path fill="#fffaf0" d="M5 68L16 64V66ZM18 63L22 61H29L31 64H19ZM35 65H72L62 67H35ZM78 63H81V72H78Z"/>
+<path stroke="#231827" stroke-width="1.4" fill="none" d="M20 61V75M29 62V74M118 61V75M132 62V74M143 66H214M143 72H214"/>
+<path stroke="#b89b87" stroke-width="1.2" fill="none" d="M89 72L96 63M96 72L103 63M103 72L110 63M90 64H109M133 63H137M145 63H151"/>
+<path fill="#f7c3a4" d="M123 71H129V74H123ZM111 63L113 60L116 62L113 64Z"/>
+<!-- Flared red bell, open silver side struts. -->
+<path d="M143 62L169 61L191 51L208 37L228 23L213 56L208 68L214 82L227 107L192 86L170 76L143 74Z" fill="url(#vermilion)" stroke="#251722" stroke-width="2.5"/>
+<path d="M147 63C179 64 196 54 210 44L198 60L192 64H147Z" fill="#ed6953"/>
+<path d="M149 65L192 62L205 58L200 63L170 66Z" fill="#ff9270"/>
+<path d="M146 73C184 71 184 72 212 85L205 89L179 79Z" fill="#771222"/>
+<path d="M155 68C179 67 192 69 207 73M155 71C179 69 192 73 207 78" stroke="#631827" stroke-width="1.2" fill="none"/>
+<g stroke="#231a29" stroke-width="2" stroke-linejoin="round">
+ <path d="M141 54L154 37L166 39L162 53L164 63L161 79L169 91L154 96L142 81L140 78H147L158 86L155 75V60L157 49L145 59Z" fill="url(#steel)"/>
+ <path d="M150 39L162 23L182 32L179 37L164 30L153 46Z M149 94L155 113L178 103L177 98L159 105L157 91Z" fill="#bc2a2e"/>
+ <path d="M151 45L162 31L220 8L224 11L188 40L183 36L207 19L168 37L159 48Z" fill="url(#pearl)"/>
+ <path d="M151 92L160 105L211 122L215 120L184 96L181 100L201 113L164 100L158 90Z" fill="url(#pearl)"/>
+ <path d="M143 39L156 39L190 31L217 24L223 27L175 44L149 48Z" fill="url(#steel)"/>
+ <path d="M144 97L153 91L177 92L212 103L220 111L178 101L161 99Z" fill="url(#steel)"/>
+ <path d="M166 34L177 35L178 43L166 44ZM164 92L174 93L172 102L163 101Z" fill="#a6999a"/>
+ <path d="M144 58L153 56L158 59V77L154 80L144 78Z" fill="url(#steel)"/>
+</g>
+<path d="M147 40L159 40L153 43ZM179 35L211 26L189 35ZM161 37L185 26L164 38ZM157 94L174 95L205 104L175 98ZM164 103L207 119L201 118Z" fill="#fff9ed"/>
+<path d="M148 60H151V76H148ZM154 63H157V73H154Z" fill="#39212d"/>
+<g fill="#f6d8b4" stroke="#584651" stroke-width="1.15">
+ <circle cx="172" cy="39" r="2.5"/><circle cx="168" cy="97" r="2.5"/>
+ <circle cx="221" cy="12" r="2.3"/><circle cx="211" cy="120" r="2.5"/>
+ <circle cx="151" cy="95" r="3.2"/><circle cx="143" cy="80" r="2.7"/>
+</g>
+<!-- Split crest on a pivot, open on both sides of the crown. -->
+<g stroke="#281523" stroke-width="1.8" stroke-linejoin="round">
+ <path fill="#3e2936" d="M293 55L306 57L328 44L315 66L313 69L331 94L304 79L293 81Z"/>
+ <path fill="#de302d" d="M297 53L308 57L329 43L316 65L312 65L321 52L309 61L297 59ZM295 82L308 79L331 94L316 72L311 72L323 86L309 75L295 77Z"/>
+ <path fill="#211c28" d="M298 60L306 58L315 63V72L308 79L298 77Z"/>
+ <path fill="url(#steel)" d="M296 62L308 61L311 63L310 75L295 74Z"/>
+</g>
+<path d="M311 56L328 44L322 50ZM314 74L330 93L322 86Z" fill="#ff7859"/>
+<circle cx="304" cy="68" r="4.5" fill="#45303a" stroke="#1b1623" stroke-width="1"/>
+<circle cx="304" cy="68" r="2.6" fill="#d9c5a2"/>
+<path d="M302 69L306 67" stroke="#52404a" stroke-width="1.23"/>
+<!-- Five open braces and the dark rear bearing behind the lamp. -->
+<path d="M209 62L236 59L256 61V76L219 76L209 73Z" fill="#392a35" stroke="#211824" stroke-width="1.9"/>
+<path d="M211 64L233 63M211 68H234M211 72L234 73" fill="none" stroke="#a58272" stroke-width="1.7"/>
+<g transform="rotate(0 250 68)">
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#231c2a" stroke-width="6.6" stroke-linejoin="round"/>
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#aba1a4" stroke-width="3.85" stroke-linejoin="round"/>
+ <path d="M267 53.8L291 67.35L267 80.5" fill="none" stroke="#fff7e8" stroke-width="1.55"/>
+ <path d="M285 62L294 66V70L285 74L282 72L288 68L282 64Z" fill="#594c59" stroke="#30242d" stroke-width=".95"/>
+ <path d="M286 65L291 68L286 71" fill="none" stroke="#d8c8bc" stroke-width="1.3"/>
+</g>
+<g transform="rotate(72 250 68)">
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#231c2a" stroke-width="6.6" stroke-linejoin="round"/>
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#aba1a4" stroke-width="3.85" stroke-linejoin="round"/>
+ <path d="M267 53.8L291 67.35L267 80.5" fill="none" stroke="#fff7e8" stroke-width="1.55"/>
+ <path d="M285 62L294 66V70L285 74L282 72L288 68L282 64Z" fill="#594c59" stroke="#30242d" stroke-width=".95"/>
+ <path d="M286 65L291 68L286 71" fill="none" stroke="#d8c8bc" stroke-width="1.3"/>
+</g>
+<g transform="rotate(144 250 68)">
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#231c2a" stroke-width="6.6" stroke-linejoin="round"/>
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#aba1a4" stroke-width="3.85" stroke-linejoin="round"/>
+ <path d="M267 53.8L291 67.35L267 80.5" fill="none" stroke="#fff7e8" stroke-width="1.55"/>
+ <path d="M285 62L294 66V70L285 74L282 72L288 68L282 64Z" fill="#594c59" stroke="#30242d" stroke-width=".95"/>
+ <path d="M286 65L291 68L286 71" fill="none" stroke="#d8c8bc" stroke-width="1.3"/>
+</g>
+<g transform="rotate(216 250 68)">
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#231c2a" stroke-width="6.6" stroke-linejoin="round"/>
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#aba1a4" stroke-width="3.85" stroke-linejoin="round"/>
+ <path d="M267 53.8L291 67.35L267 80.5" fill="none" stroke="#fff7e8" stroke-width="1.55"/>
+ <path d="M285 62L294 66V70L285 74L282 72L288 68L282 64Z" fill="#594c59" stroke="#30242d" stroke-width=".95"/>
+ <path d="M286 65L291 68L286 71" fill="none" stroke="#d8c8bc" stroke-width="1.3"/>
+</g>
+<g transform="rotate(288 250 68)">
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#231c2a" stroke-width="6.6" stroke-linejoin="round"/>
+ <path d="M266 54L291 68L266 82" fill="none" stroke="#aba1a4" stroke-width="3.85" stroke-linejoin="round"/>
+ <path d="M267 53.8L291 67.35L267 80.5" fill="none" stroke="#fff7e8" stroke-width="1.55"/>
+ <path d="M285 62L294 66V70L285 74L282 72L288 68L282 64Z" fill="#594c59" stroke="#30242d" stroke-width=".95"/>
+ <path d="M286 65L291 68L286 71" fill="none" stroke="#d8c8bc" stroke-width="1.3"/>
+</g>
+<!-- Enamel top sleeve and ivory lower rim. -->
+<g fill="none">
+ <circle cx="250" cy="68" r="45.25" stroke="#201624" stroke-width="12.5"/>
+ <circle cx="250" cy="68" r="45.25" stroke="url(#pearl)" stroke-width="9.6"/>
+ <path d="M241 24A45.1 45.1 0 0 0 242 112.5" stroke="#faebcf" stroke-width="6.7"/>
+ <path d="M239 25A44.2 44.2 0 0 0 212 91" stroke="#ffffff" stroke-width="2.8"/>
+ <path d="M228 29A44.8 44.8 0 0 0 208.2 50" stroke="#aea3a5" stroke-width="1.6"/>
+ <path d="M231 29A42.7 42.7 0 0 0 234 107.7" stroke="#9b7565" stroke-width="1.1"/>
+ <path d="M237 24.45A45.5 45.5 0 1 1 237 111.55" stroke="#621626" stroke-width="10.7"/>
+ <path d="M237 24.45A45.5 45.5 0 1 1 237 111.55" stroke="url(#lacquer)" stroke-width="8.4"/>
+ <path d="M241 21A47.8 47.8 0 0 1 293.1 47" stroke="#ffab88" stroke-width="2.1"/>
+ <path d="M241 26.7A42.2 42.2 0 0 1 290.1 81.3" stroke="#781120" stroke-width="1.25"/>
+ <path d="M294.6 63A44.9 44.9 0 0 1 246 112.7" stroke="#f55745" stroke-width="1.6"/>
+</g>
+<path d="M254 19L270 23L255 21.5ZM294 55L297 59L298 70L295 69Z" fill="#ffe8ce"/>
+<path d="M233 20L235 31L239 30L238 19ZM233 116L236 105L241 106L239 117Z" fill="#701a22"/>
+<g fill="#ffe7c5" stroke="#533341" stroke-width="1.5">
+ <circle cx="242.8" cy="23.15" r="2.38"/><circle cx="242.8" cy="112.85" r="2.38"/>
+ <circle cx="294.9" cy="68.2" r="2.26"/>
+</g>
+<!-- Machined double bezel, recessed amber diffuser with hexagonal screen. -->
+<circle cx="250" cy="68" r="22.5" fill="#392b35" stroke="#241b2a" stroke-width="2"/>
+<circle cx="250" cy="68" r="21.5" fill="url(#pearl)" stroke="#6b5357" stroke-width="1"/>
+<circle cx="250" cy="68" r="18" fill="#9b795f" stroke="#fff5d9" stroke-width="1.5"/>
+<circle cx="250" cy="68" r="15.5" fill="#432635"/>
+<circle cx="250" cy="68" r="14.25" fill="url(#lantern)" stroke="#ffcb6c" stroke-width=".86"/>
+<path fill="none" stroke="#b26027" stroke-width=".62" stroke-opacity=".75" d="M244.86 57.11l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M248.29 57.11l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M251.71 57.11l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M255.14 57.11l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M243.14 60.08l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M246.57 60.08l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M250 60.08l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M253.43 60.08l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M256.86 60.08l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M241.43 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M244.86 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M248.29 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M251.71 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M255.14 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M258.57 63.05l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M239.71 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M243.14 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M246.57 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M250 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M253.43 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M256.86 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M260.29 66.02l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M241.43 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M244.86 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M248.29 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M251.71 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M255.14 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M258.57 68.99l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M243.14 71.96l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M246.57 71.96l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M250 71.96l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M253.43 71.96l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M256.86 71.96l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M244.86 74.93l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M248.29 74.93l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M251.71 74.93l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z
+M255.14 74.93l1.72 .99v1.98l-1.72 .99l-1.72-.99v-1.98Z"/>
+<path d="M238 67Q238 55 252 55L239 69Z" fill="#fff" fill-opacity=".47"/>
+<path d="M234 55L239 52L242 55L237 58ZM260 81L264 77L267 80L263 84Z" fill="#fffff4"/>
+<path d="M230 69L232 75L235 78M260 51L265 54L268 58" stroke="#66434c" stroke-width="1.5" fill="none"/>
+<circle cx="240" cy="62" r="2.25" fill="#fffad3"/>
+</svg>

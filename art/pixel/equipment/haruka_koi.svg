@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="120" viewBox="0 0 44 60">
+<!-- Red-cap goldfish charm and a cluster of three glass bells. -->
+<defs>
+ <radialGradient id="glass" cx="39%" cy="31%" r="65%">
+  <stop stop-color="#fff697"/><stop offset=".38" stop-color="#ffbe51"/>
+  <stop offset=".76" stop-color="#ef722f"/><stop offset="1" stop-color="#bd3b1d"/>
+ </radialGradient>
+ <linearGradient id="enamel" x1="0%" y1="0%" x2="32%" y2="99%">
+  <stop stop-color="#feeacd"/><stop offset=".42" stop-color="#fffefa"/>
+  <stop offset=".73" stop-color="#ffe8d3"/><stop offset="1" stop-color="#c18576"/>
+ </linearGradient>
+</defs>
+<g stroke="#331a23" stroke-width="1.8" fill="none" stroke-linejoin="round">
+ <path d="M22 3V18M22 29L19 44L27 50L18 54" stroke-width="4"/>
+ <path d="M22 3V14M22 35L20 44" stroke="#f7c679" stroke-width="1.4"/>
+ <ellipse cx="22" cy="8" rx="3.5" ry="5.4"/>
+ <path fill="#d93021" d="M18 19L17 10L22 13L29 8L27 21Z"/>
+ <circle cx="18" cy="42" r="6.4" fill="url(#glass)"/>
+ <circle cx="27" cy="47" r="6.1" fill="url(#glass)"/>
+ <circle cx="17" cy="52" r="6" fill="url(#glass)"/>
+ <path fill="#e92b18" d="M10 29L14 39L19 35L21 29Z"/>
+ <path fill="url(#enamel)" d="M22 23C28 18 30 15 42 12L39 22L34 26L40 26L35 33L28 32L22 30Z"/>
+ <path fill="url(#enamel)" d="M2 25Q3 16 13 16Q22 14 26 25L29 29L21 33Q10 37 4 30Z"/>
+</g>
+<path fill="#db271d" d="M3 24Q6 16 15 16Q23 17 26 25L28 29L22 28L17 24L9 25L5 22ZM27 24L32 17L39 15L32 22ZM30 29L37 27L35 31L31 31ZM21 20Q22 11 28 11L26 20Z"/>
+<path d="M5 21L10 18H14L9 21ZM17 19Q21 19 23 23L19 22Z" fill="#ff8456"/>
+<path d="M15 28L22 31L18 33L13 30Z" fill="#f57140"/>
+<circle cx="7" cy="25" r="2.5" fill="#311829"/>
+<circle cx="6.45" cy="24.45" r=".95" fill="#fff"/>
+<path d="M4 28L7 30L8 28" stroke="#a95040" stroke-width=".8" fill="none"/>
+<g fill="#fffbd4">
+ <circle cx="15.6" cy="39.6" r="2.1"/><circle cx="25" cy="44.6" r="1.8"/>
+ <circle cx="15" cy="49.5" r="1.8"/><circle cx="11" cy="19.2" r="1.5"/>
+</g>
+</svg>

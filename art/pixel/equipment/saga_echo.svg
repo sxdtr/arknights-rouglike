@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="288" viewBox="0 0 128 96">
+ <defs>
+  <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0">
+   <stop stop-color="#3468fa" stop-opacity="0"/><stop offset=".46" stop-color="#128fff" stop-opacity=".48"/><stop offset=".85" stop-color="#28e6ff"/><stop offset="1" stop-color="#f7ffff"/>
+  </linearGradient>
+  <linearGradient id="robe" x1="0" y1="1" x2=".72" y2="0">
+   <stop stop-color="#224fdb" stop-opacity=".08"/><stop offset=".53" stop-color="#1fcaff" stop-opacity=".44"/><stop offset=".8" stop-color="#86ffff" stop-opacity=".95"/><stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+ </defs>
+ <!-- The ribbons trail the ears and collar of the sword bearer. -->
+ <g fill="url(#mist)">
+  <path d="M0 8Q23 44 78 28Q29 53 0 8M12 1Q24 27 61 30Q29 32 12 1"/>
+  <path d="M82 24C54 27 44 6 28 12Q47 12 56 27L43 23Q52 31 83 29Z"/>
+  <path d="M73 32Q56 47 4 39Q31 52 56 42L24 50Q50 48 70 40Z"/>
+  <path d="M54 57Q44 64 3 63L39 68 10 72Q41 75 63 64Z"/>
+ </g>
+ <g fill="url(#robe)" stroke="#8ff6ff" stroke-linejoin="round" stroke-width="1.25">
+  <path d="M54 53 74 61 57 67 27 82 7 79 31 77 41 71 28 73 49 63Z"/>
+  <path d="M64 49Q92 47 99 60L95 65 108 77 116 78 113 82 100 81 84 66 66 71 48 62Z"/>
+  <path d="M74 22 63 10 80 15Q91 11 95 18L104 10 99 24 103 29 98 29 96 36 82 35 67 46 50 43 73 30Z"/>
+  <path d="M78 32Q63 30 50 47L18 59 46 56 26 66Q45 66 57 63L73 67 69 58 87 44Z"/>
+  <path d="M76 31 67 46 91 56 111 48 93 47 85 35Z"/>
+ </g>
+ <path d="M98 26 91 26 89 30 87 21 101 24ZM73 49 57 60 66 49 50 53 70 40ZM84 58 99 61 95 65Z" fill="#1789e1"/>
+ <path d="M75 25 69 16 79 20 86 16 97 21 95 23 85 21 82 27 68 35ZM100 27 94 28 92 31 95 32ZM75 35Q62 35 46 53L66 42 64 48 83 51 93 54 105 49 90 50ZM42 62 55 63 29 79 51 71 67 60ZM67 56 90 59 108 80 101 79 86 66Z" fill="#f6ffff"/>
+ <g stroke="#93ffff" fill="none" stroke-width="1.4" stroke-linecap="round">
+  <path d="M38 7Q46 24 80 30M17 47 62 37M16 86 38 82M104 85 119 83"/>
+  <path d="M62 42 80 51 103 45M37 62 60 54M67 21 87 14 96 18"/>
+ </g>
+ <path d="M22 94 102 36 108 35 100 39Z" fill="#24d4ff"/>
+ <path d="M39 82 103 35M39 80 81 50" fill="none" stroke="#efffff" stroke-width="1.6"/>
+ <path d="M97 39Q118 20 126 4Q126 18 107 35Z" fill="#ffffff"/>
+ <path d="M100 29 110 39 104 36Z" fill="#c4ffff"/>
+ <g fill="#ffffff"><circle cx="95" cy="50" r="2.6"/><circle cx="90" cy="53" r="1.9"/><circle cx="85" cy="54" r="1.4"/><circle cx="79" cy="52" r="1.2"/></g>
+</svg>

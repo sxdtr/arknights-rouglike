@@ -96,6 +96,76 @@ func siracusa_assets(id):
 		check(not stamps.has(stamp),"distinct pose "+str([id,j]))
 		stamps.append(stamp)
 
+func check_haruka_staff(art):
+	var staff=g.Equipment.EastGear.HarukaStaff
+	check(art.get_size()==Vector2i(672,272) and art.has_mipmaps(),"Haruka detailed staff and reduced scales")
+	for tex in [staff.FISH,staff.TAG,staff.GLOVE]:
+		var img=tex.get_image()
+		check(img.has_mipmaps() and img.get_pixel(0,0).a<0.01 and img.get_used_rect().size.y>70,"Haruka transparent accessory "+tex.resource_path)
+	var lacquer=art.get_pixel(586,112)
+	var ivory=art.get_pixel(426,86)
+	var gold=art.get_pixelv(Vector2i(2*staff.LAMP))
+	check(lacquer.r>lacquer.g*2 and ivory.g>0.7 and gold.r>0.92 and gold.r>gold.b,"Haruka enamel, ivory and lantern")
+	for point in [Vector2i(250,34),Vector2i(276,49),Vector2i(279,86),Vector2i(324,68)]:
+		check(art.get_pixelv(point*2).a<0.08,"Haruka open spoke or split crest "+str(point))
+	for point in [Vector2(321,51),Vector2(324,87),staff.TAG_PIN,staff.FISH_PIN]:
+		check(art.get_pixelv(Vector2i(point*2)).a>0.85,"Haruka crest and trinket pivots "+str(point))
+	var anchor=Vector2(583,411)
+	for phase in [0.0,0.12,0.34,0.48,0.63,0.82,1.0]:
+		for pitch in [-PI/2,0,PI/2]:
+			var angle=staff.tilt(pitch,phase,0.0,false)
+			var left=staff.basis(anchor,-1,angle,staff.SCALE)
+			var right=staff.basis(anchor,1,angle,staff.SCALE)
+			check((right*staff.GRIP).distance_to(anchor)<0.001 and (left*staff.GRIP).distance_to(anchor)<0.001,"Haruka grip remains fixed")
+			var a=left*staff.FISH_PIN-anchor
+			var b=right*staff.FISH_PIN-anchor
+			check(a.distance_to(b*Vector2(-1,1))<0.001,"Haruka hanging fish follows facing")
+			if phase>=0.63:check(angle>=-1.07 and angle<=0.24,"Haruka recovers clear of the cheek and floor")
+
+func check_saga_blade(gear):
+	var fx=gear.SagaFX
+	for tex in [fx.MAPLE,fx.ECHO]:
+		var image=tex.get_image()
+		check(image.has_mipmaps() and image.get_pixel(0,0).a<0.01 and image.get_used_rect().size.x>100,"Saga layered effect "+tex.resource_path)
+	var scale=gear.SCALE[0]
+	var grips=gear.GRIPS[0]
+	for hot in [false,true]:
+		var r=fx.radius((2.8 if hot else 1.8)*g.D.BODY,hot)
+		for pitch in [-PI/2,-PI/4,0,PI/4,PI/2]:
+			var path=fx.arc(r,sin(pitch))
+			for t in [0.13,0.24,0.46,0.58,0.66]:
+				var frame=5 if t<0.18 else (6 if t<0.63 else 7)
+				var hand=Vector2(grips[frame*2],grips[frame*2+1]+19)
+				var pose=fx.pose(pitch,t,gear.REST[0],hand,-1,r,scale)
+				var tip=hand+(Vector2(265*pose.y,-27)*scale).rotated(pose.x)
+				var stroke=path[0].bezier_interpolate(path[1],path[2],path[3],fx.progress(t)).rotated(pitch)
+				check(tip.distance_to(stroke)<0.5,"Saga blade tip tracks arc "+str([hot,pitch,t,tip.distance_to(stroke)]))
+
+func east_assets(id):
+	var k=id-g.D.SAGA
+	var key=g.D.HEROES[id][4]
+	var atlas=g.WALK_SHEETS[id]
+	var portrait=g.portraits[key]
+	var gear=g.Equipment.EastGear
+	var weapon=gear.BLADES[k].get_image()
+	check(portrait.get_width()==[2048,1352,2048][k] and portrait.get_image().has_mipmaps(),"original portrait "+key)
+	check(g.pics[key].atlas==atlas and gear.GRIPS[k].size()==16,"hand and atlas mapping "+key)
+	check(weapon.get_pixel(gear.HANDLE[k],int(weapon.get_height()/2)).a>0.8,"solid grip "+key)
+	if id==g.D.SAGA:check_saga_blade(gear)
+	if id==g.D.HARUKA:check_haruka_staff(weapon)
+	if id==g.D.MIZUKI:
+		check(gear.OPEN.get_width()==284 and gear.OPEN.get_height()==224,"open parasol")
+	var seen=[]
+	var img=atlas.get_image()
+	var cell=atlas.get_size()/Vector2(4,2)
+	for j in 8:
+		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*cell,cell)
+		var frame=img.get_region(rect)
+		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>240,"planted pose "+str([key,j]))
+		var stamp=hash(frame.get_data())
+		check(not seen.has(stamp) and frame.get_pixel(0,0).a<0.1,"distinct, transparent "+str([key,j]))
+		seen.append(stamp)
+
 func check_wind():
 	# The foreground gusts must pass below the face at every angle.
 	for layer in 3:
@@ -122,6 +192,7 @@ func run():
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in g.D.HEROES.size():
 		if g.Sui.SIRACUSA.has(i):siracusa_assets(i)
+		if g.Sui.HIGASHI.has(i):east_assets(i)
 		g.hall=g.Halls.residence(i)
 		check(g.PIVOTS[i].size()==8 and g.WALK_SHEETS[i]!=null,"complete movement and attack sheet for "+str(i))
 		g.profile(i)

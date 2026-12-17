@@ -9,6 +9,7 @@ const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const LungmenFX=preload("res://scripts/lungmen_fx.gd")
 const SuiFX=preload("res://scripts/sui_fx.gd")
+const EastFX=preload("res://scripts/higashi/fx.gd")
 const SirFX=preload("res://scripts/siracusa/fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
@@ -174,7 +175,10 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/vigil.png"),
 	preload("res://art/pixel/animations/bellone.png"),
 	preload("res://art/pixel/animations/suzuran.png"),
-	preload("res://art/pixel/animations/angelina.png")
+	preload("res://art/pixel/animations/angelina.png"),
+	preload("res://art/pixel/animations/saga.png"),
+	preload("res://art/pixel/animations/haruka.png"),
+	preload("res://art/pixel/animations/mizuki.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -214,11 +218,14 @@ const PIVOTS = [
 	[Vector2(250,416),Vector2(694,416),Vector2(1136,416),Vector2(1580,416),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
 	[Vector2(250,412),Vector2(694,412),Vector2(1136,412),Vector2(1580,412),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
 	[Vector2(240,411),Vector2(684,411),Vector2(1126,411),Vector2(1570,411),Vector2(235,862),Vector2(675,862),Vector2(1104,862),Vector2(1547,862)],
-	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,866),Vector2(685,866),Vector2(1114,866),Vector2(1557,866)]
+	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,866),Vector2(685,866),Vector2(1114,866),Vector2(1557,866)],
+	[Vector2(242,411),Vector2(678,413),Vector2(1131,412),Vector2(1571,413),Vector2(237,865),Vector2(674,863),Vector2(1116,861),Vector2(1561,861)],
+	[Vector2(242,414),Vector2(676,415),Vector2(1132,414),Vector2(1570,413),Vector2(235,862),Vector2(678,864),Vector2(1114,863),Vector2(1558,861)],
+	[Vector2(227,411),Vector2(663,412),Vector2(1116,412),Vector2(1558,412),Vector2(226,862),Vector2(661,861),Vector2(1102,861),Vector2(1541,861)]
 ]
 const HEIGHTS = [432.0,410.0,405.0,398.0,416.0,396.0,384.0,405.0,
 	409.0,405.0,401.0,409.0,406.0,408.0,406.0,
-	402.0,406.0,410.0,401.0,389.0,386.0,402.0]
+	402.0,406.0,410.0,401.0,389.0,386.0,402.0,389.0,398.0,398.0]
 
 func draw_operator(i,feet,height,face,mod,idle_lift,channeling=false):
 	var frame=motion.RELEASE if channeling else motion.frame()
@@ -365,7 +372,8 @@ func enemy_sprite(e,foot,bob,mod):
 func actors():
 	if selected==D.TEXAS:TexasFX.field(self)
 	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
-	if Sui.SIRACUSA.has(selected):SirFX.field(self)
+	if Sui.HIGASHI.has(selected):EastFX.field(self)
+	elif Sui.SIRACUSA.has(selected):SirFX.field(self)
 	elif sui!=null:SuiFX.field(self)
 	for effect in fx:
 		if effect.kind=="sir_judgment":SirFX.Judgment.wave(self,effect)
@@ -411,6 +419,8 @@ func actors():
 		var base=e.p+Vector2(0,r*0.9)
 		shadow(base,r*1.32)
 		var lift=0.0 if training.active else sin(PI*e.get("air",0.0)/0.45)*38
+		if selected==D.HARUKA and e.get("float_left",0)>0 and not training.active:
+			lift=EastFX.lift(e)
 		base.y-=lift
 		if boss or elite:
 			glow(e.p,r*2.45,RED if boss else Color.VIOLET,0.37)
@@ -418,7 +428,8 @@ func actors():
 		if e.cd>0 and e.cd<0.28:
 			modulate_foe=Color(1.8,1.15,0.85)
 		enemy_sprite(e,base,bob,modulate_foe)
-		if Sui.SIRACUSA.has(selected):SirFX.marks(self,e)
+		if Sui.HIGASHI.has(selected):EastFX.mark(self,e,lift)
+		elif Sui.SIRACUSA.has(selected):SirFX.marks(self,e)
 		elif sui!=null:SuiFX.marks(self,e,lift)
 		if not boss:
 			var y=e.p.y-47-(13 if elite else 0)-lift
@@ -467,16 +478,21 @@ func actors():
 	if selected==D.EXUSIAI:ExusiaiFX.glory(self)
 	if freeze_left>0:EncounterFX.crystal(self,false)
 	var float_up=11+3*sin(run_time*7) if selected==D.ANGELINA and buffs[1]>0 else 0.0
+	var parasol=selected==D.MIZUKI and buffs[2]>0
+	if parasol:Equipment.EastGear.parasol(self,player+Vector2(0,19-wobble),face)
+	elif selected in [D.SAGA,D.HARUKA,D.MIZUKI] and motion.phase<1:
+		Equipment.EastGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
 	draw_operator(selected,player+Vector2(0,19-float_up),84.0,face,mod,wobble,beam!=null)
 	if player_stun<=0 and chill_left<=0 and freeze_left<=0 and burn_left<=0:
-		diamond(player-Vector2(0,78+wobble),6,tint,true)
+		diamond(player-Vector2(0,(106 if parasol else 78)+wobble),6,tint,true)
 	if shield:
 		draw_circle(offset,50,Color(WHITE,0.09))
 		draw_arc(offset,50,0,TAU,64,Color.WHITE,3,true)
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
 	var staff_tip=Equipment.in_battle(self,direction,face,wobble+float_up,beam)
-	if Sui.SIRACUSA.has(selected):SirFX.overlay(self)
+	if Sui.HIGASHI.has(selected):EastFX.overlay(self)
+	elif Sui.SIRACUSA.has(selected):SirFX.overlay(self)
 	elif sui!=null:SuiFX.operator(self)
 	for effect in fx:
 		if effect.kind=="sheath":Equipment.sheath_slash(self,effect,effect.time/effect.life)
@@ -490,7 +506,8 @@ func actors():
 			EncounterFX.shard(self,b)
 			continue
 		if b.style=="siracusa":
-			SirFX.projectile(self,b,staff_tip)
+			if selected==D.HARUKA:EastFX.bubble(self,b.p,9,run_time*5,1.0)
+			else:SirFX.projectile(self,b,staff_tip)
 			continue
 		if b.style in ["ink_drop","go_stone","lantern"]:
 			SuiFX.projectile(self,b)
@@ -525,7 +542,10 @@ func actors():
 		var c=Color(effect.color,minf(1,k*1.7))
 		var r=effect.size
 		var a=effect.angle
-		if effect.kind in ["sir_slam","sir_judgment"]:continue
+		if effect.kind in ["sir_slam","sir_judgment","east_tide","east_cross","east_rally"]:continue
+		if effect.kind.begins_with("east_"):
+			EastFX.effect(self,effect,1.0-k)
+			continue
 		if effect.kind.begins_with("sir_"):
 			SirFX.effect(self,effect,k,staff_tip)
 			continue

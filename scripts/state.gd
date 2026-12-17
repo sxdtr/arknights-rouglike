@@ -47,7 +47,10 @@ var portraits = {
 	"vigil":preload("res://art/portraits/vigil.png"),
 	"bellone":preload("res://art/portraits/bellone.png"),
 	"suzuran":preload("res://art/portraits/suzuran.png"),
-	"angelina":preload("res://art/portraits/angelina.png")
+	"angelina":preload("res://art/portraits/angelina.png"),
+	"saga":preload("res://art/portraits/saga.png"),
+	"haruka":preload("res://art/portraits/haruka.png"),
+	"mizuki":preload("res://art/portraits/mizuki.png")
 }
 var master_level=10.0
 var music_level=8.0

@@ -1,19 +1,21 @@
 extends RefCounted
 
 # Operator IDs are indices in Data.HEROES. Positions refer to feet on the unzoomed
-# deck. A missing link hides the guide. A linked room with no art is a preview.
+# deck. Dictionary order defines the circuit, starting at the House of Sui.
 const D=preload("res://scripts/data.gd")
 const HOME = "rhodes"
 const YAN_POT = Vector2(959,182)
-const ROOMS = {
+const RESIDENT_HALLS = {
 	"yan": {
 		"title":"炎 · 岁", "guide":["前往","炎","岁"],
+		# The new Blacksteel passage lands above Shu, clear of both rows.
+		"entry_y":434,
 		"art":preload("res://art/menu/cabin_yan.png"),
 		"operators":{
 			D.NIAN:Vector2(247,344), D.DUSK:Vector2(463,359),
 			D.LING:Vector2(816,359), D.CHONGYUE:Vector2(1032,344),
 			D.SHU:Vector2(333,582), D.YU:Vector2(625,606), D.WANG:Vector2(864,582)
-		}, "links":{1:"lungmen"}, "back":"lungmen",
+		},
 		"lights":[
 			# Staggered paper lanterns over the study, then the stone lantern's flame.
 			[Vector2(162,108),41,"ffdeaa",0.21], [Vector2(191,127),36,"fff1c9",0.18],
@@ -35,7 +37,7 @@ const ROOMS = {
 		"operators":{
 			D.CHEN:Vector2(235,614), D.HOSHIGUMA:Vector2(884,622),
 			D.SWIRE:Vector2(322,294), D.LIN:Vector2(1097,303)
-		}, "links":{-1:"yan", 1:HOME},
+		},
 		"lights":[
 			# Inspector's office ceiling strips and glass display.
 			[Vector2(210,78),55,"d7eeff",0.17], [Vector2(307,78),57,"d7eeff",0.17],
@@ -55,7 +57,6 @@ const ROOMS = {
 		"title":"选择出战干员", "guide":["返回","罗德","舰舱"],
 		"art":preload("res://art/menu/cabin.png"),
 		"operators":{0:Vector2(287,365), 2:Vector2(974,376)},
-		"links":{-1:"lungmen", 1:"penguin"},
 		"lights":[
 			[Vector2(470,135),64,"ffc156",0.22], [Vector2(810,135),64,"ffc156",0.22],
 			[Vector2(640,30),64,"ffc156",0.22], [Vector2(1127,226),51,"6be5d3",0.18]
@@ -65,7 +66,7 @@ const ROOMS = {
 		"title":"企鹅物流 · 安全屋", "guide":["前往","企鹅","物流"],
 		"return_guide":["返回","企鹅","物流"],
 		"art":preload("res://art/menu/cabin_penguin.png"),
-		"operators":{3:Vector2(294,323), 4:Vector2(915,376)}, "links":{-1:HOME, 1:"siracusa"},
+		"operators":{3:Vector2(294,323), 4:Vector2(915,376)},
 		# Centres in the 1280 x 720 viewport, radius, colour and base opacity.
 		"lights":[
 			[Vector2(238,67),73,"d5eaff",0.21], [Vector2(375,67),73,"d5eaff",0.21],
@@ -85,7 +86,7 @@ const ROOMS = {
 			D.PENANCE:Vector2(305,645), D.VIGIL:Vector2(230,307),
 			D.BELLONE:Vector2(389,331), D.SUZURAN:Vector2(1018,351),
 			D.ANGELINA:Vector2(490,581)
-		}, "links":{-1:"penguin"}, "back":"penguin", "guide_y":427, "guide_height":136,
+		}, "guide_y":427, "guide_height":136,
 		"lights":[
 			# Fitting-room sconce, two frosted pendants and the wide brass shade.
 			[Vector2(240,132),27,"ffb74f",0.19],
@@ -100,6 +101,25 @@ const ROOMS = {
 		]
 	}
 }
+
+const VISITORS=preload("res://scripts/visitor_halls.gd")
+static var ROOMS:Dictionary=build_ring()
+
+static func build_ring() -> Dictionary:
+	var rooms=RESIDENT_HALLS.duplicate()
+	rooms.merge(VISITORS.ROOMS)
+	var ids=rooms.keys()
+	var start=ids.find(HOME)
+	for i in ids.size():
+		var id=ids[i]
+		var room=rooms[id].duplicate()
+		room.links={-1:ids[i-1], 1:ids[(i+1)%ids.size()]}
+		# Esc always reduces the number of rooms to Rhodes, even across the seam.
+		var east=posmod(start-i,ids.size())
+		if east!=0:room.back=room.links[1 if east*2<=ids.size() else -1]
+		room.number=i+1
+		rooms[id]=room
+	return rooms
 
 static func residence(operator:int) -> String:
 	for id in ROOMS:
@@ -141,7 +161,8 @@ static func guide_path(side:int,id:String=HOME) -> PackedVector2Array:
 	return path
 
 static func text_center(side:int,line:int,id:String=HOME) -> Vector2:
-	var middle=0.5 if guide_lines(id,side)[2].is_empty() else 1.0
+	var lines=guide_lines(id,side)
+	var middle=(lines.size()-1-(1 if lines[-1].is_empty() else 0))*0.5
 	return guide_rect(side,id).get_center()+Vector2(-side*34,round((line-middle)*31))
 
 static func draw_guide(g,side:int,hot:bool):
@@ -152,15 +173,19 @@ static func draw_guide(g,side:int,hot:bool):
 	var intensity=1.9 if hot else 0.82+0.18*pulse
 	var path=guide_path(side,g.hall)
 	var center=guide_rect(side,g.hall).get_center()
+	# Ivory and pale stone floors need a dark edge under the white light.
+	var shadow=Color("101926",0.72 if ROOMS[g.hall].get("bright",false) else 0.29)
+	g.draw_polyline(path,shadow,6.0,true)
 	g.glow(center,112,Color.WHITE,0.075*intensity)
 	for layer in [[16.0,0.024],[10.0,0.048],[6.0,0.095]]:
 		g.draw_polyline(path,Color(Color.WHITE,layer[1]*intensity),layer[0],true)
 	g.draw_polyline(path,ink,2.8,true)
-	for row in 3:
+	for row in lines.size():
 		var text=lines[row]
 		if text.is_empty():continue
 		var size=21 if text.length()>2 else 23
 		var baseline=text_center(side,row,g.hall)+Vector2(-32,8)
+		g.draw_string_outline(g.bold,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,64,size,4,shadow)
 		for outline in [6,3]:
 			g.draw_string_outline(g.bold,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,64,size,outline,Color(Color.WHITE,0.16*intensity/outline))
 		g.label(text,baseline.x,baseline.y,size,ink,true,64,HORIZONTAL_ALIGNMENT_CENTER)

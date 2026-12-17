@@ -41,8 +41,8 @@ func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=8211
-	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina"]
-	check(g.D.HEROES.size()==22 and g.INFO.size()==22 and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
+	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina","saga","haruka","mizuki"]
+	check(g.D.HEROES.size()==25 and g.INFO.size()==25 and g.Halls.ROOMS.higashi.operators.keys()==range(22,25) and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
 	for i in ids.size():
 		var h=g.D.HEROES[15+i]
 		check(h[4]==ids[i] and h[9].size()==3,"stable saved ID "+ids[i])
@@ -75,6 +75,7 @@ func go():
 		g.hoshi.guards=0
 		g.lin.wall_wait=1.0
 		if hero==g.D.NIAN:g.sui.progress=0
+		if hero==g.D.HARUKA:g.sui.bubbles=0
 		g.hurt(9)
 		g._physics_process(0.016)
 		check(g.state=="lost","death")

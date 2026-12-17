@@ -45,7 +45,10 @@ const INFO = [
 	"左轮高速射击。狼影可追敌、挡弹。",
 	"指虎后置拳刃连斩清弹。破甲最多 3 层。",
 	"冰蓝法弹减速，狐火光域使敌人易伤。",
-	"法球减速。微粒与反重力交替使用。"
+	"法球减速。微粒与反重力交替使用。",
+	"薙刀横扫清弹。振奋可刷新，不叠加。",
+	"法术泡弹。技能期间治疗并获得浮泡庇护。",
+	"伞击对周围 2.3 身位内全体造成物伤。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
@@ -69,7 +72,10 @@ const ART = {
 	"vigil": Rect2(259,26,1491,2017),
 	"bellone": Rect2(351,4,897,1592),
 	"suzuran": Rect2(96,88,803,896),
-	"angelina": Rect2(182,4,629,1020)
+	"angelina": Rect2(182,4,629,1020),
+	"saga": Rect2(82,184,1840,1590),
+	"haruka": Rect2(237,0,935,1352),
+	"mizuki": Rect2(612,178,892,1806)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -84,6 +90,8 @@ var camera_start=0.0
 var camera_goal=0.0
 var camera_t=1.0
 var hall=Halls.HOME
+# The visiting halls are loaded as needed. Keep both sides of a slide alive.
+var visitor_art={}
 var hall_choices={}
 var previous_hall=Halls.HOME
 var previous_foot=Vector2.ZERO
@@ -282,12 +290,23 @@ func near_passage():
 func passage_sign(side:int) -> Rect2:
 	return Halls.guide_rect(side,hall)
 
+func hall_texture(id:String) -> Texture2D:
+	var room=Halls.ROOMS[id]
+	if room.has("art"):return room.art
+	if not visitor_art.has(id):
+		var texture=load(room.path)
+		if texture==null:return null
+		for old in visitor_art.keys():
+			if old!=hall:visitor_art.erase(old)
+		visitor_art[id]=texture
+	return visitor_art[id]
+
 func switch_hall(side):
 	if not guides_visible():return
 	var destination=Halls.ROOMS[hall].links.get(side)
 	if destination==null:return
 	var next=Halls.ROOMS[destination]
-	if next.art==null:
+	if hall_texture(destination)==null:
 		toast(next.title+"区域筹备中")
 		sound("step")
 		return
@@ -369,24 +388,24 @@ func title_action(index):
 func close_to_title():
 	touch.reset()
 	motion.reset()
+	hall_slide=0.0
+	pending_pointer=Vector2(-1,-1)
 	transition("title")
 	menu_item=0
 	opening=0
 	move_camera(HOME,0.0)
 	tick_camera(1.0)
 
-func back():
+func back(close_deck=false):
 	if terminal.handles(state):
 		terminal.back(self)
 		return
-	if state=="select" and hall!=Halls.HOME:
-		var side=Halls.return_side(hall)
-		if side!=null:switch_hall(side)
-		else:browse()
-		return
 	sound("step")
 	match state:
-		"profile","deck":browse()
+		"profile":browse()
+		"deck":
+			if close_deck:close_to_title()
+			else:browse()
 		"layout":close_editor(false)
 		"settings":
 			transition(settings_return)
@@ -400,8 +419,10 @@ func setting_row(i):
 	return Settings.row(i)
 
 func hit(p):
-	if hall_slide>0 or replace_prompt:return -1
+	if replace_prompt:return -1
+	if hall_slide>0 and state!="select":return -1
 	if state in ["help","select","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
+	if hall_slide>0:return -1
 	if state in ["profile","deck"] and RESELECT.has_point(p):return HIT_RESELECT
 	if guides_visible():
 		for side in Halls.ROOMS[hall].links:
@@ -442,9 +463,7 @@ func update_cursor():
 func click(p):
 	mouse_over(p)
 	var item=hover
-	if item==HIT_BACK:
-		sound("step")
-		close_to_title()
+	if item==HIT_BACK:back(state=="deck")
 	elif item==HIT_RESELECT:back()
 	elif item in [HIT_LEFT,HIT_RIGHT]:switch_hall(-1 if item==HIT_LEFT else 1)
 	if item<0:return
@@ -541,8 +560,10 @@ func _input(event):
 			store_preferences()
 			return
 	if hall_slide>0:
+		# hit() keeps only the stationary close button active during a pan.
 		if event is InputEventMouseMotion:pending_pointer=event.position
-		return
+		if state!="select":return
+		if not (event is InputEventMouse or (event is InputEventKey and event.keycode==KEY_ESCAPE)):return
 	if results.visible:
 		result_action(event)
 		return
@@ -747,7 +768,7 @@ func title_view():
 	if not touch.enabled:label("↑ ↓   选择      ENTER   确认",984,682,16,PAPER,true)
 
 # All deck positions are measured at the character's feet in the unzoomed cabin.
-const SPOTS=Halls.ROOMS[Halls.HOME].operators
+const SPOTS=Halls.RESIDENT_HALLS[Halls.HOME].operators
 const DOOR=Vector2(640,218)
 
 func world(p):
@@ -838,7 +859,7 @@ func cross_view():
 func draw_hall(id,offset):
 	var room_data=Halls.ROOMS[id]
 	var z=1.0+focus*1.75
-	draw_texture_rect(room_data.art,Rect2(world(Vector2.ZERO)+offset,SCREEN.size*z),false)
+	draw_texture_rect(hall_texture(id),Rect2(world(Vector2.ZERO)+offset,SCREEN.size*z),false)
 	Halls.light_room(self,id,offset,z)
 	if focus>0:
 		draw_rect(SCREEN,Color(BLACK,0.48*focus))
@@ -862,17 +883,11 @@ func draw_hall(id,offset):
 		deck_actor(i,z,world(feet[i])+offset,i==active_id)
 
 func selection_hint():
-	if not roster().is_empty():
-		if touch.enabled:
-			var links=Halls.ROOMS[hall].links
-			var side="两侧" if links.size()==2 else ("右侧" if links.has(1) else "左侧")
-			return "轻触干员查看详情     ·     轻触"+side+"箭头切换大厅"
-		return "A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情"
-	var side=Halls.return_side(hall)
-	if side==null:return "暂无驻场干员"
-	var arrow="右侧箭头" if side>0 else "左侧箭头"
-	var action="轻触" if touch.enabled else ("按 D 或点击" if side>0 else "按 A 或点击")
-	return "暂无驻场干员     ·     "+action+arrow+Halls.passage_label(hall,side)
+	if roster().is_empty():
+		var action="轻触两侧箭头切换大厅" if touch.enabled else "A / D  切换大厅"
+		return "%02d / %02d     ·     开放参观     ·     %s"%[Halls.ROOMS[hall].number,Halls.ROOMS.size(),action]
+	if touch.enabled:return "轻触干员查看详情     ·     轻触两侧箭头切换大厅"
+	return "A / D  切换大厅     ·     W / S  选择干员     ·     点击或按 ENTER 查看详情"
 
 func cabin_view():
 	draw_rect(SCREEN,BLACK)
@@ -885,6 +900,7 @@ func cabin_view():
 		draw_rect(SCREEN,Color(BLACK,0.2*sin(PI*progress)))
 		# During the pan the controlled operator crosses the join exactly once.
 		if state=="deck":deck_actor(selected,1.0,previous_foot.lerp(deck_pos,progress),true)
+		elif state=="select":cross_view()
 		return
 	draw_hall(hall,Vector2.ZERO)
 	if state=="profile":
