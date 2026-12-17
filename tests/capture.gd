@@ -415,6 +415,28 @@ func save_gallery(images,columns,name):
 func capture_weapons():
 	g.set_process(false)
 	g.set_physics_process(false)
+	g.opening=0
+	for id in [2,g.D.DUSK,g.D.PENANCE]:
+		g.hall=g.Halls.residence(id)
+		g.profile(id)
+		g.tick_camera(1)
+		var frame=await snap("operator"+str(id))
+		if g.hit(g.CROSS.get_center())!=-1 or bright_pixels(frame,Rect2i(43,41,26,26))>70:
+			printerr("FAIL: unexpected close button on profile ",id)
+			failures+=1
+	var sword=[]
+	for side in [-1,1]:
+		sui_room(g.D.DUSK)
+		g.enemies.resize(1)
+		g.enemies[0].p=g.player+Vector2(250*side,0)
+		g.enemies[0].stun=2
+		g.target()
+		for ticks in [0,3,5,10]:
+			if ticks==3:g.attack()
+			advance(ticks)
+			var frame=await snap()
+			sword.append(frame.get_region(Rect2i(Vector2i(g.player)-Vector2i(90,96),Vector2i(180,151))))
+	save_gallery(sword,4,"dusk_sword")
 	var gear=[]
 	var strikes=[]
 	for id in [g.D.ANGELINA,g.D.PENANCE,g.D.VULPISFOGLIA,g.D.VIGIL,g.D.SUZURAN,g.D.LAPPLAND,g.D.BELLONE,g.D.HOSHIGUMA]:
@@ -466,8 +488,11 @@ func capture_tailors():
 				advance(23 if key>0 else 1)
 				g.attack()
 			var wait_frames=5
-			if id==g.D.PENANCE and key in [0,3]:wait_frames=10
+			if id==g.D.PENANCE and key in [0,1]:wait_frames=11
+			if id==g.D.PENANCE and key==3:wait_frames=19
 			if id==g.D.PENANCE and key==2:wait_frames=69
+			if id==g.D.LAPPLAND and key==1:wait_frames=8
+			if id==g.D.LAPPLAND and key==2:wait_frames=10
 			if id==g.D.ANGELINA and key==2:wait_frames=2
 			if id==g.D.BELLONE:wait_frames=4
 			advance(wait_frames)
@@ -486,6 +511,14 @@ func capture_tailors():
 	g.cast(2)
 	advance(85)
 	await snap("lappland_pack")
+	var wind=[]
+	sui_room(g.D.ANGELINA)
+	g.cast(2)
+	for i in 6:
+		advance(12)
+		var still=await snap()
+		wind.append(still.get_region(Rect2i(Vector2i(g.player)-Vector2i(99,101),Vector2i(198,156))))
+	save_gallery(wind,3,"angelina_wind")
 
 func capture_population():
 	var previous_failures=failures
@@ -1918,6 +1951,34 @@ func capture_mobile():
 				printerr("FAIL: touch board first wave")
 	g.music.stop()
 
+func capture_training():
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.opening=0
+	g.selected=g.D.PENANCE
+	g.hall=g.Halls.residence(g.selected)
+	g.terminal.open(g)
+	tap_key(KEY_LEFT)
+	g.terminal.tick(g,0.5)
+	await snap("training_mode")
+	tap_key(KEY_ENTER)
+	if not g.training.active or g.state!="play" or g.enemies.size()!=3:
+		printerr("FAIL: training entrance")
+		failures+=1
+		return
+	await snap("training_room")
+	g.cast(2)
+	g.attack()
+	advance(19)
+	await snap("training_hit")
+	g.touch.enabled=true
+	g.start_run(g.D.ANGELINA,false,true)
+	g.cast(2)
+	advance(65)
+	await snap("training_touch")
+	tap_key(KEY_ESCAPE)
+	await snap("training_pause")
+
 func capture_terminal():
 	var u=g.terminal
 	var cc=g.cc
@@ -2031,6 +2092,11 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--training-only"):
+		await capture_training()
+		print("Training captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
 	if OS.get_cmdline_user_args().has("--cc-only"):
 		await capture_terminal()
 		quit(int(failures>0))

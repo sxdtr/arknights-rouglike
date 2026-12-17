@@ -162,7 +162,7 @@ static func action(g,i:int,preview=null):
 		g.mid(title,anchor.x,anchor.y+8*scale,roundi(READY_SIZE*scale),Color(g.WHITE,alpha*(0.55 if locked else 1.0)),true)
 
 static func combat(g):
-	g.mini_map(Vector2(1088,35),9)
+	if not g.training.active:g.mini_map(Vector2(1088,35),9)
 	g.plate(T.PAUSE,Color("23374a"),10)
 	g.rect(T.PAUSE.position.x,5,4,48,BLUE)
 	var c=T.PAUSE.get_center()
@@ -183,11 +183,11 @@ static func confirmation(g,text:String):
 	button(g,T.CONFIRM,text,g.RED if g.state=="abandon" else AMBER,true)
 
 static func pause(g):
-	var empty=g.checkpoint.data.is_empty() and not g.cc.active
+	var empty=g.checkpoint.data.is_empty() and not g.cc.active and not g.training.active
 	button(g,T.PAUSE_OPTIONS[0],"返回标题",EDGE,false,empty)
 	var sound_text="无音频输出" if g.silent_web else ("开启声音" if g.muted else "静音")
 	button(g,T.PAUSE_OPTIONS[1],sound_text,EDGE,false,g.silent_web)
-	button(g,T.PAUSE_OPTIONS[2],"放弃本局",g.RED)
+	button(g,T.PAUSE_OPTIONS[2],"返回选人" if g.training.active else "放弃本局",g.RED)
 	button(g,T.PAUSE_OPTIONS[3],"继续行动",BLUE,true)
 
 static func choices(g):

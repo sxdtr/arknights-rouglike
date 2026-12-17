@@ -80,7 +80,7 @@ func checksum(payload):
 	return hash_ctx.finish()
 
 func capture(game):
-	if path.is_empty():return
+	if path.is_empty() or game.training.active:return
 	var record = {"version":VERSION, "rng":game.rng.state, "dash_cd":game.dash_cd, "revive_used":game.revive_used}
 	record.difficulty=game.difficulty.level
 	match game.selected:

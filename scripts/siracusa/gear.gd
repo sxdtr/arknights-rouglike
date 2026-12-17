@@ -100,6 +100,11 @@ static func held(g,id,feet,frame,face,height,battle,beam=null):
 		g.draw_set_transform(anchor.round(),angle*face,Vector2(face*s,s))
 		g.draw_texture_rect_region(tex,Rect2(-26,-56,seam+26,112),Rect2(0,0,102,112))
 		g.draw_texture_rect_region(tex,Rect2(seam,-56,86,112),Rect2(102,0,86,112))
+		if g.sui.judgment:
+			var crown=Vector2(seam+32,0)
+			var shine=1-smoothstep(g.sui.CONTACT,0.59,g.motion.phase)
+			g.glow(crown,94,Color("ffb61b"),0.68*shine)
+			g.diamond(crown,11*shine,Color("fffcc4"),true)
 	else:
 		g.draw_set_transform(anchor.round(),angle*face,Vector2(face*s,s))
 		g.draw_texture(tex,Vector2(-HANDLE[slot],-20 if id==D.VIGIL else -tex.get_height()*0.5))

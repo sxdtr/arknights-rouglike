@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="36" viewBox="0 0 146 36" shape-rendering="crispEdges">
+  <!-- Grip pivot (30,18). Faceted, darkening red lacquer between steel rails. -->
+  <path fill="#0b0c19" d="M0 14h3v-3h5v2h5v1h18v-2h5V6h6V3h6v2h4v2h73l8 4 13 7-19 10H51v4h-8v-2h-6v-5h-5v-3H12v2H7v2H3v-3H0z"/>
+  <path fill="#344262" d="M2 15h4v-2h1v10H4v-2H2zM9 15h26v6H9z"/>
+  <path fill="#107589" d="M12 15h21v5H12z"/>
+  <path fill="#091c38" d="M11 18l4-3 4 3-4 3zM19 18l4-3 4 3-4 3zM27 18l4-3 4 3-4 3z"/>
+  <path fill="#84e0df" d="M11 17l3-2h3l-3 2zm8 0 3-2h3l-3 2zm8 0 3-2h3l-3 2z"/>
+  <path fill="#be854f" d="M4 13h3v10H4zM9 14h2v8H9zM33 13h3v10h-3z"/>
+  <path fill="#ffedac" d="M3 14h4v4H3zM9 14h2v3H9zM33 14h3v3h-3z"/>
+  <path fill="#585371" d="M44 9h81l16 9-16 8H44z"/>
+  <path fill="#f4eee0" d="M47 9h78l12 7-14-5H47z"/>
+  <path fill="#d78d8c" d="M48 24h75l14-4-12 6H48z"/>
+  <path fill="#481738" d="M48 11h75l15 7-14 6H48z"/>
+  <path fill="#812141" d="M48 11h54l22 6-12 1 9 3-8 3H48z"/>
+  <path fill="#bd1a35" d="M48 11h39l18 5-8 2 8 3-15 3H48z"/>
+  <path fill="#ed3528" d="M48 11h31l9 4-5 3 10 3-24-1-21 4z"/>
+  <path fill="#ff6332" d="M48 12h19l13 4-12 1-20 2z"/>
+  <path fill="#430e31" d="M47 18h85l-8 1H47z" opacity=".58"/>
+  <!-- Interlocking scale inlay, hottest by the brass throat. -->
+  <g fill="none" stroke-width="1.5" stroke-linejoin="bevel">
+    <path stroke="#ffecb4" d="M47 12l5 6 5-6 5 6 5-6 5 6 5-6"/>
+    <path stroke="#ffa568" d="M47 23l5-5 5 5 5-5 5 5 5-5 5 5m0-11 5 6 5-6 5 6 5-6"/>
+    <path stroke="#ef6052" d="M77 23l5-5 5 5 5-5 5 5m0-11 5 6 5-6"/>
+    <path stroke="#b44355" d="M97 23l5-5 5 5 5-5 5 5m-10-11 5 6 5-6 5 6-5 5"/>
+    <path stroke="#ffcf90" d="M50 12h4m6 0h4m6 0h4"/>
+  </g>
+  <path fill="#ffe7c9" d="M82 9h16v1H82zm35 16 8-1-1 2h-7z"/>
+  <path fill="#211728" d="M35 11l10-7 10 5-8 9 8 9-8 4-12-6z"/>
+  <path fill="#905534" d="M37 12l8-6 7 3-8 9 8 9-6 2-9-5z"/>
+  <path fill="#de9c53" d="M37 12l8-6 7 3-8 9-7 4zm1 10 5-2 6 6-4 1z"/>
+  <path fill="#643438" d="M39 13l6-5 3 1-5 6h-2l4-5-5 5v5l-1-1zm2 9 3-1 2 3-3-1z"/>
+  <path fill="#ffedab" d="M36 12l9-7 6 3-6-1-9 8zm7 5 7-8 1 1-6 8z"/>
+  <path fill="#0b2033" d="M35 18l5-4 5 4-5 5z"/>
+  <path fill="#30bad1" d="M37 18l3-2 3 2-3 3z"/>
+  <path fill="#deffeb" d="M39 16h2v2h-2z"/>
+</svg>

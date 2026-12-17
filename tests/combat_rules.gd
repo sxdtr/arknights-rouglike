@@ -894,6 +894,14 @@ func hammer_contact():
 	g.tick_status(0.1)
 	g.tick_status(0.5)
 	verify(foe.hp==foe.max,"interrupted wind-up cannot fire later")
+	reset(D.PENANCE)
+	foe=dummy(Vector2.RIGHT*D.BODY)
+	g.attack()
+	g.cast(0)
+	verify(g.attack_time<0.18,"replacing an unspent attack does not waste its recovery")
+	g.motion.tick(0.12)
+	g.tick_status(0.12)
+	verify(is_equal_approx(foe.max-foe.hp,power*4.8),"verdict replaces the normal hit cleanly")
 
 func heavy_throws():
 	var D=g.D
@@ -966,12 +974,14 @@ func siracusa():
 		verify(g.sui.wolves.size()==1 and g.attack_power()>power,"extra wolf")
 		g.tick_status(0.05)
 		verify(slug.hp<=0 and slug.silence>0 and g.warnings.is_empty(),"lethal silence before fuse "+str(zone))
+		verify(g.fx.any(func(f):return f.kind=="sir_beam" and f.hunt==0),"silver silence volley")
 	reset(D.LAPPLAND)
 	a=dummy(Vector2(92,0))
 	b=dummy(Vector2(230,0))
 	g.cast(1)
 	g.tick_status(0.15)
 	verify(g.sui.wolves.size()==3 and a.hp<a.max and b.hp<b.max,"split pack fire")
+	verify(g.fx.any(func(f):return f.kind=="sir_beam" and f.hunt==1),"crimson pursuit volley")
 	a.hp=0
 	g.tick_status(0.42)
 	verify(g.sui.wolves.all(func(w):return is_same(w.target,b)) and b.slow>0,"retarget dead foe and slow")
@@ -1006,7 +1016,19 @@ func siracusa():
 
 	reset(D.PENANCE)
 	a=dummy(Vector2(83,0))
+	var spot=Vector2.RIGHT*D.BODY
+	var edge=dummy(spot+Vector2.UP*(2.5*D.BODY+a.r))
+	var past=dummy(spot+Vector2.DOWN*(2.5*D.BODY+a.r+1))
+	g.projectile(g.player+spot+Vector2.UP*120,Vector2.DOWN,100,3,false,g.RED)
 	g.cast(0)
+	g.attack()
+	g.motion.tick(0.09)
+	g.tick_status(0.09)
+	verify(a.hp==a.max and g.bullets.size()==1 and g.sui.pending,"verdict waits for hammer contact even with J held")
+	g.motion.tick(0.03)
+	g.tick_status(0.03)
+	verify(edge.stun>0 and past.hp==past.max and g.bullets.is_empty(),"verdict clears and stuns inside forward disk")
+	verify(g.fx.any(func(f):return f.kind=="sir_slam" and f.size==2.5*D.BODY and f.p==g.player+spot),"verdict visual matches disk")
 	verify(is_equal_approx(a.max-a.hp,power*4.8) and a.stun>0,"hammer verdict")
 	g.cast(1)
 	hp=a.hp
@@ -1015,7 +1037,9 @@ func siracusa():
 	far=dummy(Vector2(150,150))
 	g.tick_status(5)
 	verify(is_equal_approx(hp-a.hp,5*2.6*power) and far.hp==far.max and not g.attack_blocked(),"five circular thorn pulses")
-	b=dummy(Vector2(-115,0))
+	verify(g.fx.filter(func(f):return f.kind=="sir_thorns" and f.p==a.p).size()==5,"one thorn eruption per damage tick")
+	b=dummy(Vector2(-178,0))
+	var outside=dummy(Vector2(-3.6*D.BODY-b.r-1,0))
 	g.armor-=3
 	g.armor_wait=g.ARMOR_STEP
 	g.cast(2)
@@ -1025,6 +1049,7 @@ func siracusa():
 	g.tick_status(0.10)
 	verify(g.shield and g.armor==g.max_armor-1 and g.attack_rate()<1 and g.bullets.is_empty(),"hammer raises shield and clears behind")
 	verify(is_equal_approx(b.max-b.hp,3.1*power) and b.push.length()>200,"enlarged shockwave")
+	verify(outside.hp==outside.max and g.fx.any(func(f):return f.kind=="sir_judgment" and f.size==3.6*D.BODY and f.p==g.player and f.impact==g.sui.slam_point),"3.6 body shockwave centred on Penance")
 
 	reset(D.VIGIL)
 	g.rstats.summon=0.5

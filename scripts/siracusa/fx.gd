@@ -2,6 +2,9 @@ extends RefCounted
 
 const D=preload("res://scripts/data.gd")
 const Familiars=preload("res://scripts/siracusa/familiars.gd")
+const Fields=preload("res://scripts/siracusa/fields.gd")
+const Wind=preload("res://scripts/siracusa/gravity_wind.gd")
+const Judgment=preload("res://scripts/siracusa/judgment_fx.gd")
 const DARK=Color("131124")
 const PALE=Color("fffaf0")
 const SUN=Color("ffdc56")
@@ -20,16 +23,6 @@ static func star(g,p,r,c):
 	for j in 4:shard(g,p,j*PI/2,r*(1 if j%2 else 0.7),r*0.14,c)
 	g.diamond(p,r*0.26,Color(PALE,c.a),true)
 
-# All damaging fields use their simulation radius in world space.
-static func boundary(g,p,r,c,t,n):
-	g.draw_circle(p,r,Color(c,0.055))
-	g.draw_arc(p,r-4,0,TAU,96,Color(c,0.28),1.7)
-	g.draw_arc(p,r,0,TAU,96,Color(c,0.58),2)
-	for j in n:
-		var a=t*0.4+j*TAU/n
-		g.draw_arc(p,r-1,a,a+PI/n,10,Color(c,0.98),3)
-		g.diamond(p+Vector2.from_angle(a)*r,4.5,c,true)
-
 static func smoke(g,p,r,t,c):
 	for j in 21:
 		var a=t*0.83+j*2.4
@@ -41,27 +34,6 @@ static func smoke(g,p,r,t,c):
 		g.draw_arc(pos,radius,a,a+1.6,6,Color(c,0.58*sin(PI*frac)),2.0)
 		g.diamond(pos,radius*0.18,Color(c,1-frac),true)
 
-# Swirling wisps pass behind the body and reappear in front of the boots.
-static func gravity_mist(g,front):
-	var t=g.run_time
-	var strength=smoothstep(0.0,0.32,g.buffs[2])*smoothstep(0.0,0.22,g.sui.durations[2]-g.buffs[2])
-	for j in 5:
-		var phase=t*1.55+TAU*j/5
-		for k in 14:
-			var u=k/14.0
-			var a=phase-u*1.24
-			if (sin(a)>=0)!=front:continue
-			var wave=sin(a*3+t*2.6+j)*5
-			var p=g.player+Vector2(cos(a)*(61+wave),sin(a)*27-13-u*23+wave)
-			var edge=sin(PI*(0.09+u*0.90))
-			var size=roundf((5+edge*9+sin(a*7+t+j)*3)/2)*2
-			var alpha=strength*edge*(0.74 if front else 0.96)
-			var q=p.snapped(Vector2(2,2))
-			g.draw_rect(Rect2(q-Vector2(size,size*0.5),Vector2(size*2,size)),Color("06133e",alpha*0.67))
-			g.draw_rect(Rect2(q-Vector2(size*0.5,size),Vector2(size,size*1.5)),Color("0a2561",alpha*0.74))
-			g.draw_rect(Rect2(q-Vector2(size*0.5,size),Vector2(size,4)),Color("1c4ba1",alpha*0.79))
-			if k%3==1:g.draw_rect(Rect2(q-Vector2(0,size+4),Vector2(4,2)),Color("539cf6",alpha))
-
 static func field(g):
 	var t=g.run_time
 	var p=g.player
@@ -70,55 +42,27 @@ static func field(g):
 	match g.selected:
 		D.LAPPLAND:
 			for w in role.wolves:
-				if w.mode!=2:continue
-				g.draw_circle(w.p,role.AURA,Color("38081e",0.17))
-				boundary(g,w.p,role.AURA,RED,t,5)
-				smoke(g,w.p,role.AURA,t+w.p.x,RED)
+				if w.mode==2:Familiars.Hunt.field(g,w,role.AURA)
 		D.PENANCE:
-			if g.buffs[1]<=0:return
-			var r=role.THORNS
-			boundary(g,p,r,SUN,t,12)
-			for j in 36:
-				var a=j*TAU/36+t*0.4
-				var b=a+TAU/36
-				var v=Vector2.from_angle(a)
-				var n=p+v*(r-13)
-				var tip=p+Vector2.from_angle(b)*(r-13)
-				var bend=n.lerp(tip,0.5)-v*(8 if j%2 else -8)
-				g.draw_polyline(PackedVector2Array([n,bend,tip]),Color("d6933f"),3)
-				shard(g,bend,a+0.4,16 if j%3 else 28,4,SUN)
-				if j%3==0:star(g,n,10,PALE)
+			if g.buffs[1]>0:Fields.crown(g)
+			if g.buffs[2]>0:Judgment.wings(g)
 		D.BELLONE:
 			if g.buffs[1]>0 or g.buffs[2]>0:
 				smoke(g,p,62,t,c)
 				g.glow(p,87,c,0.26)
 		D.SUZURAN:
-			if g.buffs[2]<=0:return
-			var r=role.FIELD_RADIUS
-			boundary(g,p,r,c,t,9)
-			for j in 9:
-				var a=TAU*j/9+t*0.4
-				var pos=p+Vector2.from_angle(a)*(r-16)
-				var sc=0.92+sin(t*4+j)*0.14
-				g.glow(pos,39,c,0.65)
-				shard(g,pos,-1.7+0.32*sin(t*6+j),24*sc,9,c)
-				shard(g,pos,-1.25,15*sc,5,PALE)
-				g.diamond(pos,6,PALE,true)
-			for j in 46:
-				var f=fposmod(t*0.44+j*0.318,1.0)
-				var dot=p+Vector2.from_angle(j*2.4+t*0.16)*sqrt(f)*r
-				g.diamond(dot,4*sin(PI*f),Color(PALE,0.79),true)
+			if g.buffs[2]>0:Fields.foxfire(g)
 		D.ANGELINA:
 			if g.buffs[1]>0:
 				g.draw_arc(p+Vector2.DOWN*16,27,t*4,t*4+4.7,27,c,2.5)
 			if g.buffs[2]<=0:return
-			gravity_mist(g,false)
+			Wind.draw(g,false)
 			for j in 3:
 				var radius=51+13*j
-				var a=t*(1.5+j*0.7)*(-1 if j==1 else 1)
-				g.draw_arc(p,radius,a,a+4.7,60,Color("061530",0.83),6)
-				g.draw_arc(p,radius+3,a,a+4.7,60,Color(c,0.86),1.8)
-				g.draw_arc(p,radius-3,a,a+1.5,23,Color("8db7ff"),2)
+				var a=t*(0.93+j*0.34)*(-1 if j==1 else 1)
+				g.draw_arc(p,radius,a,a+3.8,52,Color("061530",0.67),4)
+				g.draw_arc(p,radius+2,a,a+3.8,52,Color(c,0.62),1.6)
+				g.draw_arc(p,radius-3,a,a+1.5,23,Color("8db7ff",0.74),1.4)
 				for i in 3:
 					var theta=a+i*2.1
 					var q=p+Vector2.from_angle(theta)*radius
@@ -145,7 +89,7 @@ static func marks(g,e):
 		for side in [-1,1]:shard(g,p+Vector2(side*5,0),side*0.55,7,2,RED)
 
 static func overlay(g):
-	if g.selected==D.ANGELINA and g.buffs[2]>0:gravity_mist(g,true)
+	if g.selected==D.ANGELINA and g.buffs[2]>0:Wind.draw(g,true)
 	var p=g.player+Vector2.UP*17
 	var t=g.run_time
 	if g.selected in [D.ANGELINA,D.SUZURAN] and g.buffs[0]>0:
@@ -171,10 +115,6 @@ static func overlay(g):
 				points.append(p+Vector2.from_angle(a)*(44+sin(k*15+floor(t*13))*8))
 			g.draw_polyline(points,Color("9553ff",0.66),5)
 			g.draw_polyline(points,PALE,1.8)
-	if g.selected==D.PENANCE and g.buffs[2]>0:
-		for j in 16:
-			var a=t+j*TAU/16
-			shard(g,p+Vector2.from_angle(a)*49,a+0.65,13,3,SUN)
 
 static func projectile(g,b,staff_tip=null):
 	var dir=b.v.normalized()
@@ -211,11 +151,18 @@ static func slam(g,p,r,t):
 	var ring=r*maxf(0.05,expand)
 	var flash=1.0-smoothstep(0.07,0.48,t)
 	g.glow(p,62,SUN,0.54*alpha)
-	g.draw_circle(p,ring,Color("ffb222",flash*0.55))
+	var heavy=r>D.BODY
+	g.draw_circle(p,ring,Color("ffb222",flash*(0.19 if heavy else 0.55)))
+	if heavy:
+		g.draw_arc(p,ring*0.87,0,TAU,80,Color(SUN,alpha*0.69),2)
+		g.draw_arc(p,ring,0,TAU,80,Color("ff830d",alpha*0.41),12)
+		for i in 12:
+			var a=TAU*i/12
+			g.draw_arc(p,ring*0.94,a,a+0.24,10,Color(PALE,alpha),2.4)
 	# Fork the fissures along fixed directions so they stay locked to the floor.
 	for j in 7:
 		var dir=Vector2.from_angle(j*TAU/7+0.12*sin(j*3.7))
-		var n=dir.orthogonal()*(1 if j%2 else -1)
+		var n=dir.orthogonal()*(1 if j%2 else -1)*(3 if heavy else 1)
 		var a=p+dir*ring*0.39+n*3
 		var b=p+dir*ring*0.63-n*2
 		var end=p+dir*(ring+3*(j%3))+n*2
@@ -224,8 +171,9 @@ static func slam(g,p,r,t):
 		g.draw_polyline(path,Color("ff9922",alpha),2)
 		g.draw_line(b.round(),(end-n*10).round(),Color(DARK,alpha),2)
 		g.draw_line(a.round(),b.round(),Color(PALE,alpha),1)
-	g.draw_arc(p,ring,0,TAU,24,Color("ff9d15",alpha),5)
-	g.draw_arc(p,ring,0,TAU,24,Color(PALE,alpha),2)
+	var steps=80 if heavy else 24
+	g.draw_arc(p,ring,0,TAU,steps,Color("ff9d15",alpha),5)
+	g.draw_arc(p,ring,0,TAU,steps,Color(PALE,alpha),2)
 	for j in 14:
 		var angle=j*TAU/14
 		var d=Vector2.from_angle(angle)
@@ -256,8 +204,7 @@ static func effect(g,f,k,staff_tip=null):
 					g.VFX.cleave(g,f,k,Color("370623"),Color("e31652"),Color("ff8bad"),19)
 				D.VULPISFOGLIA:
 					g.VFX.cleave(g,f,k,Color("24133d"),Color("9052ff"),Color("decaff"),15)
-				D.PENANCE:
-					g.VFX.cleave(g,f,k,DARK,Color("ff9824"),SUN,22)
+		"sir_thorns":Fields.erupt(g,p,r,k)
 		"sir_star":star(g,p,r*sqrt(k),c)
 		"sir_spark":
 			for j in 7:
@@ -285,6 +232,9 @@ static func effect(g,f,k,staff_tip=null):
 				g.draw_line(p-v*r,p+v*r,Color(PALE,k),2*k)
 			smoke(g,p,r,t,c)
 		"sir_beam":
+			if f.get("hunt",2)<2:
+				Familiars.Hunt.volley(g,f,k)
+				return
 			var source=f.source if staff_tip==null else staff_tip
 			g.draw_line(source,p,Color(c,k*0.37),r*2.5)
 			g.draw_line(source,p,c,r)

@@ -95,6 +95,9 @@ func press(g,id:int,p:Vector2):
 	if g.hall_slide>0 or id==stick_id or id==tap_id or held.has(id):return
 	if enabled and not g.replace_prompt and g.state in ["deck","play"]:
 		if g.state=="play":
+			if g.training.active and g.training.RESET.has_point(p):
+				g.route_action(KEY_E)
+				return
 			if PAUSE.grow(4).has_point(p) or MAP.has_point(p):
 				g.route_action(KEY_TAB)
 				return

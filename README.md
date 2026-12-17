@@ -2,19 +2,25 @@
 
 ![主菜单](docs/title.png)
 
-v1.0.0 · Godot 4.8 · Windows x64 / Android / 手机浏览器 · 2D 单人随机地牢
+v1.0.1 · Godot 4.8 · Windows x64 / Android / 手机浏览器 · 2D 单人随机地牢
 
 六个主题，共 18 层随机地牢。每个主题先探索两层普通层，第三层挑战首领。第 9 层是浮士德与梅菲斯特的双首领战，第 18 层击败不死的黑蛇并通过出口即可通关。
 
 ![角色选择](docs/select.png)
+
+### v1.0.1 训练场与技能特效
+
+选择第三项[训练场](docs/training_mode.png)可在第一层切尔诺伯格自由测试干员。三名[固定目标](docs/training_hit.png)保留第一层防御和法抗，生命无限，不会移动或攻击。伤害按实战规则计算，每次命中显示伤害，顶部汇总命中次数与总伤害。按 E 或点「重置训练」恢复初始位置、技能和统计。暂停后按 R 或轻触「返回选人」可在原大厅更换干员。训练不写入常规存档，不改变难度解锁和合约记录。
+
+[夕的剑](docs/dusk_sword.png)有朱红鳞纹、金色剑格和青蓝缠柄。[铃兰](docs/suzuran_o.png)的九朵狐火围绕光域，安洁莉娜的[深蓝风带](docs/angelina_wind.png)从背后升起，前景风丝只绕过脚边。荒芜拉普兰德的[四只狼灵](docs/lappland_pack.png)围攻同一目标时，地面纹路随狼头平移，烟气缓慢升腾。斥罪的[一锤定音](docs/penance_u.png)改为在身前下砸，[披荆斩棘](docs/penance_o.png)的冲击波半径扩大到 3.6 身位。
+
+干员详情页左上角只保留「返回选人」，避免误触退出大厅。
 
 ### v1.0.0 常规难度与危机合约
 
 在常规模式「开始行动」上方点击难度按钮，或按 R 打开[难度选择](docs/difficulty_18.png)。普通通关后解锁难度 1。此后只有通关当前已解锁的最高难度，才能开启下一档，最高为 18。所有干员共用进度，旧版入层存档按普通难度继续。
 
 每档使敌人的生命、防御和法术抗性增加 10%，难度 18 时增加 180%。难度 5 起商品价格加 3 金币，8 起精英与首领生命额外增加 25%，12 起初始攻击力降低 10%，15 起技能冷却时间延长 15%，18 时初始生命和护甲各减少 1。这些效果逐档累积，仅在常规模式生效。
-
-细化了忍冬、铃兰、斥罪和安洁莉娜的武器。[铃兰与安洁莉娜的法杖](docs/staff_profiles.png)已按动作帧调整握点。铃兰的蓝色吊牌随动作轻摆，安洁莉娜的微粒光束从双叉杖尖射出，开启「秘杖·反重力模式」后有[深蓝烟气](docs/angelina_o.png)环身。荒芜拉普兰德的[四只狼灵](docs/lappland_pack.png)减速绕行，锁定同一敌人时分开围攻，靠墙时收拢阵形。
 
 点击「开始游戏」进入选人大厅。确认干员后走到任一大厅的[上方舱门](docs/mode_gate.png)，按 E 或点「选择模式」打开[模式终端](docs/mode_terminal.png)。用 A / D、方向键或底部图标切换模式。选择「陷阵协议」后，点右下方「开始行动」或按 Enter 出击。点击背景图不会开局。按 Esc 可返回原舱门。「继续游戏」直接恢复常规行动。
 
@@ -299,7 +305,7 @@ v1.0.0 · Godot 4.8 · Windows x64 / Android / 手机浏览器 · 2D 单人随�
 
 ![干员详情](docs/profile.png)
 
-任一大厅、干员详情和出击准备页左上角的 × 都直接返回主菜单。详情和出击准备页可点「返回选人」更换干员。按 Esc 或点鼠标右键仍可逐步返回。设置中可以调整音量、镜头动效与触控布局。电脑端可切换全屏，安卓端全屏显示跟随系统。
+任一大厅和出击准备页左上角的 × 都直接返回主菜单。干员详情页左上角只保留「返回选人」，点击后回到当前大厅。出击准备页也可点「返回选人」更换干员。按 Esc 或点鼠标右键仍可逐步返回。设置中可以调整音量、镜头动效与触控布局。电脑端可切换全屏，安卓端全屏显示跟随系统。
 
 ## 存档与继续
 
@@ -481,6 +487,7 @@ v1.0.0 · Godot 4.8 · Windows x64 / Android / 手机浏览器 · 2D 单人随�
 godot --headless --editor --import --quit
 godot --headless --script res://tests/check.gd
 godot --headless --script res://tests/controls.gd
+godot --headless --script res://tests/training.gd
 godot --headless --script res://tests/mobile.gd
 godot --headless --script res://tests/settings.gd
 godot --headless --script res://tests/combat_rules.gd

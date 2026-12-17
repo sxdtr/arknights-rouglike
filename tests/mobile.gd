@@ -115,6 +115,8 @@ func lobby():
 		tap(g.roster()[id]-Vector2(0,54))
 		g.tick_camera(1)
 		check(g.state=="profile" and g.selected==id,"touch Lungmen operator "+str(id))
+		tap(g.CROSS.get_center())
+		check(g.state=="profile" and g.selected==id,"touch ignores former profile close button")
 		tap(g.RESELECT.get_center())
 		g.tick_camera(1)
 	var resident=g.selected
@@ -385,6 +387,11 @@ func combat():
 			g.tick_status(0.01)
 			check(g.swire.tokens==1,"touch activation pays at 1.5 seconds")
 		check(g.skill_cd.min()>0,"U/I/O for "+str(index))
+		if index==g.D.PENANCE:
+			check(g.sui.pending and g.sui.judgment and g.buffs[2]>0,"quick buffs preserve pending hammer")
+			g.motion.tick(0.12)
+			g.tick_status(0.12)
+			check(g.fx.any(func(f):return f.kind=="sir_slam" and f.size==g.sui.VERDICT),"mobile verdict lands once after U/I/O")
 		tap(T.CENTERS[4])
 		check(g.dash_cd>0,"SHIFT for "+str(index))
 

@@ -720,6 +720,12 @@ func close_controls():
 			var hall=g.hall
 			check(g.state==page and hall==["yan","lungmen",g.Halls.HOME,"penguin","siracusa"][offset+2],"open "+page+" "+hall)
 			click(g.CROSS.get_center())
+			if page=="profile":
+				check(g.state=="profile" and g.hit(g.CROSS.get_center())==-1,"no close target in "+hall+" profile")
+				click(g.RESELECT.get_center())
+				g.tick_camera(1)
+				check(g.state=="select" and g.hall==hall,"back to same hall "+hall)
+				click(g.CROSS.get_center())
 			check(g.state=="title" and g.hall_slide==0 and g.hall==hall,"direct close "+page+" "+hall)
 
 func go():

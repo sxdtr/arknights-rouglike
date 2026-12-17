@@ -57,6 +57,7 @@ var state = "title":
 	set(value):
 		if value==state:return
 		if value=="pause" and state=="play":
+			if training.active:Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 			pause_skills=false
 			pause_time=0.0
 		if state=="pause":
@@ -142,6 +143,7 @@ var message_time = 0.0
 var options = []
 var flash = 0.0
 var run_time = 0.0
+var training=preload("res://scripts/training.gd").new()
 
 func _ready():
 	rng.randomize()

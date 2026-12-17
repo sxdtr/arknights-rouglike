@@ -30,27 +30,25 @@ const GRIP=[Vector2(16,-25),Vector2(15,-24),Vector2(13,-26),Vector2(14,-25),
 const BACK=[Vector2(-12,-23),Vector2(-16,-25),Vector2(-14,-26),Vector2(-11,-23),
 	Vector2(-13,-24),Vector2(-18,-35),Vector2(20,-34),Vector2(10,-15)]
 
-static func poly(g,points,c):
-	g.draw_colored_polygon(PackedVector2Array(points),c)
+const DUSK_BLADE=preload("res://art/pixel/equipment/dusk.svg")
 
-static func dusk_blade(g):
-	var light=Color("ff6444")
-	var end=Vector2(51,0)
-	g.draw_line(Vector2(-8,0),Vector2(8,0),EDGE,4)
-	g.draw_line(Vector2(-7,-1),Vector2(5,-1),BRONZE,1)
-	poly(g,[Vector2(3,-6),Vector2(44,-4),end+Vector2(2,-2),end+Vector2(-3,3),Vector2(4,5)],EDGE)
-	poly(g,[Vector2(6,-4),end+Vector2(-1,-2),end-Vector2(4,-2),Vector2(6,3)],Color("a01928"))
-	poly(g,[Vector2(6,1),end+Vector2(-3,0),end-Vector2(4,-2),Vector2(6,3)],light)
-	g.draw_line(Vector2(6,3),end-Vector2(4,-2),Color("ffc184"),1)
-	for j in 7:
-		var p=Vector2(10+5*j,-1)
-		g.draw_polyline(PackedVector2Array([p-Vector2(2,1),p+Vector2.DOWN,p+Vector2(2,-1)]),light,1)
-	g.draw_line(Vector2(7,-4),end+Vector2(-5,-3),Color("9db8c7"),1.2)
-	g.draw_line(Vector2(3,-8),Vector2(3,7),EDGE,4)
-	g.draw_line(Vector2(3,-7),Vector2(3,6),BRONZE,2)
-	g.diamond(Vector2(3,0),4.0,EDGE,true)
-	g.diamond(Vector2(3,0),2.4,light,true)
-	g.draw_circle(Vector2(-7,0),1.8,GOLD)
+static func dusk_blade(g,pose,t):
+	# Local origin stays on the blue wrapping through all eight hand poses.
+	g.draw_texture_rect(DUSK_BLADE,Rect2(-15,-9,73,18),false)
+	# The near fingers curl over the grip, leaving both brass collars visible.
+	g.draw_rect(Rect2(-4,-2,7,5),EDGE)
+	g.draw_rect(Rect2(-3,-4,5,8),EDGE)
+	g.draw_rect(Rect2(-3,-2,5,4),Color("cd8069"))
+	g.draw_rect(Rect2(-2,-3,3,6),Color("efa58b"))
+	g.draw_rect(Rect2(-2,-2,4,3),Color("ffdcc0"))
+	g.draw_rect(Rect2(-2,0,2,2),Color("ffdcc0"))
+	g.draw_rect(Rect2(-1,-3,2,2),Color("fff1ce"))
+	var light=0.26+0.09*sin(t*2.5)
+	if pose:light+=0.4*sin(PI*g.motion.phase)
+	g.glow(Vector2(17,0),12,Color("ff4322"),light)
+	if pose:
+		var x=10+39*smoothstep(0.05,0.72,g.motion.phase)
+		g.diamond(Vector2(x,-3.5),2.4*sin(PI*g.motion.phase),Color("fff6cc"),true)
 
 static func prop(g,src,at,height):
 	var size=src.size*height/src.size.y
@@ -133,8 +131,9 @@ static func held(g,id,feet,frame,face,height,battle):
 	elif id==D.DUSK:
 		var angle=0.46
 		if pose:angle=(g.motion.direction*mirror).angle()+[-1.06,0.01,0.48][frame-5]
-		g.draw_set_transform((feet+hand*mirror*s).round(),angle*face,mirror*s)
-		dusk_blade(g)
+		var size=s if battle else s*lerpf(1.0,0.86,g.focus)
+		g.draw_set_transform((feet+hand*mirror*s).round(),angle*face,mirror*size)
+		dusk_blade(g,pose,t)
 	elif REST.has(id):
 		var angle=REST[id]
 		var anchor=Vector2(-11,-22) if id==D.WANG else back

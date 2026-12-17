@@ -113,10 +113,13 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 	# Apply on hit before checking deaths, including a lethal first hit.
 	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0*ctrl_scale()
 	var value=damage_to(e,amount,kind,arts_ignore)*final_scale
-	e.hp-=value
+	if training.active:
+		training.damage+=value
+		training.hits+=1
+	else:e.hp-=value
 	Leaders.change_phase(self,e)
 	e.flash=0.115
-	if knock>0:
+	if knock>0 and not training.active:
 		e.push=player.direction_to(e.p)*knock*(0.2 if e.boss>=0 else 1.0)
 	var cutting=selected==D.HOSHIGUMA and final_scale<1.0
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
@@ -403,7 +406,9 @@ func cast(idx,automated=false):
 		toast("当前没有目标")
 		return
 	target()
-	motion.strike(aim,0.28)
+	# Instant defensive buffs must not restart an in-flight verdict.
+	if selected!=D.PENANCE or not (sui.pending and sui.judgment):
+		motion.strike(aim,0.28)
 	if selected==0:amiya_cast=1.05
 	if sui!=null:sui.spend(self,idx)
 	else:skill_cd[idx]=hero[9][idx][1]/haste_scale()
@@ -692,11 +697,12 @@ func foes_tick(dt):
 			if e[key]>0:
 				e[key]-=dt
 				if e[key]<0.00001:e[key]=0.0
-		if e.stun>0:
+		if e.stun>0 or training.active:
 			e.stun=maxf(0,e.stun-dt)
 			if e.stun<0.00001:e.stun=0.0
 			e.flash-=dt
 			e.walk=false
+			if training.active:e.push=Vector2.ZERO
 			continue
 		if e.boss==6 and not rain.is_empty():
 			e.walk=false

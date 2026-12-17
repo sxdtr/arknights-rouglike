@@ -17,6 +17,8 @@ const CONTRACT=-11
 const RETRY=-12
 const PICK=-13
 const DIFFICULTY=-14
+const PRACTICE=-15
+const MODES=[NORMAL,CONTRACT,PRACTICE]
 var levels=preload("res://scripts/difficulty_view.gd").new()
 const RETURN=Rect2(38,24,78,48)
 const HOUSE=Rect2(118,24,156,48)
@@ -24,8 +26,9 @@ const MAIN=Rect2(94,116,1092,418)
 const DEPLOY=Rect2(904,425,236,70)
 const CARD=Rect2(113,241,1054,274)
 const FEATURE=Rect2(384,128,845,368)
-const REGULAR=Rect2(451,606,177,92)
-const SEASON=Rect2(652,606,177,92)
+const REGULAR=Rect2(350,606,178,92)
+const SEASON=Rect2(551,606,178,92)
+const RANGE_TAB=Rect2(752,606,178,92)
 const CLEAR_BOX=Rect2(1124,112,91,39)
 const SUMMARY=Rect2(848,190,384,394)
 const ITEMS=Rect2(866,204,340,363)
@@ -169,7 +172,8 @@ func hit(g,p):
 			if mode==0 and levels.PICK.has_point(p):return DIFFICULTY
 			if REGULAR.has_point(p):return NORMAL
 			if SEASON.has_point(p):return CONTRACT
-			if mode==0 and DEPLOY.has_point(p) and Geometry2D.is_point_in_polygon(p,g.plate_points(DEPLOY)):return PANEL
+			if RANGE_TAB.has_point(p):return PRACTICE
+			if mode!=1 and DEPLOY.has_point(p) and Geometry2D.is_point_in_polygon(p,g.plate_points(DEPLOY)):return PANEL
 			if mode==1 and g.cc.opened and CARD.has_point(p):return PANEL
 		"cc_theme":
 			if FEATURE.has_point(p):return PANEL
@@ -210,11 +214,14 @@ func activate(g,id):
 			if id==DIFFICULTY and mode==0:
 				reset_pointer()
 				levels.open(g.difficulty)
-			elif id in [NORMAL,CONTRACT]:
-				mode=int(id==CONTRACT)
+			elif id in MODES:
+				mode=MODES.find(id)
 				show_page(g,"terminal")
 			elif id==PANEL:
 				if mode==0:g.request_deployment()
+				elif mode==2:
+					g.transition("play")
+					g.start_run(g.selected,false,true)
 				elif g.cc.opened:show_page(g,"cc_theme")
 		"cc_theme":
 			if id==PANEL:show_page(g,"cc_tree")
@@ -279,7 +286,7 @@ func keyboard(g,key):
 	match g.state:
 		"terminal":
 			if mode==0 and key==KEY_R:activate(g,DIFFICULTY)
-			elif dx or dy:activate(g,CONTRACT if mode==0 else NORMAL)
+			elif dx or dy:activate(g,MODES[posmod(mode+dx+dy,MODES.size())])
 		"cc_theme":
 			if dx:focus=PANEL if dx>0 else 0
 			elif dy:focus=posmod((focus if focus>=0 else (-1 if dy>0 else 0))+dy,BADGES.size())

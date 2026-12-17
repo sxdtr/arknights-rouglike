@@ -1,6 +1,7 @@
 extends RefCounted
 
 const D=preload("res://scripts/data.gd")
+const Hunt=preload("res://scripts/siracusa/hunt_fx.gd")
 const WOLVES=preload("res://art/pixel/siracusa_wolves.png")
 const FOX=preload("res://art/pixel/siracusa_familiars.png")
 const CELLS=[Rect2(116,141,380,368),Rect2(697,141,450,368),Rect2(15,753,568,399),Rect2(634,714,570,440)]
@@ -36,10 +37,20 @@ static func head(g,p,face,bite,big,t):
 static func draw(g):
 	var t=g.run_time
 	if g.selected==D.LAPPLAND:
+		if g.buffs[0]>0:Hunt.mantle(g,g.sui.shoulder(g),g.facing,0)
 		head(g,g.sui.shoulder(g),g.facing,g.attack_time>0.14,false,t)
 		for w in g.sui.wolves:
 			var bob=sin(t*3.1+w.slot*PI/2)*2.4
-			head(g,w.p+Vector2(0,-18+bob),w.face,w.cd>0.32,w.mode==2,t)
+			var center=w.p+Vector2(0,-18+bob)
+			if w.mode==0:Hunt.mantle(g,center,w.face,PI)
+			if w.mode==1:
+				for i in range(w.trail.size()-1,-1,-1):
+					var mark=w.trail[i]
+					if mark[0].distance_squared_to(w.p)<36:continue
+					var q=mark[0]+Vector2(0,-18)
+					spirit(g,q,mark[1],2,54-4*i,0.28-0.07*i)
+					g.draw_line(q,center,Color("f8274a",0.46-i*0.10),2)
+			head(g,center,w.face,w.cd>0.32,w.mode==2,t)
 	elif g.selected==D.VIGIL and not g.sui.wolf.is_empty():
 		var w=g.sui.wolf
 		g.shadow(w.p+Vector2.DOWN*11,28)

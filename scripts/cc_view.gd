@@ -67,26 +67,32 @@ static func tabs(g,u):
 	g.rect(0,586,1280,1,Color(WHITE,0.38))
 	g.label("MODE    /    0%d"%(u.mode+1),55,657,17,LIGHT,true)
 	g.label("轻触切换" if g.touch.enabled else "A  /  D     切换模式",965,657,17,LIGHT,true,254,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in 2:
-		var r=u.REGULAR if i==0 else u.SEASON
+	for i in u.MODES.size():
+		var r=[u.REGULAR,u.SEASON,u.RANGE_TAB][i]
 		var p=r.get_center()
 		var selected=i==u.mode
-		var hot=u.hover==(u.NORMAL if i==0 else u.CONTRACT)
+		var hot=u.hover==u.MODES[i]
 		var c=INK if selected else WHITE
 		if selected:
 			g.draw_rect(r,WHITE)
 			g.draw_colored_polygon(PackedVector2Array([Vector2(p.x,594),Vector2(p.x-8,603),Vector2(p.x+8,603)]),WHITE)
 		elif hot:g.draw_rect(r,Color(WHITE,0.14))
 		if i==0:Mark.triangle(g,p-Vector2(0,14),26,c)
-		else:Mark.mark(g,p-Vector2(0,14),23,c)
-		g.mid(["陷阵协议","危机合约"][i],p.x,p.y+33,17,c,true)
+		elif i==1:Mark.mark(g,p-Vector2(0,14),23,c)
+		else:g.training.reticle(g,p-Vector2(0,14),23,c)
+		g.mid(["陷阵协议","危机合约","训练场"][i],p.x,p.y+33,17,c,true)
 
 static func regular(g,u):
-	cover(g,g.SKY,g.SCREEN,Color("646b7b"))
+	var practice=u.mode==2
+	if practice:g.draw_texture_rect_region(g.DISTRICTS,g.SCREEN,Rect2(2,2,720,358))
+	else:cover(g,g.SKY,g.SCREEN,Color("646b7b"))
 	g.draw_rect(g.SCREEN,Color("0b101b",0.55))
 	var r=u.MAIN
 	var hot=u.hover==u.PANEL
-	cover(g,g.SKY,r)
+	if practice:
+		g.draw_texture_rect_region(g.DISTRICTS,r,Rect2(2,2,720,358))
+		g.draw_rect(r,Color("071423",0.41))
+	else:cover(g,g.SKY,r)
 	g.draw_texture_rect(g.shade,r,false,Color(1,1,1,0.83))
 	for i in 160:
 		g.rect(r.position.x+i*5,r.position.y,5,r.size.y,Color("060b14",0.86*(1.0-i/160.0)))
@@ -96,11 +102,18 @@ static func regular(g,u):
 		var y=502-fposmod(i*77+t*(4+i%20),342)
 		g.rect(x,y,1+i%3,1+i%3,Color("ffb457",0.32+0.2*sin(i+t)))
 	g.rect(154,209,44,5,g.GOLD)
-	g.label("ROGUELIKE     /     01",154,253,18,g.GOLD,true)
-	g.label("陷阵协议",148,346,74,WHITE,true)
-	g.label("随机地牢     /     6 个区域     /     18 层",155,398,22,WHITE,true)
-	g.label("收集藏品，突破六场首领战。",156,440,17,LIGHT)
-	u.levels.button(g,u.hover==u.DIFFICULTY)
+	if practice:
+		g.training.preview(g)
+		g.label("TRAINING     /     03",154,253,18,g.GOLD,true)
+		g.label("训练场",148,346,74,WHITE,true)
+		g.label("切尔诺伯格     /     3 个固定目标",155,398,22,WHITE,true)
+		g.label("目标生命无限，不会攻击。训练不影响行动存档。",156,440,17,LIGHT)
+	else:
+		g.label("ROGUELIKE     /     01",154,253,18,g.GOLD,true)
+		g.label("陷阵协议",148,346,74,WHITE,true)
+		g.label("随机地牢     /     6 个区域     /     18 层",155,398,22,WHITE,true)
+		g.label("收集藏品，突破六场首领战。",156,440,17,LIGHT)
+		u.levels.button(g,u.hover==u.DIFFICULTY)
 	g.plate(u.DEPLOY,g.GOLD if hot else WHITE)
 	g.label("开始行动",932,470,25,INK,true)
 	g.arrow(Vector2(1100,460),1,INK,10)
@@ -331,7 +344,7 @@ static func result(g,u):
 		g.mid("返回指标选择" if id==u.PANEL else "再次行动",r.get_center().x,586,22,WHITE,true)
 
 static func draw(g,u):
-	var dark=g.state=="terminal" and u.mode==0
+	var dark=g.state=="terminal" and u.mode!=1
 	if dark:regular(g,u)
 	else:
 		u.sky.draw(g,u.motion_time)

@@ -96,14 +96,28 @@ func siracusa_assets(id):
 		check(not stamps.has(stamp),"distinct pose "+str([id,j]))
 		stamps.append(stamp)
 
+func check_wind():
+	# The foreground gusts must pass below the face at every angle.
+	for layer in 3:
+		var top=INF
+		for i in 181:
+			for tick in 24:
+				var q=g.SirFX.Wind.point(deg_to_rad(i),tick*0.375,layer)
+				if absf(q.x)<26:top=minf(top,q.y)
+		check(top>-10 and top<INF,"gravity wind keeps the face clear "+str(layer))
+
 func run():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.set_physics_process(false)
 	check_flying_dragon()
+	check_wind()
 	g.rng.seed=622
 	var m=g.motion
 	var dwdb=g.Equipment.DWDB.get_image()
+	var sword=preload("res://art/pixel/equipment/dusk.svg").get_image()
+	check(sword.get_size()==Vector2i(146,36) and sword.get_pixel(30,18).a>0.9,"Dusk hilt pivot")
+	check(sword.get_pixel(60,16).r>sword.get_pixel(116,16).r and sword.get_pixel(139,18).a>0.8,"Dusk lacquer and dark tip")
 	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in g.D.HEROES.size():

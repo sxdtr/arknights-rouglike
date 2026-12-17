@@ -39,6 +39,9 @@ func place(g,w,n):
 	w.target=null
 	w.caught=false
 	w.face=g.facing
+	if w.mode==1:
+		w.trail=[]
+		w.sample=0.0
 
 func enter(g):
 	last=null
@@ -109,6 +112,12 @@ func advance(g,dt):
 	var pack=near(g,g.player)
 	for n in wolves.size():
 		var w=wolves[n]
+		if w.mode==1:
+			w.sample-=dt
+			if w.sample<=0:
+				w.sample+=0.045
+				w.trail.push_front([w.p,w.face])
+				if w.trail.size()>3:w.trail.pop_back()
 		w.cd=maxf(0,w.cd-dt)
 		if w.target==null or w.target.hp<=0:
 			while not pack.is_empty() and pack[n%pack.size()].hp<=0:pack.remove_at(n%pack.size())
@@ -143,3 +152,5 @@ func advance(g,dt):
 		g.strike(e,g.skill_power()*HIT[w.mode]*summon_scale(g),g.Damage.ARTS)
 		g.add_effect("sir_beam",e.p,Color("ff385d") if w.mode==2 else g.tint,3,0.16)
 		g.fx.back().source=w.p+Vector2.UP*17
+		g.fx.back().hunt=w.mode
+		g.fx.back().side=1 if w.alternate else -1

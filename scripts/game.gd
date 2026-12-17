@@ -12,10 +12,11 @@ const BOX_LAYOUTS = [
 	[[-192,150],[192,-150],[-248,150],[248,-150]]
 ]
 
-func start_run(index,contract=false):
+func start_run(index,contract=false,practice=false):
 	if contract and not cc.opened:return
 	if cc.active:cc.finish(false)
-	difficulty.begin(contract)
+	training.active=practice and not contract
+	difficulty.begin(contract or training.active)
 	aim = Vector2.RIGHT
 	facing = 1
 	dash_cd=0.0
@@ -48,13 +49,16 @@ func start_run(index,contract=false):
 	ult_wait = 0.0
 	flash = 0.0
 	state = "play"
-	if contract:
+	if training.active:
+		training.stage(self)
+	elif contract:
 		cc.begin()
 		cc.stage(self)
 	else:next_floor()
 
 func continue_run():
 	if checkpoint.data.is_empty():return
+	training.active=false
 	if cc.active:cc.finish(false)
 	options.clear()
 	checkpoint.restore(self)
@@ -65,6 +69,7 @@ func continue_run():
 	next_floor(true)
 
 func next_floor(restoring=false):
+	if training.active:return
 	if depth>D.total_floors():
 		depth = D.total_floors()
 		if not cc.active:difficulty.clear_level()
@@ -119,6 +124,9 @@ func enter_room(pos,origin):
 	fx.clear()
 	if sui!=null:sui.enter(self)
 	sync_music()
+	if training.active:
+		training.targets(self)
+		return
 	if not room.seen:
 		room.seen = true
 		if room.kind=="shop":
@@ -182,6 +190,7 @@ func offer_relics(weights):
 	sync_music()
 
 func finish_room():
+	if training.active:return
 	room.cleared = true
 	rain.clear()
 	fx=fx.filter(func(effect):return effect.kind!="frost")
@@ -357,7 +366,9 @@ func game_key(key):
 			if action_locked() and key not in [KEY_ESCAPE,KEY_TAB]:return
 			match key:
 				KEY_ESCAPE,KEY_TAB: state="pause"
-				KEY_E: interact()
+				KEY_E:
+					if training.active:start_run(selected,false,true)
+					else:interact()
 				KEY_SHIFT: start_dash()
 				KEY_J:
 					if attack_time<=0: attack()
@@ -370,8 +381,13 @@ func game_key(key):
 			if not pause_skills:
 				if key in [KEY_S,KEY_DOWN]: pause_scroll=mini(pause_scroll+1,pause_scroll_limit(pause_item_counts().size()))
 				if key in [KEY_W,KEY_UP]: pause_scroll=maxi(0,pause_scroll-1)
-			if key==KEY_R: state="abandon"
-			if key==KEY_Q and (cc.active or not checkpoint.data.is_empty()):
+			if key==KEY_R:
+				if training.active:
+					training.active=false
+					state="select"
+				else:state="abandon"
+			if key==KEY_Q and (training.active or cc.active or not checkpoint.data.is_empty()):
+				training.active=false
 				if cc.active:cc.finish(false)
 				state="title"
 		"abandon":
@@ -511,6 +527,9 @@ func _physics_process(dt):
 		# Protect the final fraction of a step, including the landing point.
 		dash_time=maxf(0.0,dash_time-dt)
 		if dash_time<0.00001:dash_time=0.0
+	if training.active:
+		if hp<=0:start_run(selected,false,true)
+		return
 	enemies=enemies.filter(func(e):return e.hp>0)
 	if hp<=0:
 		if cc.active:

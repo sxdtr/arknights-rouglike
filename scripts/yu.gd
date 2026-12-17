@@ -82,7 +82,7 @@ func cast(g,i):
 			var index=0
 			for e in near(g,g.player,FEAST):
 				g.strike(e,power,g.Damage.ARTS)
-				if e.hp<=0 or e.boss>=0:continue
+				if e.hp<=0 or e.boss>=0 or g.training.active:continue
 				var spot=g.clamp_pos(g.player+g.aim.rotated([0,0.34,-0.34,0.6,-0.6][index%5])*(STEP+floori(index/5.0)*28),e.r)
 				index+=1
 				if g.crates.any(func(c):return c.distance_to(spot)<23+e.r):continue

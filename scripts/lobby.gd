@@ -314,9 +314,9 @@ func switch_hall(side):
 		selected=hall_selection()
 	sound("gate",-15.0)
 
-func browse():
+func browse(keep_operator=false):
 	if state!="profile":
-		hall=Halls.residence(selected) if state in ["deck","win","lost"] else Halls.HOME
+		hall=Halls.residence(selected) if keep_operator or state in ["deck","win","lost"] else Halls.HOME
 	if not roster().has(selected):selected=hall_selection()
 	hall_slide=0.0
 	message_time=0.0
@@ -401,7 +401,7 @@ func setting_row(i):
 
 func hit(p):
 	if hall_slide>0 or replace_prompt:return -1
-	if state in ["help","select","profile","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
+	if state in ["help","select","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
 	if state in ["profile","deck"] and RESELECT.has_point(p):return HIT_RESELECT
 	if guides_visible():
 		for side in Halls.ROOMS[hall].links:
@@ -492,12 +492,13 @@ func result_action(event):
 		start_run(selected)
 
 func route_action(key):
+	var exiting_training=training.active and state=="pause" and key==KEY_R
 	if state=="pause" and key==KEY_P:
 		open_settings()
 		return
 	game_key(key)
 	if key==KEY_M:store_preferences()
-	if state=="select":browse()
+	if state=="select":browse(exiting_training)
 	elif state=="cc_tree":terminal.show_page(self,"cc_tree")
 	elif state=="title":
 		transition("title")
@@ -546,6 +547,12 @@ func _input(event):
 		result_action(event)
 		return
 	if state not in MENU:
+		if training.active and state=="play" and event is InputEventMouseMotion:
+			Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if training.RESET.has_point(event.position) else Input.CURSOR_ARROW)
+			return
+		if training.active and state=="play" and event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and training.RESET.has_point(event.position):
+			route_action(KEY_E)
+			return
 		if state=="pause" and event is InputEventMouseMotion:
 			pause_hover=Touch.PAUSE_PAGE.has_point(event.position)
 			var hot=pause_hover or Touch.PAUSE_SETTINGS.has_point(event.position)
@@ -820,6 +827,7 @@ func cross_view():
 		plate(RESELECT,ORANGE if hot else Color(BLACK,0.92),8)
 		arrow(RESELECT.get_center()-Vector2(51,0),-1,BLACK if hot else WHITE,8)
 		mid("返回选人",185,61,20,BLACK if hot else WHITE,true)
+		if state=="profile":return
 	var selected_x=hover==HIT_BACK
 	plate(CROSS,ORANGE if selected_x else Color(BLACK,0.92),8)
 	var p=CROSS.get_center()

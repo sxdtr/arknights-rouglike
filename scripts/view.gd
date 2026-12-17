@@ -346,7 +346,7 @@ func enemy_sprite(e,foot,bob,mod):
 	var lunge=sin(PI*e.pose/(0.33 if boss else 0.21))
 	var tilt=0.0 if boss else 0.055*bob-wind*0.1+lunge*0.18
 	var pivot=foot+Vector2(direction*(lunge*9-wind*4),-absf(bob)*(4 if e.walk else 1.5))
-	if e.flash>0:pivot.x+=sin(e.flash*55)*4
+	if e.flash>0 and not training.active:pivot.x+=sin(e.flash*55)*4
 	draw_set_transform(pivot.round(),tilt*direction,Vector2(direction,1))
 	draw_texture_rect_region(sheet,dest,source,mod)
 	draw_set_transform(Vector2.ZERO)
@@ -368,6 +368,7 @@ func actors():
 	if Sui.SIRACUSA.has(selected):SirFX.field(self)
 	elif sui!=null:SuiFX.field(self)
 	for effect in fx:
+		if effect.kind=="sir_judgment":SirFX.Judgment.wave(self,effect)
 		if effect.kind in ["ink","ink_bloom","whirlpool","tide","feast"]:SuiFX.effect(self,effect,effect.time/effect.life)
 		if effect.kind=="storm":TexasFX.storm(self,effect)
 		if effect.kind=="sword_rain":TexasFX.rain(self,effect)
@@ -406,10 +407,10 @@ func actors():
 		var boss=e.boss>=0
 		var elite=room.kind=="elite"
 		var r=e.r
-		var bob=sin(clock*(12 if e.walk else 4)+e.phase)
+		var bob=0.0 if training.active else sin(clock*(12 if e.walk else 4)+e.phase)
 		var base=e.p+Vector2(0,r*0.9)
 		shadow(base,r*1.32)
-		var lift=sin(PI*e.get("air",0.0)/0.45)*38
+		var lift=0.0 if training.active else sin(PI*e.get("air",0.0)/0.45)*38
 		base.y-=lift
 		if boss or elite:
 			glow(e.p,r*2.45,RED if boss else Color.VIOLET,0.37)
@@ -524,7 +525,7 @@ func actors():
 		var c=Color(effect.color,minf(1,k*1.7))
 		var r=effect.size
 		var a=effect.angle
-		if effect.kind=="sir_slam":continue
+		if effect.kind in ["sir_slam","sir_judgment"]:continue
 		if effect.kind.begins_with("sir_"):
 			SirFX.effect(self,effect,k,staff_tip)
 			continue
@@ -644,7 +645,10 @@ func hud():
 		rect(ax+armor*12*spacing,27-13*advance,9*spacing,13*advance,MINT)
 	diamond(Vector2(375,35),10,GOLD,true)
 	label(coins,397,42,21,GOLD,true)
-	if cc.active:
+	if training.active:
+		mid("训练场    /    无限生命",630,31,18,WHITE,true)
+		mid("命中 %d    ·    总伤害 %d"%[training.hits,roundi(training.damage)],630,56,15,GOLD)
+	elif cc.active:
 		mid("危机合约   /   "+cc.TITLE,630,31,18,WHITE,true)
 		mid("目标评分  %d    ·    击败全部敌人"%cc.final_score,630,56,15,GOLD)
 	else:
@@ -658,9 +662,10 @@ func hud():
 		mid(reading[0],826,29,15,tint,true)
 		mid(reading[1],826,54,16,WHITE,true)
 	else:LungmenFX.hud(self)
-	label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
+	if training.active:TouchHUD.button(self,training.RESET,"重置训练" if touch.enabled else "E  重置训练",TouchHUD.BLUE)
+	else:label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
 	if touch.enabled:
-		label("地图 / 暂停",894,54,15,GRAY)
+		if not training.active:label("地图 / 暂停",894,54,15,GRAY)
 		TouchHUD.combat(self)
 	else:
 		desktop_actions()
@@ -668,10 +673,12 @@ func hud():
 		EncounterFX.boss_bar(self)
 
 func desktop_actions():
-	label("TAB  地图 / 暂停",894,54,15,GRAY)
-	mini_map(Vector2(1140,35),9)
+	if training.active:label("TAB  暂停",1070,43,17,GRAY)
+	else:
+		label("TAB  地图 / 暂停",894,54,15,GRAY)
+		mini_map(Vector2(1140,35),9)
 	label("WASD 移动",13,675,14,WHITE,true)
-	label("E 互动",98,675,14,WHITE,true)
+	label("E 重置" if training.active else "E 互动",98,675,14,WHITE,true)
 	var dash_color=WHITE if dash_cd<=0 else GRAY
 	label("SHIFT  冲刺",13,700,14,dash_color,true)
 	label("就绪" if dash_cd<=0 else "%.1fs"%(ceilf(dash_cd*10-0.00001)/10.0),99,700,13,MINT if dash_cd<=0 else GRAY,true,38,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -776,13 +783,15 @@ func overlay():
 		if difficulty.level>0:stage+="    /    难度 %02d"%difficulty.level
 		label(cc.TITLE+"    /    %d 分"%cc.final_score if cc.active else stage,95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
-		if cc.active:mid("退出将结束本次合约，保留常规行动存档",640,620,17,GOLD)
+		if training.active:mid("训练场    /    结束训练不会影响常规行动存档",640,620,17,GOLD)
+		elif cc.active:mid("退出将结束本次合约，保留常规行动存档",640,620,17,GOLD)
 		else:mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
 		PauseView.draw(self)
 		if touch.enabled:TouchHUD.pause(self)
 		else:
 			var hints="TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局"
 			if cc.active:hints="TAB / ESC    继续行动        Q    返回标题        M    声音        F11    全屏        R    放弃合约"
+			if training.active:hints="TAB / ESC    继续训练        Q    返回标题        M    声音        F11    全屏        R    返回选人"
 			label(hints,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
 	elif state=="abandon":
 		mid("确定放弃本次合约？" if cc.active else "确定放弃本局？",640,297,46,WHITE,true)
