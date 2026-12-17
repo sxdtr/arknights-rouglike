@@ -61,6 +61,7 @@ func check_hall_lights(base,lamps):
 			failures+=1
 	# The Sui residents now stand along the top and bottom of the emblem.
 	var floor_region=Rect2i(520,370,235,80) if g.hall=="yan" else Rect2i(490,334,300,265)
+	if g.hall=="siracusa":floor_region=Rect2i(584,361,159,203)
 	if not same_region(base,pulse,floor_region):
 		printerr("FAIL: the floor insignia should remain unlit")
 		failures+=1
@@ -152,6 +153,54 @@ func capture_lungmen(left):
 		printerr("FAIL: right guide should restore the active Rhodes operator")
 		failures+=1
 
+func capture_siracusa(penguin):
+	var staff_profiles=[]
+	var resident=g.selected
+	var east=g.passage_sign(1).get_center()
+	check_guide(penguin,-1)
+	check_guide(penguin,1)
+	g.mouse_over(east)
+	check_hover(penguin,await snap("penguin_siracusa_hover"),1)
+	g.click(east)
+	g._process(g.Halls.SLIDE_TIME/2)
+	await snap("siracusa_transition")
+	g._process(g.Halls.SLIDE_TIME)
+	g.clock=0.0
+	var hall=await snap("siracusa")
+	if g.hall!="siracusa" or g.roster().keys()!=range(15,22) or not g.roster().has(g.selected) or not g.guides_visible():
+		printerr("FAIL: Siracusa visit")
+		failures+=1
+	check_guide(hall,-1)
+	if bright_pixels(hall,Rect2i(g.passage_sign(1)))>5:
+		printerr("FAIL: unexpected guide on eastern wall")
+		failures+=1
+	var west=g.passage_sign(-1).get_center()
+	g.mouse_over(west)
+	check_hover(hall,await snap("siracusa_return"),-1)
+	await check_hall_lights(hall,{
+		"shade":Rect2i(267,102,88,16), "left pendant":Rect2i(183,96,16,22),
+		"right pendant":Rect2i(418,96,16,22), "fitting room":Rect2i(233,124,15,19),
+		"door":Rect2i(520,120,16,25), "jackets":Rect2i(833,99,22,23),
+		"window":Rect2i(1089,105,32,50), "tea lamp":Rect2i(1124,183,17,19)
+	})
+	for id in g.roster():
+		g.click(g.roster()[id]-Vector2(0,56))
+		g.tick_camera(1.0)
+		if g.state!="profile" or g.selected!=id:
+			failures+=1
+			printerr("FAIL: Siracusa profile ",id)
+		var profile=await snap("operator"+str(id))
+		if id in [g.D.SUZURAN,g.D.ANGELINA]:
+			staff_profiles.append(profile.get_region(Rect2i(404,35,472,544)))
+		tap_key(KEY_ESCAPE)
+		g.tick_camera(1.0)
+	if staff_profiles.size()==2:save_gallery(staff_profiles,2,"staff_profiles")
+	g.click(west)
+	g._process(0.5)
+	if g.hall!="penguin" or g.selected!=resident:
+		printerr("FAIL: Siracusa exit should restore the active Penguin operator")
+		failures+=1
+
 func capture_halls():
 	# Only the scripted pointer and key events may change hover or selection
 	# between the two screenshots, even if the desktop cursor is moving.
@@ -175,6 +224,7 @@ func capture_halls():
 		printerr("FAIL: D did not select the safehouse operator")
 		failures+=1
 	var penguin=await snap("penguin")
+	await capture_siracusa(penguin)
 	g.mouse_over(left)
 	g._process(0.6)
 	var returning=await snap("penguin_return")
@@ -260,6 +310,30 @@ func capture_yan_visit():
 	g._process(0.5)
 	g.step_deck(Vector2.RIGHT,(640.0-g.deck_pos.x)/302.0)
 
+func capture_siracusa_visit():
+	g.deck_pos=Vector2(1090,506)
+	await capture_passage("penguin_siracusa_passage",1)
+	tap_key(KEY_E)
+	g._process(0.5)
+	for i in 42:g.step_deck(Vector2.RIGHT,1.0/60)
+	await snap("siracusa_walk")
+	g.step_deck(Vector2.RIGHT,(640.0-g.deck_pos.x)/302.0)
+	g.step_deck(Vector2.UP,1.0)
+	g.step_deck(Vector2.ZERO,0)
+	await snap("siracusa_door")
+	if g.hall!="siracusa" or not g.near_door() or g.state!="deck" or g.selected!=0:
+		printerr("FAIL: visiting operator at Siracusa door")
+		failures+=1
+	g.step_deck(Vector2.DOWN,(506.0-g.deck_pos.y)/302.0)
+	g.step_deck(Vector2.LEFT,450.0/302.0)
+	g.step_deck(Vector2.ZERO,0)
+	await capture_passage("siracusa_passage",-1)
+	tap_key(KEY_E)
+	g._process(0.5)
+	if g.hall!="penguin" or g.selected!=0:
+		printerr("FAIL: visitor should return to the safehouse")
+		failures+=1
+
 func capture_visit():
 	g.set_physics_process(false)
 	g.deck_pos=Vector2(198,465)
@@ -287,6 +361,7 @@ func capture_visit():
 	g._process(0.5)
 	for i in 42:g.step_deck(Vector2.RIGHT,1.0/60)
 	await snap("penguin_walk")
+	await capture_siracusa_visit()
 	var dest=Vector2(640,265)
 	for i in 90:
 		if g.deck_pos.distance_to(dest)<=5:break
@@ -297,6 +372,8 @@ func capture_visit():
 		printerr("FAIL: safehouse visit")
 		failures+=1
 	tap_key(KEY_E)
+	if g.state!="terminal" or g.selected!=0:failures+=1
+	tap_key(KEY_ENTER)
 	if g.state!="play" or g.depth!=1:
 		printerr("FAIL: safehouse departure")
 		failures+=1
@@ -325,6 +402,90 @@ func sui_room(id):
 	for i in positions.size():
 		g.enemies[i].p=g.player+positions[i]
 	g.target()
+
+func save_gallery(images,columns,name):
+	var cell=images[0].get_size()
+	var size=cell*Vector2i(columns,ceili(float(images.size())/columns))
+	var sheet=Image.create_empty(size.x,size.y,false,images[0].get_format())
+	for i in images.size():
+		sheet.blit_rect(images[i],Rect2i(Vector2i.ZERO,cell),cell*Vector2i(i%columns,floori(float(i)/columns)))
+	sheet.resize(size.x*2,size.y*2,Image.INTERPOLATE_NEAREST)
+	if sheet.save_png(OS.get_environment("SHOTS")+"/"+name+".png")!=OK:failures+=1
+
+func capture_weapons():
+	g.set_process(false)
+	g.set_physics_process(false)
+	var gear=[]
+	var strikes=[]
+	for id in [g.D.ANGELINA,g.D.PENANCE,g.D.VULPISFOGLIA,g.D.VIGIL,g.D.SUZURAN,g.D.LAPPLAND,g.D.BELLONE,g.D.HOSHIGUMA]:
+		sui_room(id)
+		var img=await snap()
+		gear.append(img.get_region(Rect2i(Vector2i(g.player)-Vector2i(62,98),Vector2i(190,152))))
+	save_gallery(gear,4,"weapons")
+	var staves=[]
+	for id in [g.D.SUZURAN,g.D.ANGELINA]:
+		for action in [-1,0,1,2]:
+			sui_room(id)
+			if action==-1:
+				g.aim=Vector2.LEFT
+			else:
+				if action>0:
+					g.cast(action)
+					advance(23)
+				g.attack()
+				advance(6 if action==2 else 3)
+			g.message_time=0
+			var shot=await snap()
+			staves.append(shot.get_region(Rect2i(Vector2i(g.player)-Vector2i(82,101),Vector2i(196,162))))
+	save_gallery(staves,4,"staff_actions")
+	for pair in [[g.D.BELLONE,4],[g.D.VULPISFOGLIA,6],[g.D.HOSHIGUMA,9],[g.D.PENANCE,10]]:
+		sui_room(pair[0])
+		g.enemies[0].p=g.player+Vector2(195,0)
+		for enemy in g.enemies:enemy.stun=2
+		g.attack()
+		advance(pair[1])
+		var img=await snap(g.hero[4]+"_swing")
+		strikes.append(img.get_region(Rect2i(Vector2i(g.player)-Vector2i(80,123),Vector2i(227,227))))
+	save_gallery(strikes,2,"melee")
+
+func capture_tailors():
+	g.set_process(false)
+	g.set_physics_process(false)
+	for id in range(15,22):
+		for key in 4:
+			sui_room(id)
+			var melee=id in [g.D.PENANCE,g.D.VULPISFOGLIA,g.D.BELLONE]
+			if (melee and not (id==g.D.PENANCE and key==2)) or id==g.D.SUZURAN:
+				for e in g.enemies:e.p=g.player+(e.p-g.player)*(0.49 if melee else 0.76)
+			if id==g.D.PENANCE and key==0:g.enemies[0].p=g.player+Vector2(64,0)
+			g.target()
+			var base=await snap()
+			if key>0:g.cast(key-1)
+			var instant=(key==1 and melee) or (key==2 and id in [g.D.VIGIL,g.D.VULPISFOGLIA,g.D.PENANCE])
+			if not instant:
+				advance(23 if key>0 else 1)
+				g.attack()
+			var wait_frames=5
+			if id==g.D.PENANCE and key in [0,3]:wait_frames=10
+			if id==g.D.PENANCE and key==2:wait_frames=69
+			if id==g.D.ANGELINA and key==2:wait_frames=2
+			if id==g.D.BELLONE:wait_frames=4
+			advance(wait_frames)
+			var tag=g.hero[4]+"_"+"juio"[key]
+			var shot=await snap(tag)
+			if same_region(base,shot,Rect2i(385,196,520,350)) or g.state!="play" or (key>0 and g.skill_cd[key-1]<=0):
+				printerr("FAIL: no combat change ",tag)
+				failures+=1
+		g.state="lost"
+		await snap(g.hero[4]+"_results")
+	sui_room(g.D.LAPPLAND)
+	g.enemies.resize(1)
+	g.enemies[0].hp=5000
+	g.enemies[0].max=5000
+	g.enemies[0].stun=3
+	g.cast(2)
+	advance(85)
+	await snap("lappland_pack")
 
 func capture_population():
 	var previous_failures=failures
@@ -599,6 +760,24 @@ func capture_combat_fx():
 	if same_region(left,hannya,Rect2i(582,262,105,36)):
 		failures+=1
 		printerr("FAIL: Hannya did not turn with the operator")
+	sui_room(g.D.HOSHIGUMA)
+	# Hold the test targets still until the second block has worn off.
+	for e in g.enemies:e.stun=2.1
+	g.cast(1)
+	for i in 2:
+		g.projectile(g.player,Vector2.RIGHT,100,5,false,g.RED)
+		g.bullets.back().attacker=g.enemies[i]
+		advance(66)
+	var source=g.enemies[2]
+	var before_hit=source.hp
+	g.projectile(g.player,Vector2.RIGHT,100,5,false,g.RED)
+	g.bullets.back().attacker=source
+	advance(5)
+	if g.hoshi.guards!=0 or g.armor!=g.max_armor-1 or source.hp>=before_hit:
+		failures+=1
+		printerr("FAIL: third hit should cost armor and still reflect")
+	var active=await snap("hoshi_thorns_after_guards")
+	effect_pixels(active,Rect2i(580,395,118,28),0.97,130,"thorn ring after last guard")
 	sui_room(g.D.NIAN)
 	g.cast(0)
 	advance(24)
@@ -850,6 +1029,7 @@ func capture_squad():
 	if g.bullets!=[safe[0],safe[2]]:
 		printerr("FAIL: moving shield should block only the incoming fourth shot")
 		failures+=1
+	advance(6)
 	await snap("hoshiguma_bash")
 	squad_room(g.D.HOSHIGUMA)
 	g.armor-=2
@@ -1544,6 +1724,15 @@ func capture_mobile():
 	g.title_action(0)
 	g.opening=0
 	await snap("mobile_select")
+	for id in ["penguin","siracusa"]:
+		g.click(g.passage_sign(1).get_center())
+		g._process(0.5)
+		var plate=await snap("mobile_"+id)
+		check_guide(plate,-1)
+		if id=="penguin":check_guide(plate,1)
+	for i in 2:
+		g.click(g.passage_sign(-1).get_center())
+		g._process(0.5)
 	g.click(g.Halls.guide_rect(-1).get_center())
 	g._process(0.5)
 	await snap("mobile_lungmen")
@@ -1581,7 +1770,9 @@ func capture_mobile():
 	g.touch.restore(initial)
 	g.deck_pos=Vector2(617,296)
 	g.checkpoint.data={"depth":2}
-	g.request_deployment()
+	g.open_modes()
+	await snap("mobile_terminal")
+	g.terminal.activate(g,g.terminal.PANEL)
 	await snap("mobile_replace")
 	g.checkpoint.data={}
 	g.begin_deployment()
@@ -1727,6 +1918,107 @@ func capture_mobile():
 				printerr("FAIL: touch board first wave")
 	g.music.stop()
 
+func capture_terminal():
+	var u=g.terminal
+	var cc=g.cc
+	var previous=g.smooth_camera
+	var running=g.is_processing()
+	var physics=g.is_physics_processing()
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=true
+	g.title_action(0)
+	g.opening=0
+	for i in 2:
+		g.switch_hall(1)
+		g._process(0.5)
+	g.profile(g.D.LAPPLAND)
+	g.tick_camera(1.0)
+	g.deploy()
+	g.tick_camera(1.0)
+	g.deck_pos=Vector2(640,265)
+	await snap("mode_gate")
+	tap_key(KEY_E)
+	if g.state!="terminal" or g.selected!=g.D.LAPPLAND:failures+=1
+	u.tick(g,0.6)
+	await snap("mode_terminal")
+	u.keyboard(g,KEY_R)
+	await snap("difficulty_locked")
+	u.levels.pending=18
+	await snap("difficulty_preview")
+	var original=g.difficulty.highest
+	var choice=g.difficulty.choice
+	g.difficulty.highest=18
+	await snap("difficulty_18")
+	u.keyboard(g,KEY_ENTER)
+	await snap("mode_18")
+	g.difficulty.highest=original
+	g.difficulty.choice=choice
+	u.keyboard(g,KEY_D)
+	cc.opened=false
+	u.tick(g,0.6)
+	var inactive=await snap("cc_closed")
+	cc.opened=true
+	var launch=await snap("cc_open")
+	if same_region(inactive,launch,Rect2i(126,250,992,235)):failures+=1
+	u.tick(g,2.2)
+	var drift=await snap()
+	if same_region(drift,launch,Rect2i(60,520,1020,55)):failures+=1
+	g.smooth_camera=false
+	u.tick(g,1.2)
+	if not same_region(drift,await snap(),Rect2i(60,520,1020,55)):failures+=1
+	u.keyboard(g,KEY_ENTER)
+	await snap("cc_theme")
+	u.keyboard(g,KEY_ENTER)
+	if g.state!="cc_tree" or g.selected!=g.D.LAPPLAND:failures+=1
+	await snap("cc_empty")
+	u.activate(g,u.START)
+	await snap("cc_zero_battle")
+	for e in g.enemies:g.strike(e,999999)
+	g._physics_process(0.016)
+	if g.state!="cc_result" or not cc.won or cc.best!=0 or cc.medals!=[0]:failures+=1
+	await snap("cc_zero_result")
+	u.back(g)
+	for i in [0,2,5,8,9,11,12,13]:u.activate(g,i)
+	u.hover=2
+	var tree=await snap("cc_terms")
+	if cc.selected.size()!=8 or cc.score()!=125:failures+=1
+	u.scroll=u.limit(g)
+	var shifted=await snap("cc_scroll")
+	if same_region(tree,shifted,Rect2i(870,202,346,364)) or not same_region(tree,shifted,Rect2i(48,99,756,553)):failures+=1
+	u.hover=12
+	await snap("cc_armor")
+	u.hover=u.NONE
+	for i in cc.terms.size():
+		if not cc.selected.has(i):u.activate(g,i)
+	u.scroll=u.limit(g)
+	await snap("cc_max")
+	if cc.score()!=435:failures+=1
+	u.pan=u.pan_limit(g)
+	u.scroll=u.limit(g)
+	u.node=cc.starts[7]+2
+	await snap("cc_penalties")
+	u.pan=0
+	u.activate(g,u.CLEAR)
+	for i in [0,2,5,8,9,11,12,13]:u.activate(g,i)
+	u.activate(g,u.START)
+	await snap("cc_battle")
+	for e in g.enemies:g.strike(e,999999)
+	g._physics_process(0.016)
+	if g.state!="cc_result" or not cc.won or cc.best!=cc.score():failures+=1
+	await snap("cc_result")
+	u.back(g)
+	u.back(g)
+	u.hover=0
+	await snap("cc_medals")
+	g.cc=load("res://scripts/cc_data.gd").new()
+	u.show_page(g,"title")
+	g.smooth_camera=previous
+	g.set_process(running)
+	g.set_physics_process(physics)
+	g.rng.seed=7334
+	print("Terminal captures. Failures: ",failures)
+
 func go():
 	root.size=Vector2i(1280,720)
 	if OS.get_cmdline_user_args().has("--mobile-only"):
@@ -1739,6 +2031,28 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--cc-only"):
+		await capture_terminal()
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--weapons-only"):
+		await capture_weapons()
+		await capture_tailors()
+		print("Weapon captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--siracusa-only"):
+		g.set_process_input(false)
+		g.set_process(false)
+		g.title_action(0)
+		g.opening=0
+		g.switch_hall(1)
+		g._process(0.5)
+		await capture_siracusa(await snap())
+		await capture_tailors()
+		print("Siracusa captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
 	if OS.get_cmdline_user_args().has("--shop-only"):
 		await capture_shop()
 		g.music.stop()
@@ -1792,6 +2106,7 @@ func go():
 	g.title_action(2)
 	await snap("settings")
 	g.back()
+	await capture_terminal()
 	g.title_action(0)
 	g.opening=0
 	await capture_halls()
@@ -1844,7 +2159,7 @@ func go():
 	target.cd=10.0
 	tap_key(KEY_O)
 	advance(58)
-	if target.stun<2.8 or target.stun>3.0:
+	if target.stun<1.8 or target.stun>2.0:
 		printerr("FAIL: expected stun on the tenth cut")
 		failures+=1
 	await snap("chen_finisher")
@@ -1984,6 +2299,7 @@ func go():
 	await capture_results()
 	await capture_squad()
 	await capture_sui()
+	await capture_tailors()
 	await capture_population()
 	await capture_patriot()
 	await capture_pause()

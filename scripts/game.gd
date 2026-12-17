@@ -12,7 +12,10 @@ const BOX_LAYOUTS = [
 	[[-192,150],[192,-150],[-248,150],[248,-150]]
 ]
 
-func start_run(index):
+func start_run(index,contract=false):
+	if contract and not cc.opened:return
+	if cc.active:cc.finish(false)
+	difficulty.begin(contract)
 	aim = Vector2.RIGHT
 	facing = 1
 	dash_cd=0.0
@@ -37,7 +40,6 @@ func start_run(index):
 	skill_cd = [0.0,0.0,0.0]
 	attack_time = 0.0
 	run_time = 0.0
-	max_armor = D.ARMOR[index]
 	armor = max_armor
 	armor_wait = 0.0
 	shield = false
@@ -46,10 +48,14 @@ func start_run(index):
 	ult_wait = 0.0
 	flash = 0.0
 	state = "play"
-	next_floor()
+	if contract:
+		cc.begin()
+		cc.stage(self)
+	else:next_floor()
 
 func continue_run():
 	if checkpoint.data.is_empty():return
+	if cc.active:cc.finish(false)
 	options.clear()
 	checkpoint.restore(self)
 	hero=D.HEROES[selected]
@@ -61,6 +67,7 @@ func continue_run():
 func next_floor(restoring=false):
 	if depth>D.total_floors():
 		depth = D.total_floors()
+		if not cc.active:difficulty.clear_level()
 		checkpoint.clear()
 		state="win"
 		sync_music()
@@ -183,6 +190,12 @@ func finish_room():
 	warnings=warnings.filter(func(w):return w.get("type","")=="虫爆")
 	end_sequence()
 	swire.bottles.clear()
+	if cc.active:
+		cc.finish(true)
+		state="cc_result"
+		sync_music()
+		sound("clear")
+		return
 	var reward = maxi(0,3+floori(zone/2.0)+int(rstats.get("room_gold",0)))
 	if room.kind=="elite":
 		reward += 4
@@ -254,7 +267,7 @@ func shop_price(slot):
 	var id=room.stock[slot]
 	if id==Shop.SOLD:return 0
 	var base=4+floori((depth-1)/4.0) if id==Shop.MEDKIT else D.TIER_BASE_PRICES[D.item_tier(id)]+depth-1
-	return maxi(1,roundi(base*(1.0-float(rstats.get("discount",0.0)))))
+	return maxi(1,roundi(base*(1.0-float(rstats.get("discount",0.0)))))+difficulty.surcharge()
 
 func buy_nearby():
 	var slot=Shop.nearest_slot(self)
@@ -358,10 +371,16 @@ func game_key(key):
 				if key in [KEY_S,KEY_DOWN]: pause_scroll=mini(pause_scroll+1,pause_scroll_limit(pause_item_counts().size()))
 				if key in [KEY_W,KEY_UP]: pause_scroll=maxi(0,pause_scroll-1)
 			if key==KEY_R: state="abandon"
-			if key==KEY_Q and not checkpoint.data.is_empty():
+			if key==KEY_Q and (cc.active or not checkpoint.data.is_empty()):
+				if cc.active:cc.finish(false)
 				state="title"
 		"abandon":
 			if key==KEY_ENTER:
+				if cc.active:
+					cc.finish(false)
+					state="cc_tree"
+					sync_music()
+					return
 				checkpoint.clear()
 				state="select"
 			elif key==KEY_ESCAPE: state="pause"
@@ -494,8 +513,12 @@ func _physics_process(dt):
 		if dash_time<0.00001:dash_time=0.0
 	enemies=enemies.filter(func(e):return e.hp>0)
 	if hp<=0:
-		checkpoint.clear()
-		state="lost"
+		if cc.active:
+			cc.finish(false)
+			state="cc_result"
+		else:
+			checkpoint.clear()
+			state="lost"
 		sync_music()
 		sound("over")
 	elif not room.cleared and enemies.is_empty():

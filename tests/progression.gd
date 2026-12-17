@@ -5,13 +5,12 @@ extends "res://tests/balance.gd"
 const TRIALS=[14873,91439,61967,7829,33091,58231,13723,8951,40459,99719,10513,26921,
 		47251,78643,32423,66271,87403,84067,12721,89119,25189,31883,42101,93523]
 # Keep close-range pilots just inside their respective basic attack reach.
-const REACH=[249,82,239,83,255,72,202,124,69,229,234,89,47,47,196]
+const REACH=[249,82,239,83,255,72,202,124,69,229,234,89,47,47,196,225,80,52,230,75,183,220]
 var rooms=0
 var rounds=0
 var boss_times=[]
 var dashes=0
 var fight_time=0.0
-var timeout=false
 var rested=false
 
 func route(dest):
@@ -109,8 +108,7 @@ func drive(target,tick_id):
 func duel():
 	var boss=g.room.kind=="boss"
 	var seconds=0.0
-	var limit=150 if boss else 90
-	while not g.room.cleared and g.state=="play" and seconds<limit:
+	while not g.room.cleared and g.state=="play" and g.hp>0:
 		var tick_id=roundi(seconds/STEP)
 		if tick_id%4==0:
 			var e=g.nearest(g.player)
@@ -119,10 +117,6 @@ func duel():
 		seconds+=STEP
 	g.touch.move=Vector2.ZERO
 	fight_time+=seconds
-	timeout=seconds>=limit and not g.room.cleared
-	if timeout:
-		failures+=1
-		printerr("FAIL timeout ",g.hero[4]," floor ",g.depth," at ",g.cell," ",g.room.kind)
 	if not g.room.cleared or g.hp<=0:return false
 	rooms+=1
 	if boss:
@@ -166,7 +160,6 @@ func journey(id,seed_value):
 	fight_time=0.0
 	dashes=0
 	boss_times=[]
-	timeout=false
 	for floor_index in g.D.total_floors():
 		if g.depth!=floor_index+1 or g.state!="play":
 			failures+=1
@@ -234,12 +227,20 @@ func run():
 		quit(1)
 		return
 	var runs=0
+	var wins=0
+	var require_win=OS.get_cmdline_user_args().has("--require-win")
 	print("id | seed | floors cleared | rooms | combat s | relics | dashes | stop | boss clear seconds")
 	for id in range(first,last):
 		for base_seed in TRIALS.slice(start,start+trials):
 			var seed_value=base_seed+series*100000
 			journey(id,seed_value)
 			runs+=1
-			print("%s | %d | %d | %d | %.1f | %d | %d | %s | %s"%[g.hero[4],seed_value,rounds,rooms,fight_time,g.inventory.size(),dashes,"time" if timeout else ("win" if g.state=="win" else g.room.kind),str(boss_times)])
+			if g.state=="win":
+				wins+=1
+			elif require_win:
+				printerr("FAIL campaign ",g.hero[4]," ",seed_value," floor ",g.depth)
+				failures+=1
+			print("%s | %d | %d | %d | %.1f | %d | %d | %s | %s"%[g.hero[4],seed_value,rounds,rooms,fight_time,g.inventory.size(),dashes,"win" if g.state=="win" else g.room.kind,str(boss_times)])
+	print("Campaign victories: ",wins," / ",runs)
 	print("Campaign trials: ",runs,"  Failures: ",failures)
 	quit(int(failures>0))

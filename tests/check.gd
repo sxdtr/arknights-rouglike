@@ -41,13 +41,22 @@ func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=8211
+	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina"]
+	check(g.D.HEROES.size()==22 and g.INFO.size()==22 and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
+	for i in ids.size():
+		var h=g.D.HEROES[15+i]
+		check(h[4]==ids[i] and h[9].size()==3,"stable saved ID "+ids[i])
+		for action in h[9]:
+			check(action[1]>0 and not action[2].is_empty(),"cooldown and description "+action[0])
+			for c in action[0]+action[2].replace("\n",""):
+				check(preload("res://art/fonts/NotoSansSC-UI.ttf").has_char(c.unicode_at(0)),"skill glyph "+c)
 	for hero in g.D.HEROES.size():
 		g.options=[11,19,23]
 		g.start_run(hero)
 		check(g.options.is_empty(),"no previous boss rewards carried into the next run")
 		g.hp-=1
 		if hero==g.D.SHU:g.hp=floori(g.max_hp*0.5)
-		if hero in [g.D.CHEN,g.D.CHONGYUE]:
+		if hero in [g.D.CHEN,g.D.CHONGYUE,g.D.BELLONE,g.D.VULPISFOGLIA,g.D.PENANCE]:
 			g.enemies[0].p=g.player+Vector2.RIGHT*125
 			g.enemies[0].hp=5000
 		g.attack()

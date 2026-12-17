@@ -202,11 +202,48 @@ func yan_controls():
 	click(right.get_center())
 	check(g.hall==station and g.selected==original,"Yan return restores last station choice")
 	tap(KEY_A)
-	click(g.CROSS.get_center())
-	check(g.hall==station and g.selected==original,"close goes back one hall")
+	tap(KEY_ESCAPE)
+	check(g.hall==station and g.selected==original,"Escape goes back one hall")
 	tap(KEY_A)
 	tap(KEY_D)
 	check(g.hall==station and g.selected==original,"D goes back one hall")
+
+func siracusa_controls():
+	var halls=g.Halls
+	var room=halls.ROOMS["siracusa"]
+	var west=halls.guide_rect(-1,"siracusa")
+	var east=halls.guide_rect(1,"penguin")
+	check(room.title=="叙拉古" and room.links=={-1:"penguin"} and halls.return_side("siracusa")==-1,"tailor shop returns to the safehouse")
+	check(room.art is Texture2D and room.art.get_size()==Vector2(1672,941),"Siracusa background size")
+	check(halls.guide_lines("penguin",1)==["前往","叙拉古",""] and halls.guide_lines("siracusa",-1)==["返回","企鹅","物流"],"east link labels")
+	check(halls.guide_lines("penguin",-1)==["返回","罗德","舰舱"],"safehouse still returns to the ship")
+	for foot in g.roster().values():
+		check(not east.intersects(Rect2(foot-Vector2(62,139),Vector2(124,150))),"east guide clears both residents")
+	move_to(g.roster()[g.D.EXUSIAI]-Vector2(0,60))
+	click(halls.text_center(1,1,"penguin"))
+	var ids=range(15,22)
+	check(g.hall=="siracusa" and g.hall_slide==0 and g.roster().keys()==ids and g.selected==ids[0],"enter Siracusa with seven residents")
+	tap(KEY_D)
+	check(g.hall=="siracusa" and g.hit(east.get_center())==-1,"only a west exit")
+	for n in ids.size():
+		var id=ids[n]
+		var foot=room.operators[id]
+		check(halls.residence(id)=="siracusa" and not west.intersects(Rect2(foot-Vector2(62,139),Vector2(124,150))),"clear return passage "+str(id))
+		click(foot-Vector2(0,55))
+		check(g.state=="profile" and g.selected==id,"select Siracusa resident "+str(id))
+		tap(KEY_ESCAPE)
+		tap(KEY_1+n)
+		check(g.state=="profile" and g.selected==id,"Siracusa shortcut "+str(n+1))
+		tap(KEY_ESCAPE)
+	for line in 3:
+		check(g.hit(halls.text_center(-1,line,"siracusa"))==g.HIT_LEFT,"each Siracusa return line is clickable")
+	check_return("Siracusa visit")
+	click(west.get_center())
+	check(g.hall=="penguin" and g.selected==g.D.EXUSIAI,"safehouse remembers Exusiai")
+	tap(KEY_D)
+	tap(KEY_ESCAPE)
+	check(g.hall=="penguin" and g.selected==g.D.EXUSIAI,"Escape returns one hall west")
+	move_to(g.roster()[g.D.TEXAS]-Vector2(0,60))
 
 func check_fixed_passage(side:int):
 	var box=g.Halls.guide_rect(side,g.hall)
@@ -285,11 +322,11 @@ func hall_controls():
 	click(text)
 	check(g.hall=="penguin" and g.hall_slide==0 and g.roster().keys()==[g.D.TEXAS,g.D.EXUSIAI],"safehouse roster, reduced motion")
 	check(g.message_time==0 and g.hover==-1 and g.music.current=="selection","clear stale hint and keep music")
-	check(g.hit(b[0])==-1 and g.hit(text)==-1 and g.hit(a[0])==g.HIT_LEFT,"only return guide remains")
-	for code in [KEY_D,KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_3,KEY_9]:
+	check(g.hit(b[0])==g.HIT_RIGHT and g.hit(text)==g.HIT_RIGHT and g.hit(a[0])==g.HIT_LEFT,"safehouse has two links")
+	siracusa_controls()
+	for code in [KEY_W,KEY_S,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_3,KEY_9]:
 		tap(code)
 	click(Vector2(235,550))
-	click(text)
 	check(g.state=="select" and g.selected==g.D.TEXAS and g.hall=="penguin" and g.focus==0.0,"safehouse has no invisible residents")
 	var foot=g.roster()[g.D.TEXAS]
 	check(foot==Vector2(294,323) and g.hit(foot-Vector2(0,70))==g.D.TEXAS,"hot spot in front of the sofa")
@@ -304,10 +341,14 @@ func hall_controls():
 	check(g.state=="profile" and g.selected==g.D.EXUSIAI,"click Exusiai")
 	tap(KEY_ENTER)
 	check(g.state=="deck" and g.deck_pos==desk,"deploy from the workbench")
-	g.step_deck(Vector2.LEFT,275.0/302)
-	g.step_deck(Vector2.UP,0.5)
+	click(right.get_center())
+	g.step_deck(Vector2.RIGHT,(640.0-g.deck_pos.x)/302)
+	g.step_deck(Vector2.UP,1.0)
+	check(g.hall=="siracusa" and g.near_door() and g.selected==g.D.EXUSIAI,"reach workshop gate with Exusiai")
 	tap(KEY_E)
-	check(g.state=="play" and g.hero[4]=="exusiai" and g.depth==1,"Exusiai enters the dungeon")
+	check(g.state=="terminal" and g.selected==g.D.EXUSIAI,"visitor enters mode selection")
+	tap(KEY_ENTER)
+	check(g.state=="play" and g.hero[4]=="exusiai" and g.depth==1,"Exusiai enters from Siracusa")
 	g.hp=0
 	g._physics_process(0.02)
 	tap(KEY_ENTER)
@@ -326,6 +367,7 @@ func hall_controls():
 	g.step_deck(Vector2.RIGHT,346.0/302)
 	g.step_deck(Vector2.UP,0.3)
 	tap(KEY_E)
+	tap(KEY_ENTER)
 	check(g.state=="play" and g.hero[4]=="texas" and g.music.current=="theme_1_field","safehouse resident starts a run")
 	g.hp=0
 	g._physics_process(0.02)
@@ -370,6 +412,13 @@ func hall_controls():
 	g._process(0.12)
 	check(g.hall=="penguin" and g.hall_slide>0 and not g.guides_visible(),"animated transition ignores double click")
 	g._process(0.5)
+	tap(KEY_D)
+	tap(KEY_A)
+	check(g.hall=="siracusa" and g.hall_slide>0 and not g.guides_visible(),"locked during Siracusa transition")
+	g._process(0.5)
+	tap(KEY_ESCAPE)
+	g._process(0.5)
+	check(g.hall=="penguin" and g.selected==g.D.TEXAS,"escape from Siracusa goes one hall west")
 	tap(KEY_ESCAPE)
 	g._process(0.5)
 	check(g.hall==halls.HOME and g.state=="select","escape from visiting safehouse")
@@ -391,9 +440,18 @@ func hall_controls():
 	g._process(0.5)
 	check(g.hall=="penguin" and g.state=="deck" and g.selected==2 and g.near_passage()==0,"visitor enters opposite side")
 	g.step_deck(Vector2.RIGHT,3)
-	check(g.deck_pos.x==1115 and g.near_passage()==0,"safehouse outer wall")
+	check_fixed_passage(1)
 	tap(KEY_E)
-	check(g.hall=="penguin" and g.state=="deck","no invisible exit")
+	g._process(0.5)
+	check(g.hall=="siracusa" and g.state=="deck" and g.selected==2 and g.near_passage()==0,"visitor enters Siracusa")
+	g.step_deck(Vector2.RIGHT,4)
+	tap(KEY_E)
+	check(g.hall=="siracusa" and g.deck_pos.x==1115 and g.near_passage()==0 and g.hall_slide==0,"no invisible east exit")
+	g.step_deck(Vector2.LEFT,4)
+	check_fixed_passage(-1)
+	tap(KEY_E)
+	g._process(0.5)
+	check(g.hall=="penguin" and g.selected==2 and g.deck_pos.x>640,"return from Siracusa with visitor")
 	g.step_deck(Vector2.LEFT,4)
 	check(g.deck_pos.x==165 and g.near_passage()==-1,"approach west passage")
 	check_fixed_passage(-1)
@@ -435,12 +493,19 @@ func hall_controls():
 	check(g.near_door() and g.deck_pos.y==247,"walk to safehouse door")
 	g.checkpoint.data={"depth":7}
 	tap(KEY_E)
+	check(g.state=="terminal" and not g.replace_prompt,"no warning before choosing a mode")
+	click(g.terminal.MAIN.get_center())
+	check(g.state=="terminal" and not g.replace_prompt,"background cannot prompt for overwrite")
+	click(g.terminal.DEPLOY.get_center())
 	click(left.get_center())
 	check(g.replace_prompt and g.hall=="penguin" and not g.guides_visible(),"modal blocks hall links")
 	tap(KEY_ESCAPE)
-	check(not g.replace_prompt and g.state=="deck" and g.checkpoint.data.depth==7,"cancel replacement")
+	check(not g.replace_prompt and g.state=="terminal" and g.checkpoint.data.depth==7,"cancel replacement")
+	tap(KEY_ESCAPE)
+	check(g.state=="deck" and g.near_door() and g.hall=="penguin" and g.selected==2,"back to same gate")
 	g.checkpoint.data={}
 	tap(KEY_E)
+	tap(KEY_ENTER)
 	check(g.state=="play" and g.selected==2 and g.depth==1 and g.music.current=="theme_1_field","safehouse mission start")
 	g.hp=0
 	g._physics_process(0.01)
@@ -457,6 +522,7 @@ func hall_controls():
 	g.step_deck(Vector2.UP,2)
 	check(g.hall=="lungmen" and g.near_door() and g.deck_pos.y==247,"walk to station door")
 	tap(KEY_E)
+	tap(KEY_ENTER)
 	check(g.state=="play" and g.depth==1 and g.selected==1 and g.music.current=="theme_1_field","launch from station with Chen")
 	g.hp=0
 	g._physics_process(0.01)
@@ -473,6 +539,7 @@ func hall_controls():
 	g.step_deck(Vector2.UP,2)
 	check(g.hall=="yan" and g.near_door() and g.deck_pos.y==247,"walk to Yan gate")
 	tap(KEY_E)
+	tap(KEY_ENTER)
 	check(g.state=="play" and g.depth==1 and g.selected==g.D.CHEN and g.music.current=="theme_1_field","launch from Yan with Chen")
 	g.hp=0
 	g._physics_process(0.01)
@@ -634,6 +701,27 @@ func pause_controls():
 	tap(KEY_ESCAPE)
 	check(g.state=="pause" and not g.pause_skills and not g.pause_hover,"reopening starts on overview")
 
+func close_controls():
+	g.transition("title")
+	g.smooth_camera=true
+	for offset in range(-2,3):
+		for page in ["select","profile","deck"]:
+			click(g.title_button(0).get_center())
+			g._process(0.6)
+			for step in absi(offset):
+				tap(KEY_A if offset<0 else KEY_D)
+				g._process(0.6)
+			if page!="select":
+				tap(KEY_1)
+				g.tick_camera(1)
+			if page=="deck":
+				tap(KEY_ENTER)
+				g.tick_camera(1)
+			var hall=g.hall
+			check(g.state==page and hall==["yan","lungmen",g.Halls.HOME,"penguin","siracusa"][offset+2],"open "+page+" "+hall)
+			click(g.CROSS.get_center())
+			check(g.state=="title" and g.hall_slide==0 and g.hall==hall,"direct close "+page+" "+hall)
+
 func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -653,7 +741,7 @@ func go():
 	check(g.state=="select","cabins")
 	click(g.SPOTS[2]-Vector2(0,34))
 	check(g.state=="profile" and g.selected==2 and g.focus==1,"no-motion focus from sprite")
-	click(g.CROSS.get_center())
+	click(g.RESELECT.get_center())
 	check(g.state=="select" and g.focus==0,"close profile")
 	g.smooth_camera=true
 	for i in g.SPOTS:
@@ -678,6 +766,7 @@ func go():
 	tap(KEY_ESCAPE)
 	check(g.state=="title","return to title")
 	tap(KEY_ENTER)
+	check(g.state=="select","keyboard starts at selection")
 	tap(KEY_1)
 	g.tick_camera(1.0)
 	tap(KEY_ESCAPE)
@@ -708,7 +797,11 @@ func go():
 	for i in 24:g._physics_process(1.0/60)
 	key(KEY_W,false)
 	check(g.near_door() and g.hall==g.Halls.HOME,"D and W walk in deck mode")
-	tap(KEY_E)
+	click(g.Touch.DECK_DOOR.get_center())
+	check(g.state=="terminal" and g.terminal.mode==0,"door opens terminal")
+	click(g.terminal.MAIN.get_center())
+	check(g.state=="terminal","background cannot start a run")
+	click(g.terminal.DEPLOY.get_center())
 	check(g.state=="play" and g.selected==0 and g.depth==1,"start")
 	var p=g.player
 	key(KEY_W,true)
@@ -756,5 +849,6 @@ func go():
 	hall_controls()
 	spirit_controls()
 	dash_controls()
+	close_controls()
 	print("Input, results, halls and transitions. Failures: ",failures)
 	quit(int(failures>0))

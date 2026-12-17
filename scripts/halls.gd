@@ -63,8 +63,9 @@ const ROOMS = {
 	},
 	"penguin": {
 		"title":"企鹅物流 · 安全屋", "guide":["前往","企鹅","物流"],
+		"return_guide":["返回","企鹅","物流"],
 		"art":preload("res://art/menu/cabin_penguin.png"),
-		"operators":{3:Vector2(294,323), 4:Vector2(915,376)}, "links":{-1:HOME},
+		"operators":{3:Vector2(294,323), 4:Vector2(915,376)}, "links":{-1:HOME, 1:"siracusa"},
 		# Centres in the 1280 x 720 viewport, radius, colour and base opacity.
 		"lights":[
 			[Vector2(238,67),73,"d5eaff",0.21], [Vector2(375,67),73,"d5eaff",0.21],
@@ -74,6 +75,28 @@ const ROOMS = {
 			[Vector2(502,96),45,"ffc461",0.24], [Vector2(778,96),45,"ffc461",0.24],
 			[Vector2(558,133),63,"ff5134",0.13], [Vector2(722,133),63,"ff5134",0.13],
 			[Vector2(640,47),61,"70e7ff",0.23], [Vector2(1220,312),44,"ffb959",0.18]
+		]
+	},
+	"siracusa": {
+		"title":"叙拉古", "guide":["前往","叙拉古",""],
+		"art":preload("res://art/menu/cabin_siracusa.png"),
+		"operators":{
+			D.LAPPLAND:Vector2(1010,668), D.VULPISFOGLIA:Vector2(877,339),
+			D.PENANCE:Vector2(305,645), D.VIGIL:Vector2(230,307),
+			D.BELLONE:Vector2(389,331), D.SUZURAN:Vector2(1018,351),
+			D.ANGELINA:Vector2(490,581)
+		}, "links":{-1:"penguin"}, "back":"penguin", "guide_y":427, "guide_height":136,
+		"lights":[
+			# Fitting-room sconce, two frosted pendants and the wide brass shade.
+			[Vector2(240,132),27,"ffb74f",0.19],
+			[Vector2(191,107),31,"ffe7ae",0.20], [Vector2(426,107),31,"ffe7ae",0.20],
+			[Vector2(277,110),42,"ffd98c",0.15], [Vector2(339,110),42,"ffd98c",0.15],
+			# Bronze lintel and green door indicators.
+			[Vector2(639,45),47,"ffc463",0.19],
+			[Vector2(528,132),19,"96dd85",0.15], [Vector2(746,132),19,"96dd85",0.15],
+			# Jacket display, dusk window and glass lamp by the sofa.
+			[Vector2(843,104),34,"ffbc60",0.18], [Vector2(954,104),34,"ffbc60",0.18],
+			[Vector2(1105,130),55,"ffd38c",0.14], [Vector2(1132,192),29,"ffcb6c",0.24]
 		]
 	}
 }
@@ -118,7 +141,8 @@ static func guide_path(side:int,id:String=HOME) -> PackedVector2Array:
 	return path
 
 static func text_center(side:int,line:int,id:String=HOME) -> Vector2:
-	return guide_rect(side,id).get_center()+Vector2(-side*34,(line-1)*31)
+	var middle=0.5 if guide_lines(id,side)[2].is_empty() else 1.0
+	return guide_rect(side,id).get_center()+Vector2(-side*34,round((line-middle)*31))
 
 static func draw_guide(g,side:int,hot:bool):
 	# Both edges and the type share a single white light, mirrored around x=640.
@@ -133,11 +157,13 @@ static func draw_guide(g,side:int,hot:bool):
 		g.draw_polyline(path,Color(Color.WHITE,layer[1]*intensity),layer[0],true)
 	g.draw_polyline(path,ink,2.8,true)
 	for row in 3:
-		var baseline=text_center(side,row,g.hall)+Vector2(-32,8)
 		var text=lines[row]
+		if text.is_empty():continue
+		var size=21 if text.length()>2 else 23
+		var baseline=text_center(side,row,g.hall)+Vector2(-32,8)
 		for outline in [6,3]:
-			g.draw_string_outline(g.bold,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,64,23,outline,Color(Color.WHITE,0.16*intensity/outline))
-		g.label(text,baseline.x,baseline.y,23,ink,true,64,HORIZONTAL_ALIGNMENT_CENTER)
+			g.draw_string_outline(g.bold,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,64,size,outline,Color(Color.WHITE,0.16*intensity/outline))
+		g.label(text,baseline.x,baseline.y,size,ink,true,64,HORIZONTAL_ALIGNMENT_CENTER)
 
 static func light_room(g,id:String,offset:Vector2,zoom:float):
 	var lights=ROOMS[id].lights

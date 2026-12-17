@@ -5,12 +5,15 @@ const Halls = preload("res://scripts/halls.gd")
 const HIT_BACK = -2
 const HIT_LEFT = -3
 const HIT_RIGHT = -4
-const MENU = ["title","settings","layout","select","profile","deck","help"]
+const HIT_RESELECT = -5
+const MENU = ["title","settings","layout","select","profile","deck","help","terminal","cc_theme","cc_tree","cc_result"]
+var terminal=preload("res://scripts/cc_terminal.gd").new()
 const TITLE_ACTIONS = ["开始游戏","继续游戏","设置","退出游戏"]
 const Settings=preload("res://scripts/settings_view.gd")
 const LayoutEditor=preload("res://scripts/layout_editor.gd")
 const PREFS = "user://interface.cfg"
 const CROSS = Rect2(30,28,52,52)
+const RESELECT = Rect2(100,28,148,52)
 const PREV = Rect2(414,329,48,64)
 const NEXT = Rect2(809,329,48,64)
 const ACCEPT = Rect2(892,583,350,76)
@@ -35,7 +38,14 @@ const INFO = [
 	"普攻有概率标记止戈，提升对其伤害。",
 	"直刺 1 身位挡弹。治疗播种，田中回甲。",
 	"直刺 1 身位挡弹。灼燃爆发真伤减法抗。",
-	"自动布棋。连子增伤并忽视部分法抗。"
+	"自动布棋。连子增伤并忽视部分法抗。",
+	"法弹连击同一目标每击增伤 6%，上限 30%。",
+	"细剑清除前方敌弹。坠刃追击受控目标。",
+	"落锤砸地清弹，前方 1 身位，直径 1 身位。",
+	"左轮高速射击。狼影可追敌、挡弹。",
+	"指虎后置拳刃连斩清弹。破甲最多 3 层。",
+	"冰蓝法弹减速，狐火光域使敌人易伤。",
+	"法球减速。微粒与反重力交替使用。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
@@ -52,7 +62,14 @@ const ART = {
 	"chongyue": Rect2(381,2,1220,2032),
 	"shu": Rect2(155,14,1170,1446),
 	"yu": Rect2(133,0,1092,1352),
-	"wang": Rect2(185,0,1155,1472)
+	"wang": Rect2(185,0,1155,1472),
+	"lappland": Rect2(0,124,1672,1460),
+	"vulpisfoglia": Rect2(326,0,812,1348),
+	"penance": Rect2(390,51,1287,1985),
+	"vigil": Rect2(259,26,1491,2017),
+	"bellone": Rect2(351,4,897,1592),
+	"suzuran": Rect2(96,88,803,896),
+	"angelina": Rect2(182,4,629,1020)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -90,10 +107,14 @@ func _ready():
 	touch.enabled=touch.enabled or (OS.has_feature("web") and DisplayServer.is_touchscreen_available())
 	touch.set_targets(DOORS+[CENTER,Shop.COUNTER,Shop.ACTION.get_center()]+Shop.SLOTS)
 	add_child(results)
+	terminal.attach(self)
+	state_changed.connect(terminal.changed.bind(self))
 	if touch.enabled:setup_touch()
 	pref_enabled=DisplayServer.get_name()!="headless" and OS.get_environment("SHOTS").is_empty() and not OS.get_cmdline_args().has("--quit-after")
 	if pref_enabled:
 		if not OS.get_cmdline_args().has("--script"):checkpoint.open("user://floor.save")
+		if not OS.get_cmdline_args().has("--script"):cc.read("user://contracts.cfg")
+		if not OS.get_cmdline_args().has("--script"):difficulty.read("user://difficulty.cfg")
 		if not checkpoint.data.is_empty():menu_item=1
 		load_preferences()
 	apply_music()
@@ -107,6 +128,7 @@ func setup_touch():
 
 func layout_touch():
 	touch.reset()
+	terminal.reset_pointer()
 	finish_drag()
 	if results.visible:results.cancel_pointer()
 	var size=get_viewport_rect().size
@@ -217,6 +239,7 @@ func close_editor(save:bool):
 
 func transition(mode):
 	finish_drag()
+	terminal.reset_pointer()
 	hover=-1
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	state=mode
@@ -343,7 +366,19 @@ func title_action(index):
 			if touch.enabled:transition("help")
 			else:get_tree().quit()
 
+func close_to_title():
+	touch.reset()
+	motion.reset()
+	transition("title")
+	menu_item=0
+	opening=0
+	move_camera(HOME,0.0)
+	tick_camera(1.0)
+
 func back():
+	if terminal.handles(state):
+		terminal.back(self)
+		return
 	if state=="select" and hall!=Halls.HOME:
 		var side=Halls.return_side(hall)
 		if side!=null:switch_hall(side)
@@ -356,10 +391,7 @@ func back():
 		"settings":
 			transition(settings_return)
 			if state=="title":menu_item=2
-		"select","help":
-			transition("title")
-			menu_item=0
-			opening=0
+		"select","help":close_to_title()
 
 func title_button(i):
 	return Rect2(868,231+94*i,338,78)
@@ -370,6 +402,7 @@ func setting_row(i):
 func hit(p):
 	if hall_slide>0 or replace_prompt:return -1
 	if state in ["help","select","profile","deck"] and CROSS.grow(10 if touch.enabled else 0).has_point(p):return HIT_BACK
+	if state in ["profile","deck"] and RESELECT.has_point(p):return HIT_RESELECT
 	if guides_visible():
 		for side in Halls.ROOMS[hall].links:
 			if passage_sign(side).has_point(p):
@@ -382,6 +415,8 @@ func hit(p):
 				if i==1 and checkpoint.data.is_empty():continue
 				if title_button(i).has_point(p):return i
 		"settings":return Settings.hit(p)
+		"deck":
+			if near_door() and Touch.DECK_DOOR.has_point(p):return 0
 		"select":
 			for i in roster():
 				var a=world(roster()[i])
@@ -407,7 +442,10 @@ func update_cursor():
 func click(p):
 	mouse_over(p)
 	var item=hover
-	if item==HIT_BACK:back()
+	if item==HIT_BACK:
+		sound("step")
+		close_to_title()
+	elif item==HIT_RESELECT:back()
 	elif item in [HIT_LEFT,HIT_RIGHT]:switch_hall(-1 if item==HIT_LEFT else 1)
 	if item<0:return
 	match state:
@@ -418,11 +456,19 @@ func click(p):
 				slide_volume(p.x)
 			else:setting_action(item)
 		"select":profile(item)
+		"deck":open_modes()
 		"profile":
 			match item:
 				0:deploy()
 				1:cycle_operator(-1)
 				2:cycle_operator(1)
+
+func open_modes():
+	if state!="deck" or hall_slide>0 or not near_door():return
+	touch.reset()
+	motion.reset()
+	sound("step")
+	terminal.open(self)
 
 func begin_deployment():
 	replace_prompt=false
@@ -452,14 +498,16 @@ func route_action(key):
 	game_key(key)
 	if key==KEY_M:store_preferences()
 	if state=="select":browse()
+	elif state=="cc_tree":terminal.show_page(self,"cc_tree")
 	elif state=="title":
 		transition("title")
-		menu_item=1
+		menu_item=0 if checkpoint.data.is_empty() else 1
 
 func _notification(what):
 	if not is_node_ready():return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		touch.reset()
+		terminal.reset_pointer()
 		finish_drag()
 		if state=="layout":editor.cancel_drag()
 		if touch.enabled and state=="play":state="pause"
@@ -475,15 +523,17 @@ func _input(event):
 	if touch.margin!=Vector2.ZERO and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
 		event=event.xformed_by(Transform2D(0,-touch.margin))
 	if not touch.enabled and event is InputEventScreenTouch:setup_touch()
+	if terminal.handles(state):
+		if event is InputEventKey and event.keycode in [KEY_F11,KEY_M]:
+			if event.pressed and not event.echo:
+				super(event)
+				store_preferences()
+		else:terminal.handle(self,event)
+		return
 	if state=="layout":
 		editor.handle(self,event)
 		return
 	if touch.handle(self,event):return
-	if replace_prompt:
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.keycode==KEY_ESCAPE:replace_prompt=false
-			elif event.keycode==KEY_ENTER:begin_deployment()
-		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_F11,KEY_M]:
 			super(event)
@@ -558,12 +608,13 @@ func _input(event):
 		"deck":
 			if key==KEY_E and near_passage():
 				switch_hall(near_passage())
-			elif key==KEY_E and near_door():request_deployment()
+			elif key==KEY_E:open_modes()
 		"help":
 			if confirm:back()
 
 func _process(dt):
 	position=touch.margin
+	if terminal.handles(state):terminal.tick(self,dt)
 	if state=="play" and smooth_camera and wall_shake>0 and not touch.enabled:
 		position=(Vector2(sin(clock*113),cos(clock*131))*wall_shake*28).round()
 	if state in MENU:
@@ -577,6 +628,15 @@ func _process(dt):
 
 func _draw():
 	if touch.enabled:TouchHUD.margins(self)
+	if terminal.handles(state):
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		terminal.draw(self)
+		if replace_prompt:
+			draw_rect(SCREEN,Color(BLACK,0.88))
+			mid("开始新行动将覆盖第 %02d 层存档"%checkpoint.data.depth,640,341,32,PAPER,true)
+			TouchHUD.confirmation(self,"开始新行动")
+			if not touch.enabled:mid("ENTER   开始新行动          ESC   取消",640,551,18,ORANGE,true)
+		return
 	if results.visible:
 		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		results.draw_shell()
@@ -593,20 +653,18 @@ func _draw():
 	elif state=="title":title_view()
 	else:
 		cabin_view()
-		if replace_prompt:
-			draw_rect(SCREEN,Color(BLACK,0.88))
-			mid("开始新行动将覆盖第 %02d 层存档"%checkpoint.data.depth,640,341,32,PAPER,true)
-			if touch.enabled:TouchHUD.confirmation(self,"开始新行动")
-			else:mid("ENTER   开始新行动          ESC   取消",640,410,20,ORANGE,true)
 		if opening>0:draw_rect(SCREEN,Color(BLACK,opening/0.32))
 
-func plate(box:Rect2,c:Color,cut=12.0):
+func plate_points(box:Rect2,cut=12.0) -> PackedVector2Array:
 	var a=box.position
 	var b=box.end
-	draw_colored_polygon(PackedVector2Array([
+	return PackedVector2Array([
 		a,Vector2(b.x-cut,a.y),Vector2(b.x,a.y+cut),b,
 		Vector2(a.x+cut,b.y),Vector2(a.x,b.y-cut)
-	]),c)
+	])
+
+func plate(box:Rect2,c:Color,cut=12.0):
+	draw_colored_polygon(plate_points(box,cut),c)
 
 func arrow(p,sign_x,col,scale_px=10.0):
 	var tip=Vector2(sign_x*scale_px*0.57,0)
@@ -677,7 +735,8 @@ func title_view():
 				detail="第 %02d 层 · %s"%[floor_no,D.THEMES[D.theme_index(floor_no)][0]]
 			label(detail,981,y+61,14,fg)
 		if active:arrow(Vector2(1170+3*sin(clock*4),y+39),1,fg)
-	label("V %s    /    同人作品"%ProjectSettings.get_setting("application/config/version"),45,682,15,Color(PAPER,0.85),true)
+	label("v%s    /    同人作品"%ProjectSettings.get_setting("application/config/version"),45,682,15,Color(PAPER,0.85),true)
+	label("Bilibili：浊酒十千",225,682,15,Color(PAPER,0.85),true)
 	if not touch.enabled:label("↑ ↓   选择      ENTER   确认",984,682,16,PAPER,true)
 
 # All deck positions are measured at the character's feet in the unzoomed cabin.
@@ -756,6 +815,11 @@ func deck_actor(i,z,pos,active):
 		marker(pos-Vector2(0,128),color)
 
 func cross_view():
+	if state in ["profile","deck"]:
+		var hot=hover==HIT_RESELECT
+		plate(RESELECT,ORANGE if hot else Color(BLACK,0.92),8)
+		arrow(RESELECT.get_center()-Vector2(51,0),-1,BLACK if hot else WHITE,8)
+		mid("返回选人",185,61,20,BLACK if hot else WHITE,true)
 	var selected_x=hover==HIT_BACK
 	plate(CROSS,ORANGE if selected_x else Color(BLACK,0.92),8)
 	var p=CROSS.get_center()
@@ -838,22 +902,22 @@ func door_prompt():
 	var ready=near_door()
 	var col=CYAN if ready else ORANGE
 	plate(Rect2(496,39,288,52),Color(BLACK,0.95))
-	var prompt="轻触舱门出击" if touch.enabled else "E   进入第一层"
-	mid(prompt if ready else "出击舱门",640,74,23,col,true)
+	var prompt="轻触选择模式" if touch.enabled else "E   选择模式"
+	mid(prompt if ready else "选择模式",640,74,23,col,true)
 	glow(Vector2(640,144),89,col,0.16)
 	if ready:
-		footer("轻触上方舱门进入第一层" if touch.enabled else "按 E 进入第一层      /      ESC 重新选人")
+		footer("轻触上方舱门选择模式" if touch.enabled else "按 E 或点击舱门选择模式      /      ESC 重新选人")
 		return
 	for j in 2:
 		var tip=DOOR+Vector2(0,-75+j*16-(sin(clock*4)*4 if smooth_camera else 0.0))
 		draw_polyline(PackedVector2Array([tip+Vector2(-14,10),tip,tip+Vector2(14,10)]),col,4,true)
 	var side=near_passage()
 	if touch.enabled:
-		footer("拖动摇杆移动     ·     靠近后轻触舱门出击     ·     轻触箭头切换大厅")
+		footer("拖动摇杆移动     ·     靠近后轻触舱门选择模式     ·     轻触箭头切换大厅")
 	elif side:
 		footer("E   "+Halls.passage_label(hall,side)+"      /      WASD  移动      /      ESC  重新选人")
 	else:
-		footer("WASD  移动    /    靠近舱门按 E 出击    /    侧边按 E 切换大厅    /    ESC  选人")
+		footer("WASD  移动    /    舱门按 E 选择模式    /    侧边按 E 切换大厅    /    ESC  选人")
 
 func details():
 	var h=D.HEROES[selected]
@@ -888,7 +952,7 @@ func details():
 	plate(Rect2(right,82,350,480),Color(BLACK,0.95),20)
 	rect(right,82,310,3,c)
 	label("技能介绍",right+22,124,25,WHITE,true)
-	label(INFO[selected],right+19,156,15,Color("d0dbe4"))
+	label(INFO[selected],right+19,156,14 if selected>=D.LAPPLAND else 15,Color("d0dbe4"))
 	for j in 3:
 		var skill=h[9][j]
 		var y=175+j*127
@@ -899,13 +963,13 @@ func details():
 		plate(Rect2(right+19,y+15,badge_width,35),accent,5)
 		mid(badge,right+19+badge_width/2,y+40,17 if touch.enabled else 20,BLACK,true)
 		label(skill[0],right+31+badge_width,y+40,19,PAPER,true)
-		if j==2 and not touch.enabled:label("终结技",right+185,y+39,14,ORANGE,true)
+		if j==2 and not touch.enabled and skill[0].length()<=6:label("终结技",right+185,y+39,14,ORANGE,true)
 		var cd=str(skill[1]).trim_suffix(".0")+" 秒"
 		label(cd,right+241,y+38,15,accent,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 		var lines=skill[2].split("\n")
 		for line in lines.size():
 			var baseline=65+line*23 if lines.size()>2 else 78+line*24
-			label(lines[line],right+19,y+baseline,16,Color("d7e2ec"))
+			label(lines[line],right+19,y+baseline,15 if selected>=D.LAPPLAND else 16,Color("d7e2ec"))
 	var btn=Rect2(right,ACCEPT.position.y,350,76)
 	plate(btn,PAPER if hover==0 else c,15)
 	label("确定选择",right+32,632,28,BLACK,true)

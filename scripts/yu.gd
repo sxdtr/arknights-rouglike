@@ -24,7 +24,7 @@ func across(a,b):
 
 func intercept(g,b,old):
 	# One roll per crossing. Never roll while the player is dashing.
-	if g.buffs[2]<=0 or g.dash_time>0 or b.style=="javelin" or b.ally:return false
+	if g.buffs[2]<=0 or not g.can_clear_shot(b):return false
 	if not across(old,b.p) or g.rng.randf()>=0.20:return false
 	g.add_effect("burst",b.p,g.GOLD,24,0.23)
 	return true

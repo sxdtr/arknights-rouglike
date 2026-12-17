@@ -66,7 +66,7 @@ func equipment():
 
 func roster():
 	check(g.Halls.ROOMS.yan.operators.keys()==IDS,"all seven Sui at the western end")
-	check(g.D.HEROES.size()==15 and g.D.ARMOR.size()==15,"all IDs stable")
+	check(IDS==range(8,15) and g.D.ARMOR.size()==g.D.HEROES.size(),"all Sui IDs stable")
 	check(Ink.FREELING!=Ink.DRAGONS and Ink.FREELING.get_size()==Vector2(1263,1246),"coiled ink dragon has its own atlas")
 	var pose={"cd":0.55,"appear":0.0,"pose":0.0}
 	check(Ink.coil_frame(pose)==0,"the little dragon rests with its body curled")

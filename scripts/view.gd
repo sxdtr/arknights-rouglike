@@ -9,6 +9,7 @@ const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const LungmenFX=preload("res://scripts/lungmen_fx.gd")
 const SuiFX=preload("res://scripts/sui_fx.gd")
+const SirFX=preload("res://scripts/siracusa/fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
 
 var halo = GradientTexture2D.new()
@@ -166,7 +167,14 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/chongyue.png"),
 	preload("res://art/pixel/animations/shu.png"),
 	preload("res://art/pixel/animations/yu.png"),
-	preload("res://art/pixel/animations/wang.png")
+	preload("res://art/pixel/animations/wang.png"),
+	preload("res://art/pixel/animations/lappland.png"),
+	preload("res://art/pixel/animations/vulpisfoglia.png"),
+	preload("res://art/pixel/animations/penance.png"),
+	preload("res://art/pixel/animations/vigil.png"),
+	preload("res://art/pixel/animations/bellone.png"),
+	preload("res://art/pixel/animations/suzuran.png"),
+	preload("res://art/pixel/animations/angelina.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -199,13 +207,21 @@ const PIVOTS = [
 	[Vector2(246,415),Vector2(687,415),Vector2(1133,415),Vector2(1577,415),
 	Vector2(244,865),Vector2(688,865),Vector2(1104,865),Vector2(1560,865)],
 	[Vector2(247,418),Vector2(690,418),Vector2(1135,418),Vector2(1581,418),
-	Vector2(245,861),Vector2(683,861),Vector2(1110,861),Vector2(1552,861)]
+	Vector2(245,861),Vector2(683,861),Vector2(1110,861),Vector2(1552,861)],
+	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,863),Vector2(685,863),Vector2(1114,863),Vector2(1557,863)],
+	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,864),Vector2(685,864),Vector2(1114,864),Vector2(1557,864)],
+	[Vector2(250,422),Vector2(694,422),Vector2(1136,422),Vector2(1580,422),Vector2(245,868),Vector2(685,868),Vector2(1114,868),Vector2(1557,868)],
+	[Vector2(250,416),Vector2(694,416),Vector2(1136,416),Vector2(1580,416),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
+	[Vector2(250,412),Vector2(694,412),Vector2(1136,412),Vector2(1580,412),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
+	[Vector2(240,411),Vector2(684,411),Vector2(1126,411),Vector2(1570,411),Vector2(235,862),Vector2(675,862),Vector2(1104,862),Vector2(1547,862)],
+	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,866),Vector2(685,866),Vector2(1114,866),Vector2(1557,866)]
 ]
 const HEIGHTS = [432.0,410.0,405.0,398.0,416.0,396.0,384.0,405.0,
-	409.0,405.0,401.0,409.0,406.0,408.0,406.0]
+	409.0,405.0,401.0,409.0,406.0,408.0,406.0,
+	402.0,406.0,410.0,401.0,389.0,386.0,402.0]
 
-func draw_operator(i,feet,height,face,mod,idle_lift):
-	var frame=motion.frame()
+func draw_operator(i,feet,height,face,mod,idle_lift,channeling=false):
+	var frame=motion.RELEASE if channeling else motion.frame()
 	if i==D.HOSHIGUMA and state!="deck" and buffs[2]>0 and attack_time>0:frame=motion.RELEASE
 	if i==D.NIAN:
 		var back_feet=feet-Vector2(0,idle_lift if frame==motion.IDLE else 0.0)
@@ -349,7 +365,8 @@ func enemy_sprite(e,foot,bob,mod):
 func actors():
 	if selected==D.TEXAS:TexasFX.field(self)
 	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
-	if sui!=null:SuiFX.field(self)
+	if Sui.SIRACUSA.has(selected):SirFX.field(self)
+	elif sui!=null:SuiFX.field(self)
 	for effect in fx:
 		if effect.kind in ["ink","ink_bloom","whirlpool","tide","feast"]:SuiFX.effect(self,effect,effect.time/effect.life)
 		if effect.kind=="storm":TexasFX.storm(self,effect)
@@ -400,7 +417,8 @@ func actors():
 		if e.cd>0 and e.cd<0.28:
 			modulate_foe=Color(1.8,1.15,0.85)
 		enemy_sprite(e,base,bob,modulate_foe)
-		if sui!=null:SuiFX.marks(self,e,lift)
+		if Sui.SIRACUSA.has(selected):SirFX.marks(self,e)
+		elif sui!=null:SuiFX.marks(self,e,lift)
 		if not boss:
 			var y=e.p.y-47-(13 if elite else 0)-lift
 			rect(e.p.x-r-2,y-2,r*2+4,8,INK)
@@ -423,11 +441,22 @@ func actors():
 		if w.get("type","") in ["投枪","直投"]:VFX.telegraph(self,w)
 	if not mon.is_empty():draw_mon()
 	if selected in [D.LING,D.DUSK]:SuiFX.companions(self)
+	if Sui.SIRACUSA.has(selected):SirFX.Familiars.draw(self)
 	shadow(player+Vector2(0,19),30)
 	for effect in fx:
 		if effect.kind=="dash_dust":VFX.dash_dust(self,effect)
-	var wobble=sin(clock*4)*1.6 if motion.frame()==motion.IDLE and freeze_left<=0 else 0.0
+		elif effect.kind=="sir_slam":SirFX.slam(self,effect.p,effect.size,1.0-effect.time/effect.life)
+	# Particle mode fires more rapidly than a full arm swing. Hold the release
+	# pose through overlapping pulses and aim both hand and staff at the latest hit.
+	var beam=null
+	if selected==D.ANGELINA:
+		for i in range(fx.size()-1,-1,-1):
+			if fx[i].kind=="sir_beam":
+				beam=fx[i].p
+				break
+	var wobble=sin(clock*4)*1.6 if beam==null and motion.frame()==motion.IDLE and freeze_left<=0 else 0.0
 	var direction=motion.direction if motion.phase<1.0 else aim
+	if beam!=null:direction=player.direction_to(beam)
 	var face=signf(direction.x) if absf(direction.x)>0.025 else facing
 	var offset=player-Vector2(0,22+wobble)
 	var mod=Color(1,1,1,0.48) if boss_intro<=0 and freeze_left<=0 and hurt_time>0 and int(clock*14)%2==1 else Color.WHITE
@@ -436,7 +465,8 @@ func actors():
 	if arts:VFX.sigil(self,offset)
 	if selected==D.EXUSIAI:ExusiaiFX.glory(self)
 	if freeze_left>0:EncounterFX.crystal(self,false)
-	draw_operator(selected,player+Vector2(0,19),84.0,face,mod,wobble)
+	var float_up=11+3*sin(run_time*7) if selected==D.ANGELINA and buffs[1]>0 else 0.0
+	draw_operator(selected,player+Vector2(0,19-float_up),84.0,face,mod,wobble,beam!=null)
 	if player_stun<=0 and chill_left<=0 and freeze_left<=0 and burn_left<=0:
 		diamond(player-Vector2(0,78+wobble),6,tint,true)
 	if shield:
@@ -444,8 +474,9 @@ func actors():
 		draw_arc(offset,50,0,TAU,64,Color.WHITE,3,true)
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
-	Equipment.in_battle(self,direction,face,wobble)
-	if sui!=null:SuiFX.operator(self)
+	var staff_tip=Equipment.in_battle(self,direction,face,wobble+float_up,beam)
+	if Sui.SIRACUSA.has(selected):SirFX.overlay(self)
+	elif sui!=null:SuiFX.operator(self)
 	for effect in fx:
 		if effect.kind=="sheath":Equipment.sheath_slash(self,effect,effect.time/effect.life)
 		if effect.kind in ["fist","uplift","landing","master_strike"]:
@@ -456,6 +487,9 @@ func actors():
 	for b in bullets:
 		if b.style==Leaders.Patriot.SHARD:
 			EncounterFX.shard(self,b)
+			continue
+		if b.style=="siracusa":
+			SirFX.projectile(self,b,staff_tip)
 			continue
 		if b.style in ["ink_drop","go_stone","lantern"]:
 			SuiFX.projectile(self,b)
@@ -490,6 +524,10 @@ func actors():
 		var c=Color(effect.color,minf(1,k*1.7))
 		var r=effect.size
 		var a=effect.angle
+		if effect.kind=="sir_slam":continue
+		if effect.kind.begins_with("sir_"):
+			SirFX.effect(self,effect,k,staff_tip)
+			continue
 		match effect.kind:
 			"azure_cast","azure_stroke","azure_bloom","go_gate","go_impact","go_hit":
 				SuiFX.effect(self,effect,k)
@@ -594,18 +632,24 @@ func hud():
 	label("护甲 %d/%d"%[armor,max_armor],183,54,15,Color.SKY_BLUE,true)
 	if shield:label("护盾",293,54,15,WHITE,true)
 	var bar_start=maxi(166,104+ceili(bold.get_string_size(hero[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x))
+	# Reserve the coin column even when a heavy defender stacks cap relics.
+	var spacing=minf(1.0,(360.0-bar_start-7)/(14*max_hp+12*max_armor))
 	for i in max_hp:
-		rect(bar_start+i*14,14,11,13,RED if i<hp else Color("502d3c"))
-	var ax=bar_start+7+14*max_hp
+		rect(bar_start+i*14*spacing,14,11*spacing,13,RED if i<hp else Color("502d3c"))
+	var ax=bar_start+7+14*max_hp*spacing
 	for i in max_armor:
-		rect(ax+i*12,14,9,13,Color.SKY_BLUE if i<armor else Color("32435e"))
-	if armor<max_armor:
+		rect(ax+i*12*spacing,14,9*spacing,13,Color.SKY_BLUE if i<armor else Color("32435e"))
+	if armor<max_armor and can_restore_armor():
 		var advance=clampf(1-armor_wait/(ARMOR_STEP/armor_relic_scale()),0,1)
-		rect(ax+armor*12,27-13*advance,9,13*advance,MINT)
+		rect(ax+armor*12*spacing,27-13*advance,9*spacing,13*advance,MINT)
 	diamond(Vector2(375,35),10,GOLD,true)
 	label(coins,397,42,21,GOLD,true)
-	mid("%02d    /    %s    ·    %d / %d"%[zone+1,D.THEMES[zone][0],D.floor_in_theme(depth),D.FLOORS_PER_THEME],630,31,18,WHITE,true)
-	mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
+	if cc.active:
+		mid("危机合约   /   "+cc.TITLE,630,31,18,WHITE,true)
+		mid("目标评分  %d    ·    击败全部敌人"%cc.final_score,630,56,15,GOLD)
+	else:
+		mid("%02d    /    %s    ·    %d / %d"%[zone+1,D.THEMES[zone][0],D.floor_in_theme(depth),D.FLOORS_PER_THEME],630,31,18,WHITE,true)
+		mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
 		mid("%d / %d"%[mon.hp,mon_max_hp()],826,54,16,WHITE,true)
@@ -669,7 +713,8 @@ func desktop_actions():
 		rect(x,661,262,48,Color("202633"))
 		rect(x,661,42,44,col if ready else Color("414957"))
 		mid("JUIO"[i],x+21,691,21,INK if ready else WHITE,true)
-		label(hero[3] if i==0 else hero[9][i-1][0],x+52,690,17,WHITE,true)
+		var caption=hero[3] if i==0 else hero[9][i-1][0]
+		label(caption,x+52,690,15 if caption.length()>7 else 17,WHITE,true)
 		label(status,x+182,689,15,col if ready or active else GRAY,true,68,HORIZONTAL_ALIGNMENT_RIGHT)
 		rect(x,705,262*progress,4,col)
 		if active:
@@ -727,16 +772,25 @@ func overlay():
 	if state=="pause":
 		label("行动暂停",93,103,33,WHITE,true)
 		TouchHUD.button(self,Touch.PAUSE_SETTINGS,"设置" if touch.enabled else "P   设置",TouchHUD.BLUE)
-		label("第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]],95,146,19,GOLD,true)
+		var stage="第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]]
+		if difficulty.level>0:stage+="    /    难度 %02d"%difficulty.level
+		label(cc.TITLE+"    /    %d 分"%cc.final_score if cc.active else stage,95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
-		mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
+		if cc.active:mid("退出将结束本次合约，保留常规行动存档",640,620,17,GOLD)
+		else:mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
 		PauseView.draw(self)
 		if touch.enabled:TouchHUD.pause(self)
 		else:
 			var hints="TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局"
+			if cc.active:hints="TAB / ESC    继续行动        Q    返回标题        M    声音        F11    全屏        R    放弃合约"
 			label(hints,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
 	elif state=="abandon":
-		mid("确定放弃本局？",640,297,46,WHITE,true)
+		mid("确定放弃本次合约？" if cc.active else "确定放弃本局？",640,297,46,WHITE,true)
+		if cc.active:
+			mid("返回指标选择，常规行动存档不变",640,368,21,WHITE)
+			if touch.enabled:TouchHUD.confirmation(self,"确认放弃")
+			else:mid("ENTER    返回指标选择           ESC    取消",640,468,19,tint,true)
+			return
 		mid("%s     /     第 %02d 层     /     击败 %d     /     藏品 %d     /     %02d:%02d"%[hero[0],depth,kills,inventory.size(),floori(run_time/60),int(run_time)%60],640,368,21,WHITE)
 		if touch.enabled:TouchHUD.confirmation(self,"确认放弃")
 		else:mid("ENTER    放弃并返回选角           ESC    取消",640,468,19,tint,true)

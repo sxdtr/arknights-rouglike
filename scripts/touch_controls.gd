@@ -167,14 +167,10 @@ func release(g,id:int,p:Vector2,canceled:bool):
 		g.finish_drag()
 		return
 	if canceled or not tap_valid or p.distance_to(origin)>28.0 or g.hall_slide>0:return
-	if g.replace_prompt:
-		if tapped(CANCEL,p):g.replace_prompt=false
-		elif tapped(CONFIRM,p):g.begin_deployment()
-		return
 	match g.state:
 		"deck":
 			if tapped(DECK_DOOR,p):
-				if g.near_door():g.request_deployment()
+				if g.near_door():g.open_modes()
 				else:g.toast("请先靠近出击舱门")
 			else:g.click(p)
 		"play":interact_at(g,p)

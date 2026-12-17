@@ -31,7 +31,7 @@ func thrust(g,kind,boost):
 	return hit
 
 func parry(g,b,previous,player_from):
-	if not thrusting or b.ally or b.style=="javelin" or g.dash_time>0:return false
+	if not thrusting or not g.can_clear_shot(b):return false
 	if g.motion.frame() not in [g.motion.WINDUP,g.motion.RELEASE] or g.action_locked():return false
 	var aim=g.motion.direction
 	var from=previous-player_from

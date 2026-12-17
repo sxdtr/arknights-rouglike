@@ -5,6 +5,7 @@ const HIT_COLORS = [Color("fff2cf"),Color("95d8ff"),Color("ff91cb")]
 const BASIC_REACH = 114.0*0.8
 const BASIC_HALF_ANGLE = acos(-0.22)-PI/4.0
 const SHEATH_REACH = 114.0*1.5
+const CHEN_STUN = 2.0
 const BLADE_LENGTH = D.BODY*5
 const CLAW_PERIOD = 0.42
 const CLAW_RAISE = 0.1
@@ -31,7 +32,7 @@ var lin=preload("res://scripts/lin.gd").new()
 
 func enemy_resistance(base:float) -> float:
 	# As in damage_to(), 1.0 is neutral and only the excess is Arts resistance.
-	return 1.0+(base-1.0)*ENEMY_DEFENSE_SCALE
+	return 1.0+(base-1.0)*ENEMY_DEFENSE_SCALE*difficulty.enemy_scale()
 
 func spawn(pos,kind,boss=-1,skin=-1):
 	var elite = room.kind == "elite"
@@ -53,8 +54,8 @@ func spawn(pos,kind,boss=-1,skin=-1):
 		defense*=1.45
 		resistance+=0.28
 	# Scale the final stats once, including floor growth and elite / boss bonuses.
-	life*=ENEMY_HP_SCALE
-	defense*=ENEMY_DEFENSE_SCALE
+	life*=ENEMY_HP_SCALE*difficulty.health_scale(elite or boss>=0)
+	defense*=ENEMY_DEFENSE_SCALE*difficulty.enemy_scale()
 	resistance=enemy_resistance(resistance)
 	enemies.append({"p":pos,"skin":maxi(0,skin if skin>=0 else D.ARCHETYPES[zone].find(kind)),
 		"pose":0.0,"second":false,"charged":false,"kind":kind,"boss":boss,"hp":life,"max":life,"r":radius,
@@ -94,10 +95,13 @@ func damage_to(e,amount,kind,arts_ignore=0.0):
 		mult*=maxf(0.25,1.0+float(rstats.get("ctrl_dmg",0.0)))
 	if armor>0 or shield:
 		mult*=maxf(0.25,1.0+float(rstats.get("armor_dmg",0.0)))
+	if e.get("foxfire",0)>0:mult*=1.30
 	amount*=mult
 	var remaining=1.0-penetration()
 	match kind:
-		Damage.PHYSICAL:return maxf(5.0,amount-e.defense*remaining)
+		Damage.PHYSICAL:
+			var defense=e.defense*(1.0-0.15*e.get("fracture",0))
+			return maxf(5.0,amount-defense*remaining)
 		Damage.ARTS:
 			# 1.0 is the neutral damage multiplier, only the excess is resistance.
 			if e.get("arts_down",0.0)>0:remaining*=0.70
@@ -117,7 +121,7 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 	var cutting=selected==D.HOSHIGUMA and final_scale<1.0
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
 	if selected==D.EXUSIAI:p=exusiai.number_pos(e,run_time)
-	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG]:p=sui.number_pos(e,run_time)
+	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG] or Sui.SIRACUSA.has(selected):p=sui.number_pos(e,run_time)
 	elif cutting:
 		# Alternate short-lived labels. Keep each cut visible without a
 		# solid column of numbers over the target and incoming shots.
@@ -152,7 +156,12 @@ func resist_scale():
 # Only a direct hit that passes the guard can apply a status. Projectile
 # power still scales damage to Mon3tr, while operators use the theme tier.
 func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
-	if dash_time>0 or hurt_time>0 or hp<=0 or boss_intro>0:return false
+	if dash_time>0 or hp<=0 or boss_intro>0:return false
+	# Each incoming strike can trigger active Thorns, even when a shield or
+	# damage grace absorbs it. Passive counters still require a real hit.
+	var thorns=selected==D.HOSHIGUMA and buffs[1]>0
+	if thorns:hoshi.reflect_hit(self,attacker)
+	if hurt_time>0:return false
 	if fire and rstats.get("fire_blast_ward",false):
 		add_effect("num",player-Vector2(0,58),GOLD,17,0.48,"免疫火焰")
 		return false
@@ -164,13 +173,15 @@ func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 		sound("step")
 		return false
 	var base_loss=1+floori(zone/2.0)
+	if cc.active:base_loss=1+cc.mods.get("damage",0)
 	var loss=base_loss
 	var keep_armor_timer=false
 	if explosion and rstats.get("fire_blast_ward",false):
 		loss=maxi(1,roundi(base_loss*(1.0-D.Relics.BLAST_REDUCTION)))
 		keep_armor_timer=(base_loss==1)
 	if selected==D.HOSHIGUMA:
-		if hoshi.intercept(self,attacker):return false
+		if not thorns:hoshi.reflect_hit(self,attacker)
+		if hoshi.block_hit(self):return false
 		if buffs[0]>0:loss=maxi(1,loss-1)
 	if selected==D.LIN:
 		loss=lin.absorb(self,loss)
@@ -220,7 +231,8 @@ func take_points(loss,keep_armor_timer=false):
 func trigger_revive():
 	revive_used+=1
 	hp=maxi(1,ceili(max_hp*D.Relics.REVIVE_FRACTION))
-	armor=mini(max_armor,maxi(armor,ceili(max_armor*D.Relics.REVIVE_FRACTION)))
+	if can_restore_armor():
+		armor=mini(max_armor,maxi(armor,ceili(max_armor*D.Relics.REVIVE_FRACTION)))
 	chill_left=0.0
 	freeze_left=0.0
 	burn_left=0.0
@@ -248,7 +260,7 @@ func attack_power():
 	if sui!=null:bonus+=sui.power_bonus(self)
 	var atk_pct=stats[0]+floori(coins/5.0)*float(rstats.get("coin_atk",0.0))
 	if hp*2<=max_hp:atk_pct+=float(rstats.get("low_hp_atk",0.0))
-	return hero[7]*maxf(0.25,1.0+atk_pct)*(1.0+bonus)
+	return hero[7]*difficulty.base_attack()*maxf(0.25,1.0+atk_pct)*(1.0+bonus)
 
 func attack_rate():
 	var rate=1.0+stats[1]+floori(coins/5.0)*float(rstats.get("coin_aspd",0.0))
@@ -271,6 +283,7 @@ func skill_power():
 	return attack_power()*skill_dmg_scale()
 
 func projectile(origin,dir,velocity,power,ally,color,radius=6,orb=false):
+	if cc.active and not ally:velocity*=1.0+cc.mods.get("bullet",0)
 	var chimera=ally and selected==0 and buffs[2]>0
 	if chimera:
 		radius*=1.5
@@ -324,9 +337,12 @@ func attack():
 		projectile(player,aim,700,attack_power(),true,tint,8)
 		sound("shot",-16)
 
+func can_clear_shot(b):
+	return dash_time<=0 and not b.ally and b.style!="javelin"
+
 func melee_sweep(power,kind,knock):
 	for b in bullets.duplicate():
-		if dash_time<=0 and not b.ally and in_slash(b.p,b.r):
+		if can_clear_shot(b) and in_slash(b.p,b.r):
 			add_effect("burst",b.p,WHITE,24,0.18)
 			bullets.erase(b)
 	for e in enemies:
@@ -350,10 +366,10 @@ func draw_blade():
 	for e in enemies:
 		if e.hp>0 and blade_lane(e.p,e.r):
 			dual_strike(e,skill_power()*3.0)
-			e.stun=maxf(e.stun,3.0*ctrl_scale())
+			e.stun=maxf(e.stun,CHEN_STUN*ctrl_scale())
 			e.push=Vector2.ZERO
 	for b in bullets.duplicate():
-		if dash_time<=0 and not b.ally and blade_lane(b.p,b.r):
+		if can_clear_shot(b) and blade_lane(b.p,b.r):
 			add_effect("burst",b.p,WHITE,24,0.25)
 			bullets.erase(b)
 	sound("slash")
@@ -423,7 +439,7 @@ func cast(idx,automated=false):
 			buffs[2]=10.0
 			add_effect("burst",player,Color("ff4060"),118,0.46)
 		3:
-			e.stun=3.0*ctrl_scale()
+			e.stun=CHEN_STUN*ctrl_scale()
 			e.push=Vector2.ZERO
 			strike(e,skill_power()*2)
 			add_effect("sheath",player,Color("ffe11b"),SHEATH_REACH,motion.duration,"",aim.angle())
@@ -477,6 +493,7 @@ func tick_spirit(before,after):
 		wave+=SPIRIT_INTERVAL
 
 func end_sequence():
+	if sui!=null:sui.cancel_sequence()
 	exusiai.volleys.clear()
 	texas.reset()
 	swire.stop()
@@ -484,6 +501,7 @@ func end_sequence():
 	slash_target=null
 
 func tick_status(dt):
+	if Sui.SIRACUSA.has(selected) and hp>0:sui.window(self,dt)
 	var previous_spirit=buffs[1]
 	var previous_rain=buffs[2]
 	# Armor wait is stored in seconds at the permanent rate. Apply Thorns to
@@ -513,7 +531,7 @@ func tick_status(dt):
 		if freeze_left<=0.00001:
 			freeze_left=0.0
 			add_effect("thaw",player+Vector2.UP*22,Leaders.ICE,72,0.42)
-	if armor<max_armor:
+	if armor<max_armor and can_restore_armor():
 		armor_wait-=armor_elapsed
 		if armor_wait<=0.00001:
 			armor+=1
@@ -548,7 +566,7 @@ func special_tick(dt):
 				var pos=slash_target.p
 				if ult_count==1:
 					dual_strike(slash_target,skill_power()*2.0)
-					slash_target.stun=maxf(slash_target.stun,3.0*ctrl_scale())
+					slash_target.stun=maxf(slash_target.stun,CHEN_STUN*ctrl_scale())
 					slash_target.push=Vector2.ZERO
 					add_effect("burst",pos,GOLD,98,0.29)
 				else:
@@ -669,6 +687,7 @@ func foes_tick(dt):
 		if e.hp <= 0:
 			continue
 		e.pose=maxf(0,e.pose-dt)
+		if Sui.SIRACUSA.has(selected):sui.update_marks(e,dt)
 		for key in ["silence","arts_down","slow"]:
 			if e[key]>0:
 				e[key]-=dt
@@ -686,7 +705,7 @@ func foes_tick(dt):
 		var dist = e.p.distance_to(player)
 		var dir = e.p.direction_to(player)
 		e.face = 1 if dir.x>0 else -1
-		e.cd -= dt
+		e.cd -= dt*(1.0+cc.mods.get("tempo",0)) if cc.active else dt
 		e.flash -= dt
 		var boss = e.boss>=0
 		var velocity = [113,69,64,62,81,69][e.kind]+depth*1.06
@@ -694,15 +713,17 @@ func foes_tick(dt):
 		if boss:
 			velocity = (54 if not e.second else 106) if e.boss==5 else 78+zone*6
 			desired = [231,118,322,306,231,30,175][e.boss]
+		if cc.active:velocity*=1.0+cc.mods.get("move",0)
 		if e.slow>0:velocity*=0.20
 		if e.get("go_slow",0)>0:velocity*=0.50
 		var move = dir if dist>desired else dir.orthogonal()*0.47*sin(clock+e.phase)
 		if dist<desired*0.65:
 			move -= dir*0.62
+		if e.get("fear",0)>0:move=-dir
 		for other in enemies:
 			if other != e and e.p.distance_to(other.p)<e.r+other.r+9:
 				move += other.p.direction_to(e.p)*1.28
-		if e.cd<=0:
+		if e.cd<=0 and e.get("fear",0)<=0:
 			if boss:
 				boss_attack(e)
 			elif e.kind not in [0,3] or dist<150:
@@ -718,7 +739,8 @@ func foes_tick(dt):
 				break_box(c)
 		if not mon.is_empty() and mon.p.distance_to(e.p)<e.r+24:
 			mon_hurt(12 if boss else 8)
-		if dist<e.r+17 and rain.is_empty():
+		# Continuous body contact is one hit per damage window, not per frame.
+		if dist<e.r+17 and rain.is_empty() and hurt_time<=0:
 			hurt(12 if boss else 8,e.boss==4,e.boss==6,false,e)
 
 func break_box(pos):
@@ -785,7 +807,14 @@ func hazards_tick(dt,player_from=player):
 		if b.style=="tracer" and b.delay>0:
 			flight=maxf(0.0,dt-b.delay)
 			b.delay=0.0
+		if b.get("focus")!=null and b.focus.hp>0:
+			b.v=previous.direction_to(b.focus.p)*b.v.length()
 		b.p+=b.v*flight
+		if b.style=="siracusa":
+			b.life-=flight
+			if sui.impact(self,b,previous) or not FIELD.grow(12).has_point(b.p) or b.life<=0:
+				bullets.remove_at(i)
+			continue
 		# A dash is transparent to the projectile. A crossing never spends
 		# lifetime, but the arena, crates and Mon3tr still have collisions.
 		var crossing=false
@@ -798,11 +827,16 @@ func hazards_tick(dt,player_from=player):
 			if exusiai.impact(self,b,previous) or b.life<=0 or not FIELD.grow(12).has_point(b.p):
 				bullets.remove_at(i)
 			continue
-		if motion.guard_arc!=null and motion.guard_arc.parry(self,b,previous,player_from):
-			bullets.remove_at(i)
-			continue
+		# Patriot's throw resolves against the player or the wall before any
+		# swing or summon can intercept it. Shields still work inside hurt().
 		if b.style=="javelin":
 			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
+			continue
+		if selected==D.VIGIL and not b.ally and sui.intercept(self,b,previous):
+			bullets.remove_at(i)
+			continue
+		if motion.guard_arc!=null and motion.guard_arc.parry(self,b,previous,player_from):
+			bullets.remove_at(i)
 			continue
 		if b.life<=0 or not FIELD.grow(12).has_point(b.p):
 			bullets.remove_at(i)

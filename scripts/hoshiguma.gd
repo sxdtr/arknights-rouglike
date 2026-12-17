@@ -1,7 +1,6 @@
 extends RefCounted
 
-# Thorns reflects only a hit that got past dash, i-frames and the white shield.
-# The source travels with delayed attacks so another foe cannot take the hit.
+# Guard charges prevent damage. They do not control the duration of Thorns.
 const Arc=preload("res://scripts/guard_arc.gd")
 const GUARDS=2
 const SAW_REACH=140.0
@@ -15,7 +14,7 @@ func cast(g,i):
 	match i:
 		0:
 			g.buffs[0]=8.0
-			g.armor=mini(g.max_armor,g.armor+1)
+			if g.can_restore_armor():g.armor=mini(g.max_armor,g.armor+1)
 			g.add_effect("guard_up",g.player,g.tint,72,0.55)
 		1:
 			guards=GUARDS
@@ -26,19 +25,19 @@ func cast(g,i):
 			g.attack_time=0.0
 			g.add_effect("guard_up",g.player,g.GOLD,SAW_REACH,0.52)
 
-func intercept(g,attacker) -> bool:
-	var block=g.buffs[1]>0 and guards>0
-	if block:
-		guards-=1
-		if guards==0:g.buffs[1]=0.0
-		g.add_effect("guard_up",g.player,g.tint,76,0.29)
-		g.add_effect("num",g.player-Vector2(0,60),g.tint,18,0.55,"格挡")
-		g.sound("step")
+func reflect_hit(g,attacker):
 	if attacker!=null and attacker.hp>0 and g.enemies.has(attacker):
 		g.add_effect("thorn",attacker.p,g.tint,28,0.22)
 		g.fx.back().source=g.player
-		g.strike(attacker,g.skill_power()*(2.4 if block else 1.0))
-	return block
+		g.strike(attacker,g.skill_power()*(2.4 if g.buffs[1]>0 else 1.0))
+
+func block_hit(g) -> bool:
+	if g.buffs[1]<=0 or guards<=0:return false
+	guards-=1
+	g.add_effect("guard_up",g.player,g.tint,76,0.29)
+	g.add_effect("num",g.player-Vector2(0,60),g.tint,18,0.55,"格挡")
+	g.sound("step")
+	return true
 
 func attack(g):
 	var saw=g.buffs[2]>0

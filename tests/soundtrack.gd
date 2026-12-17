@@ -97,6 +97,12 @@ func go():
 	press(KEY_D)
 	g._process(0.5)
 	check(g.hall=="penguin" and active().get_stream_playback()==original,"safehouse continues selection music")
+	press(KEY_D)
+	g._process(0.5)
+	check(g.hall=="siracusa" and active().get_stream_playback()==original,"Siracusa continues selection music")
+	press(KEY_A)
+	g._process(0.5)
+	check(g.hall=="penguin" and active().get_stream_playback()==original,"workshop return keeps selection music")
 	press(KEY_A)
 	g._process(0.5)
 	check(g.hall==g.Halls.HOME and active().get_stream_playback()==original,"return to ship keeps selection music")
@@ -105,6 +111,8 @@ func go():
 	check(active().get_stream_playback()==original,"same music throughout deck")
 	g.deck_pos=g.DOOR
 	press(KEY_E)
+	check(g.state=="terminal" and active().get_stream_playback()==original,"continuous through mode choice")
+	press(KEY_ENTER)
 	check(g.state=="play" and g.depth==1,"entry")
 	for zone in 6:
 		var theme="theme_%d_"%(zone+1)

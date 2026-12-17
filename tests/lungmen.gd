@@ -112,10 +112,42 @@ func hoshiguma():
 		check(not g.hurt(1,true,true,false,source),"guarded hit")
 		check(g.hoshi.guards==block and g.chill_left==0 and g.burn_left==0,"block status")
 	near(source.max-source.hp,5.8*power,"two enhanced counters")
-	check(g.buffs[1]==0 and g.armor==g.max_armor-1,"block charges expire")
+	check(g.buffs[1]==6.0 and g.armor==g.max_armor-1,"last block does not end Thorns")
 	g.hurt_time=0
 	g.hurt(1,true,false,false,source)
 	check(g.chill_left>0 and g.armor==g.max_armor-2,"third hit gets through")
+	near(source.max-source.hp,8.2*power,"third hit still gets enhanced counter")
+	g.tick_status(5.99)
+	g.hurt_time=0
+	g.hurt(1,false,false,false,source)
+	near(source.max-source.hp,10.6*power,"Thorns stays enhanced through final instant")
+	near(g.skill_cd[1],18.0,"cooldown waits for whole window")
+	g.tick_status(0.11)
+	near(g.skill_cd[1],17.9,"cooldown starts after sixth second")
+	g.hurt_time=0
+	g.hurt(1,false,false,false,source)
+	near(source.max-source.hp,11.6*power,"ordinary counter after expiry")
+	fresh(D.HOSHIGUMA)
+	source=dummy(270)
+	neighbor=dummy(-118)
+	g.cast(1)
+	g.shield=true
+	for shooter in [source,neighbor,source]:
+		g.projectile(g.player,Vector2.RIGHT,100,5,false,g.RED)
+		g.bullets.back().attacker=shooter
+	g.hazards_tick(STEP)
+	near(source.max-source.hp,power*4.8,"two bullets from the same shooter under grace")
+	near(neighbor.max-neighbor.hp,power*2.4,"simultaneous second shooter")
+	check(not g.shield and g.hoshi.guards==2 and g.armor==g.max_armor,"shield and grace do not spend guards")
+	source.p=g.player
+	for i in 12:g.foes_tick(STEP)
+	near(source.max-source.hp,power*4.8,"body overlap cannot cause per-frame counter damage")
+	g.hurt_time=0
+	g.foes_tick(STEP)
+	near(source.max-source.hp,power*7.2,"next contact retaliates once")
+	g.enemies.erase(source)
+	g.hurt(1,false,false,false,source)
+	near(neighbor.max-neighbor.hp,power*2.4,"removed attacker cannot redirect a counter")
 	fresh(D.HOSHIGUMA)
 	var boss=dummy(280,0,1,0)
 	g.boss_attack(boss)
@@ -199,7 +231,7 @@ func guard_and_repair():
 	var attacker=dummy(330)
 	g.cast(1)
 	g.shield=true
-	for style in ["","ice","fire","javelin"]:
+	for style in ["","ice","fire"]:
 		g.projectile(g.player+Vector2(60,12),Vector2.LEFT,150,10,false,g.RED)
 		g.bullets.back().style=style
 		g.bullets.back().attacker=attacker
@@ -209,6 +241,8 @@ func guard_and_repair():
 	for offset in [Vector2(-60,0),Vector2(0,-65),Vector2(85,0)]:
 		g.projectile(g.player+offset,Vector2.RIGHT,150,10,false,g.RED)
 	g.projectile(g.player+Vector2(45,0),Vector2.RIGHT,150,10,true,g.GOLD)
+	g.projectile(g.player+Vector2(60,12),Vector2.LEFT,670,10,false,g.RED)
+	g.bullets.back().style="javelin"
 	var safe=g.bullets.slice(hits)
 	g.dash_time=0.11
 	g.attack()
@@ -219,7 +253,7 @@ func guard_and_repair():
 	check(g.shield and g.hoshi.guards==2 and g.hurt_time==0 and attacker.hp==attacker.max,"blocking with J costs no charges or hit events")
 	attacker.p=g.player+Vector2(-300,0)
 	g.attack()
-	check(g.bullets.size()==3 and g.bullets[0].p==g.player+Vector2(0,-65),"shield turns with auto aim")
+	check(g.bullets.size()==4 and g.bullets[0].p==g.player+Vector2(0,-65) and g.bullets.back().style=="javelin","shield turns with auto aim and leaves spear intact")
 	fresh(D.HOSHIGUMA)
 	g.armor-=4
 	g.armor_wait=1.10
@@ -243,7 +277,9 @@ func guard_and_repair():
 	for i in 2:
 		g.hurt_time=0
 		g.hurt(1)
-	near(g.armor_regen_scale(),1.0,"last guard ends the recovery bonus")
+	near(g.armor_regen_scale(),1.10,"last guard preserves the recovery bonus")
+	g.tick_status(6.0)
+	near(g.armor_regen_scale(),1.0,"recovery boost expires on time after both guards")
 	fresh(D.LIN)
 	g.cast(1)
 	near(g.armor_regen_scale(),1.0,"other second skills do not modify armor")
@@ -490,6 +526,10 @@ func persistence():
 		if id==D.HOSHIGUMA:
 			g.cast(1)
 			g.hurt(1)
+			g.hurt_time=0
+			g.hurt(1)
+			g.tick_status(2.5)
+			check(g.hoshi.guards==0 and g.buffs[1]==3.5,"save Thorns with depleted guards")
 		elif id==D.SWIRE:
 			dummy(225)
 			g.swire.tokens=7
@@ -522,6 +562,11 @@ func persistence():
 		g.continue_run()
 		check(g.selected==id and g.depth==2 and g.hero==D.HEROES[id],"restore operator")
 		check(snapshot==[g.hoshi.guards,g.lin.wall_wait,g.swire.tokens,g.swire.income_left,g.skill_cd,g.buffs],"exact floor snapshot "+str(id))
+		if id==D.HOSHIGUMA:
+			var attacker=dummy(180)
+			g.hurt_time=0
+			check(g.hurt(1,false,false,false,attacker),"no extra guard after resume")
+			near(attacker.max-attacker.hp,g.skill_power()*2.4,"active counter after resume")
 		if id==D.SWIRE:
 			g.tick_status(0.24)
 			check(g.swire.tokens==9,"reload does not grant opening credit again")

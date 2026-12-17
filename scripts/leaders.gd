@@ -52,6 +52,9 @@ static func change_phase(g,e):
 	if e.boss==5:
 		e.defense*=0.42
 		e.resistance=g.enemy_resistance(1.09)
+		if g.cc.active:
+			e.defense+=0.58*g.cc.mods.get("def",0)
+			e.resistance+=g.cc.mods.get("res",0)
 	if e.boss>=4:
 		e.stun=maxf(e.stun,1.15)
 		g.add_effect("ring",e.p,ICE if e.boss==4 else g.GOLD,166,1.1)

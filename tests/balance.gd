@@ -37,7 +37,9 @@ func skills():
 		if g.selected==g.D.SWIRE and g.swire.reason(g,i)!="":continue
 		# Mutually exclusive modes must run their full duration. Wait to
 		# spend close-range skills until an opponent can actually be hit.
-		if g.selected==g.D.EXUSIAI and i>0 and g.buffs[3-i]>0:continue
+		if g.selected in [g.D.EXUSIAI,g.D.LAPPLAND,g.D.PENANCE,g.D.ANGELINA] and i>0 and g.buffs[3-i]>0:continue
+		if g.selected in [g.D.VULPISFOGLIA,g.D.BELLONE,g.D.PENANCE] and i==0 and distance>130:continue
+		if g.selected in [g.D.VULPISFOGLIA,g.D.PENANCE] and i==1 and distance>150:continue
 		if g.selected==g.D.CHEN and i<2 and distance>(g.SHEATH_REACH if i==0 else g.BLADE_LENGTH):continue
 		if g.selected==g.D.TEXAS and i>0 and distance>(g.texas.STORM_RADIUS if i==1 else g.texas.RAIN_RADIUS):continue
 		if g.selected==g.D.YU and i==1 and distance>g.sui.FEAST:continue
@@ -54,9 +56,8 @@ func frame(n):
 func dummy(id,depth,count):
 	prepare(id,depth,2134)
 	g.enemies.clear()
-	# Sample contact damage at the end of a thrust. A separate boundary
-	# test in sui.gd verifies that longer distances really miss.
-	var distance=g.D.BODY if id in [g.D.SHU,g.D.YU] else 94.0
+	# Place targets at the end of a thrust or under Penance's hammer.
+	var distance=g.D.BODY if id in [g.D.SHU,g.D.YU,g.D.PENANCE] else 94.0
 	for n in count:
 		g.spawn(g.player+Vector2.RIGHT.rotated((n-(count-1)*0.5)*0.58)*distance,1)
 		var e=g.enemies.back()
@@ -84,12 +85,16 @@ func arena(id,depth,seed_value,boss=false):
 				break
 		g.boss_intro=0.0
 		g.hurt_time=0.0
-	var ranged=id in [0,2,g.D.EXUSIAI,g.D.SWIRE,g.D.DUSK,g.D.LING,g.D.WANG]
+	var ranged=id in [0,2,g.D.EXUSIAI,g.D.SWIRE,g.D.DUSK,g.D.LING,g.D.WANG,
+		g.D.LAPPLAND,g.D.VIGIL,g.D.SUZURAN,g.D.ANGELINA]
 	var reach=236.0 if ranged else (121.0 if id==g.D.LIN else 88.0)
 	if id in [g.D.SHU,g.D.YU]:reach=g.D.BODY-5.0
+	if id==g.D.PENANCE:reach=g.D.BODY
 	if id in [g.D.NIAN,g.D.HOSHIGUMA]:reach=72.0
-	for n in 60*45:
-		if g.room.cleared or g.state!="play":break
+	if id==g.D.SUZURAN:reach=183.0
+	if id==g.D.BELLONE:reach=75.0
+	var n=0
+	while not g.room.cleared and g.state=="play" and g.hp>0:
 		var target=g.nearest(g.player)
 		if target==null:break
 		var offset=target.p-g.player
@@ -98,12 +103,13 @@ func arena(id,depth,seed_value,boss=false):
 		g.touch.move=(aim*clampf((offset.length()-reach)/45,-1,1)+drift*0.6).limit_length()
 		# No dash, no relics. All subjects circle the nearest target and hold J.
 		frame(n)
+		n+=1
 	var cleared=g.room.cleared and g.hp>0
 	if boss and seed_value==seeds[0]:
 		var hp_left=0.0
 		for e in g.enemies:hp_left+=e.hp/e.max
 		print("  %s B%d: %.1fs / enemy %.1f%% / vitals %d"%[g.hero[4],depth,g.run_time,100*hp_left,g.hp+g.armor])
-	return [int(cleared),g.run_time if cleared else 45.0,float(maxi(0,g.hp)+g.armor)/(g.max_hp+g.max_armor) if cleared else 0.0]
+	return [int(cleared),g.run_time,float(maxi(0,g.hp)+g.armor)/(g.max_hp+g.max_armor) if cleared else 0.0]
 
 func run():
 	if OS.get_cmdline_user_args().has("--holdout"):
@@ -115,7 +121,7 @@ func run():
 	g.set_physics_process(false)
 	g.checkpoint.path=""
 	g.muted=true
-	print("id | single DPS | three DPS | cleared | mean time (45s cap) | HP+armor left | by floor | first two bosses / 6")
+	print("id | single DPS | three DPS | cleared | mean fight time | HP+armor left | by floor | first two bosses / 6")
 	for id in g.D.HEROES.size():
 		var single=0.0
 		var pack=0.0

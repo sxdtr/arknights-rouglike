@@ -34,21 +34,28 @@ func dummy(offset):
 func roster_stats():
 	# Lock the balance sheet separately from damage and multiplier checks.
 	var profiles=[
-		["amiya",5,7,28,0.24,1.30],
-		["chen",5,5,27,0.33,0.75],
+		["amiya",4,5,28,0.24,1.30],
+		["chen",6,7,27,0.33,1.00],
 		["kaltsit",5,7,22,0.30,1.15],
-		["texas",4,4,26,0.31,0.70],
+		["texas",5,6,26,0.31,0.95],
 		["exusiai",4,5,23,0.29,1.05],
-		["hoshiguma",5,5,30,0.46,0.70],
-		["swire",5,7,44,0.24,1.35],
-		["lin",5,8,53,0.40,1.30],
-		["nian",5,6,34,0.45,0.70],
+		["hoshiguma",7,8,30,0.46,1.05],
+		["swire",5,5,44,0.24,1.35],
+		["lin",4,6,53,0.40,1.30],
+		["nian",7,7,34,0.45,1.00],
 		["dusk",4,5,45,0.55,1.30],
 		["ling",5,6,29,0.35,1.20],
-		["chongyue",4,5,24,0.24,0.85],
+		["chongyue",5,6,24,0.24,1.00],
 		["shu",7,6,50,0.30,1.30],
 		["yu",5,7,44,0.36,1.30],
-		["wang",3,4,37,0.30,1.10]
+		["wang",3,4,37,0.30,1.10],
+		["lappland",4,6,35,0.30,1.30],
+		["vulpisfoglia",5,5,38,0.26,0.90],
+		["penance",5,6,54,0.43,1.20],
+		["vigil",4,5,30,0.28,1.25],
+		["bellone",4,5,33,0.21,0.90],
+		["suzuran",4,5,40,0.26,1.30],
+		["angelina",4,5,40,0.28,1.30]
 	]
 	verify(profiles.size()==g.D.HEROES.size() and profiles.size()==g.D.ARMOR.size() and profiles.size()==g.D.HIT_GRACE.size(),"one profile per operator")
 	for i in profiles.size():
@@ -172,11 +179,11 @@ func chen():
 	var e=dummy(Vector2.RIGHT*85)
 	var before=e.hp
 	g.cast(0)
-	verify(before-e.hp==power*2 and g.skill_cd[0]==10 and e.stun==3,"sheath ready without attacks, double damage and stun")
+	verify(before-e.hp==power*2 and g.skill_cd[0]==10 and e.stun==2,"sheath ready without attacks, double damage and stun")
 	g.cast(0)
 	verify(before-e.hp==power*2 and g.skill_cd[0]==10,"no second use during cooldown")
 	var start=e.p
-	g.foes_tick(2.99)
+	g.foes_tick(1.99)
 	verify(e.p==start and g.bullets.is_empty() and e.stun>0,"stun blocks movement and fire")
 	g.foes_tick(0.02)
 	verify(e.stun==0,"stun expiry")
@@ -188,9 +195,9 @@ func chen():
 	g.projectile(g.player+Vector2(66,0),Vector2.RIGHT,50,1,true,g.MINT)
 	g.cast(1)
 	verify(inside.max-inside.hp==power*(3+3) and side.hp==10000 and far.hp==10000,"blade rectangular damage, 300% physical and 300% Arts")
-	verify(inside.stun==3.0 and e.stun==3.0 and side.stun==0.0 and far.stun==0.0,"blade stuns hit enemies for three seconds")
+	verify(inside.stun==2.0 and e.stun==2.0 and side.stun==0.0 and far.stun==0.0,"blade stuns hit enemies for two seconds")
 	verify(g.bullets.size()==3 and g.bullets.back().ally and g.skill_cd[1]==20,"blade selective clear")
-	g.foes_tick(3.01)
+	g.foes_tick(2.01)
 	verify(inside.stun==0.0 and e.stun==0.0,"blade stun expiry")
 	before=e.hp
 	g.cast(2)
@@ -199,7 +206,7 @@ func chen():
 		verify(is_equal_approx(before-e.hp,power*1.5*(i+1)) and e.stun==0,"150% physical and no stun on cut "+str(i+1))
 	g.special_tick(0.095)
 	verify(is_equal_approx(before-e.hp,power*(9*1.5+2+2)) and g.ult_count==0 and g.skill_cd[2]==30,"ten cuts including 200% physical and 200% Arts finisher")
-	verify(e.stun==3.0 and inside.stun==0.0,"only the finisher target is stunned for three seconds")
+	verify(e.stun==2.0 and inside.stun==0.0,"only the finisher target is stunned for two seconds")
 	verify(g.skill_cd==[10.0,20.0,30.0],"three independent Chen cooldowns")
 
 	reset(1)
@@ -208,18 +215,18 @@ func chen():
 	e.resistance=2.0
 	before=e.hp
 	g.cast(1)
-	verify(is_equal_approx(before-e.hp,(power*3.0-10)+power*3.0/2.0) and e.stun==3.0,"blade checks physical defense and Arts resistance separately")
-	g.foes_tick(3.01)
+	verify(is_equal_approx(before-e.hp,(power*3.0-10)+power*3.0/2.0) and e.stun==2.0,"blade checks physical defense and Arts resistance separately")
+	g.foes_tick(2.01)
 	before=e.hp
 	g.cast(2)
 	for i in 9:g.special_tick(0.095)
 	verify(is_equal_approx(before-e.hp,9*(power*1.5-10)) and e.stun==0,"first nine cuts are physical only")
 	before=e.hp
 	g.special_tick(0.095)
-	verify(is_equal_approx(before-e.hp,(power*2.0-10)+power*2.0/2.0) and e.stun==3.0,"split finisher damage and stun")
+	verify(is_equal_approx(before-e.hp,(power*2.0-10)+power*2.0/2.0) and e.stun==2.0,"split finisher damage and stun")
 	start=e.p
-	g.foes_tick(2.99)
-	verify(e.p==start and e.stun>0,"finisher holds target for three seconds")
+	g.foes_tick(1.99)
+	verify(e.p==start and e.stun>0,"finisher holds target for two seconds")
 	g.foes_tick(0.01)
 	verify(e.stun==0,"finisher stun expires")
 
@@ -242,7 +249,7 @@ func chen():
 	g._physics_process(1.0/60)
 	verify(g.skill_cd[0]==0,"ready at 10 seconds")
 	g.cast(0)
-	verify(before-e.hp==power*2 and e.stun==3 and g.skill_cd[0]==10,"recast when timer expires")
+	verify(before-e.hp==power*2 and e.stun==2 and g.skill_cd[0]==10,"recast when timer expires")
 	reset(1)
 	dummy(Vector2.RIGHT*80)
 	var fan_id=g.D.find_item("老蒲扇")
@@ -826,6 +833,9 @@ func relics_catalog_and_specials():
 	g.give(g.D.find_item("折戟-破釜沉舟"))
 	g.give(g.D.find_item("酒神的印记（重铸）"))
 	g.give(g.D.find_item("诸王的冠冕"))
+	verify(g.max_armor==1 and g.armor==1,"Texas retains one of six armor after -5")
+	g.give(g.D.find_item("铁卫-推进"))
+	g.give(g.D.find_item("鬼血"))
 	verify(g.max_armor==0 and g.armor==0 and g.attack_power()>45.0,"stacking -armor_cap relics clamps max_armor safely at 0 while boosting offense")
 
 	reset(1)
@@ -851,11 +861,267 @@ func relics_catalog_and_specials():
 	g.give(g.D.find_item("Logos的骨笔"))
 	verify(is_equal_approx(g.damage_to(dummy_foe,100.0,g.Damage.ARTS),base_arts*1.27) and is_equal_approx(g.damage_to(dummy_foe,100.0,g.Damage.PHYSICAL),base_phys*0.86),"Logos的骨笔 boosts Arts damage while penalizing Physical damage")
 
+func hammer_contact():
+	var D=g.D
+	for dir in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		reset(D.PENANCE)
+		var spot=dir*D.BODY
+		var center=dummy(spot)
+		var tangent=dummy(spot+dir.orthogonal()*(D.BODY*0.5+center.r))
+		var beyond=dummy(spot-dir.orthogonal()*(D.BODY*0.5+center.r+1))
+		var outside=dummy(spot+dir*(D.BODY*0.5+center.r+1))
+		g.projectile(g.player+spot,-dir,100,8,false,g.RED)
+		g.projectile(g.player+spot+dir*33,-dir,100,8,false,g.RED)
+		g.projectile(g.player+spot,dir,100,8,true,g.GOLD)
+		var spared=g.bullets.slice(1)
+		g.attack()
+		g.motion.tick(0.05)
+		g.tick_status(0.05)
+		verify(center.hp==center.max and g.bullets.size()==3,"hammer wind-up")
+		g.motion.tick(0.04)
+		g.tick_status(0.04)
+		g.tick_status(0.05)
+		verify(center.hp==center.max-power and tangent.hp==tangent.max-power,"hammer hits disk once")
+		verify(beyond.hp==beyond.max and outside.hp==outside.max,"no residual hammer sector")
+		verify(g.bullets==spared and g.motion.guard_arc==null,"hammer only clears hostile bullets in disk")
+		var slams=g.fx.filter(func(f):return f.kind=="sir_slam")
+		verify(slams.size()==1 and slams[0].p==g.player+spot and slams[0].size==D.BODY*0.5,"hammer FX matches disk")
+	reset(D.PENANCE)
+	var foe=dummy(Vector2.RIGHT*D.BODY)
+	g.attack()
+	g.player_stun=0.5
+	g.motion.tick(0.1)
+	g.tick_status(0.1)
+	g.tick_status(0.5)
+	verify(foe.hp==foe.max,"interrupted wind-up cannot fire later")
+
+func heavy_throws():
+	var D=g.D
+	for id in [D.CHEN,D.TEXAS,D.HOSHIGUMA,D.NIAN,D.SHU,D.YU,D.VULPISFOGLIA,D.PENANCE,D.BELLONE]:
+		reset(id)
+		dummy(Vector2(68,0))
+		for style in ["arrow","javelin"]:
+			g.projectile(g.player+Vector2(50,0),Vector2.LEFT,670,10,false,g.RED,8)
+			g.bullets.back().style=style
+		g.attack()
+		if id==D.PENANCE:
+			g.motion.tick(0.1)
+			g.tick_status(0.1)
+		verify(g.bullets.size()==1 and g.bullets[0].style=="javelin","only light shot cleared "+str(id))
+		g.hazards_tick(0.02)
+		verify(g.bullets.size()==1 and g.bullets[0].p.x<g.player.x+50,"spear crosses moving parry "+str(id))
+		g.hazards_tick(0.05)
+		var struck=g.sui.progress==2 if id==D.NIAN else g.player_stun>0
+		verify(g.bullets.is_empty() and struck,"spear still hits "+str(id))
+	reset(D.VIGIL)
+	g.cast(0)
+	g.sui.wolf.p=g.player+Vector2(70,0)
+	var health=g.sui.wolf.hp
+	g.projectile(g.player+Vector2(110,0),Vector2.LEFT,670,10,false,g.RED,8)
+	g.bullets.back().style="javelin"
+	g.hazards_tick(0.1)
+	verify(g.bullets.size()==1 and g.sui.wolf.hp==health,"wolf cannot swallow a heavy throw")
+	for pair in [[D.CHEN,1],[D.HOSHIGUMA,2],[D.NIAN,2],[D.PENANCE,0],[D.PENANCE,2],[D.VULPISFOGLIA,0],[D.BELLONE,0]]:
+		reset(pair[0])
+		dummy(Vector2(70,0))
+		g.projectile(g.player+Vector2(50,0),Vector2.LEFT,670,10,false,g.RED,8)
+		g.bullets.back().style="javelin"
+		g.cast(pair[1])
+		if pair[1]==2:g.attack()
+		g.motion.tick(0.12)
+		g.tick_status(0.12)
+		verify(g.bullets.size()==1 and g.bullets[0].style=="javelin","skill cannot delete heavy throw "+str(pair))
+
+func siracusa():
+	var D=g.D
+	for id in [D.VULPISFOGLIA,D.PENANCE,D.BELLONE]:
+		reset(id)
+		var front=dummy(Vector2(65,0))
+		var back=dummy(Vector2(-70,0))
+		for side in [-1,1]:g.projectile(g.player+Vector2(side*56,0),Vector2.LEFT,100,8,false,g.RED)
+		g.attack()
+		if id==D.PENANCE:
+			g.motion.tick(0.09)
+			g.tick_status(0.09)
+		verify(front.hp<front.max and back.hp==back.max,"front strike "+str(id))
+		verify(g.bullets.size()==1 and g.bullets[0].p.x<g.player.x,"front bullets only "+str(id))
+	reset(D.LAPPLAND)
+	var a=dummy(Vector2(110,0))
+	for i in 8:
+		var before=a.hp
+		g.attack()
+		g.hazards_tick(0.18)
+		verify(is_equal_approx(before-a.hp,power*(1.0+0.06*mini(i,5))),"chain cap on actual projectile")
+	var b=dummy(Vector2(-70,0))
+	g.attack()
+	g.hazards_tick(0.12)
+	verify(b.hp==b.max-power,"new target resets chain")
+	for zone in [1,3]:
+		reset(D.LAPPLAND)
+		g.zone=zone
+		var slug=dummy(Vector2.RIGHT*120)
+		slug.skin=4
+		slug.hp=1
+		g.cast(0)
+		verify(g.sui.wolves.size()==1 and g.attack_power()>power,"extra wolf")
+		g.tick_status(0.05)
+		verify(slug.hp<=0 and slug.silence>0 and g.warnings.is_empty(),"lethal silence before fuse "+str(zone))
+	reset(D.LAPPLAND)
+	a=dummy(Vector2(92,0))
+	b=dummy(Vector2(230,0))
+	g.cast(1)
+	g.tick_status(0.15)
+	verify(g.sui.wolves.size()==3 and a.hp<a.max and b.hp<b.max,"split pack fire")
+	a.hp=0
+	g.tick_status(0.42)
+	verify(g.sui.wolves.all(func(w):return is_same(w.target,b)) and b.slow>0,"retarget dead foe and slow")
+	g.cast(2)
+	for i in 35:g.tick_status(1.0/60)
+	verify(g.sui.wolves.size()==4 and b.get("fear",0)>0,"hunt makes contact")
+	var far=dummy(Vector2(-300,0))
+	var hp=b.hp
+	g.tick_status(0.42)
+	verify(b.hp<hp and far.hp==far.max,"damage confined to wolf auras")
+	g.tick_status(9.0)
+	verify(g.sui.wolves.is_empty() and g.fx.any(func(f):return f.kind=="sir_return"),"pack recalls on expiration")
+
+	reset(D.VULPISFOGLIA)
+	a=dummy(Vector2(80,0))
+	b=dummy(Vector2(-120,0))
+	far=dummy(Vector2(166,166))
+	g.armor-=1
+	g.cast(0)
+	verify(is_equal_approx(a.max-a.hp,power*4.1) and g.armor==g.max_armor,"rapier dual damage and armor")
+	a.slow=0.7
+	g.cast(1)
+	verify(a.stun==2.0 and b.slow==3 and b.stun==0 and far.hp==far.max,"falling blades circle and control conversion")
+	g.cast(2)
+	verify(is_equal_approx(g.attack_rate(),2.5),"fox starts at high speed")
+	g.tick_status(4.5)
+	a.hp=1
+	g.attack()
+	verify(a.hp<=0 and not g.shield and is_equal_approx(g.attack_rate(),1.75),"fox delayed reward and decay")
+	g.tick_status(4.5)
+	verify(g.shield and g.attack_rate()==1.0,"fox shield on expiration")
+
+	reset(D.PENANCE)
+	a=dummy(Vector2(83,0))
+	g.cast(0)
+	verify(is_equal_approx(a.max-a.hp,power*4.8) and a.stun>0,"hammer verdict")
+	g.cast(1)
+	hp=a.hp
+	g.attack()
+	verify(g.attack_blocked() and a.hp==hp,"penance stops attacking")
+	far=dummy(Vector2(150,150))
+	g.tick_status(5)
+	verify(is_equal_approx(hp-a.hp,5*2.6*power) and far.hp==far.max and not g.attack_blocked(),"five circular thorn pulses")
+	b=dummy(Vector2(-115,0))
+	g.armor-=3
+	g.armor_wait=g.ARMOR_STEP
+	g.cast(2)
+	g.projectile(b.p,Vector2.RIGHT,140,3,false,g.RED)
+	g.attack()
+	g.motion.tick(0.10)
+	g.tick_status(0.10)
+	verify(g.shield and g.armor==g.max_armor-1 and g.attack_rate()<1 and g.bullets.is_empty(),"hammer raises shield and clears behind")
+	verify(is_equal_approx(b.max-b.hp,3.1*power) and b.push.length()>200,"enlarged shockwave")
+
+	reset(D.VIGIL)
+	g.rstats.summon=0.5
+	g.cast(0)
+	var w=g.sui.wolf
+	verify(w.hp==150 and w.life==18.0,"wolf receives relics")
+	g.projectile(w.p+Vector2(65,0),Vector2.LEFT,800,7,false,g.RED)
+	g.hazards_tick(0.15)
+	verify(g.bullets.is_empty() and w.hp==143 and g.armor==g.max_armor,"wolf intercepts a fast shot")
+	g.tick_status(12.1)
+	g.cast(0)
+	verify(w.hp==150 and w.rush==6 and w.life==18,"existing wolf refreshed")
+	reset(D.VIGIL)
+	a=dummy(Vector2(240,0))
+	b=dummy(Vector2(246,49))
+	far=dummy(Vector2(310,124))
+	g.cast(1)
+	verify(not g.sui.wolf.is_empty() and a.hp==a.max-3*power and b.hp==a.hp and far.hp==far.max,"summon on pounce, radial bite")
+	verify(g.bullets.size()==1 and is_equal_approx(g.bullets[0].power,2.2*power),"pounce gunshot")
+	g.bullets.clear()
+	g.cast(2)
+	g.attack()
+	verify(g.bullets.size()==1,"burst is staggered")
+	hp=a.hp
+	g.tick_status(0.14)
+	verify(g.bullets.size()==3 and g.bullets.all(func(shot):return shot.extra>0),"three enchanted rounds")
+	verify(is_equal_approx(hp-a.hp,1.65*power),"enchanted wolf bite")
+	g.bullets.clear()
+	g.attack()
+	g.end_sequence()
+	g.tick_status(0.15)
+	verify(g.bullets.size()==1,"interrupt clears pending rounds")
+	g.tick_status(18)
+	verify(g.sui.wolf.is_empty(),"wolf expires")
+
+	reset(D.BELLONE)
+	a=dummy(Vector2(85,0))
+	a.defense=20
+	g.cast(0)
+	verify(a.fracture==3 and is_equal_approx(g.damage_to(a,100,g.Damage.PHYSICAL),89),"break defense by 45 percent")
+	g.foes_tick(5.1)
+	verify(a.fracture==0,"armor recovers")
+	reset(D.BELLONE)
+	a=dummy(Vector2(110,0))
+	b=dummy(Vector2(120,50))
+	g.cast(1)
+	for i in 3:g.attack()
+	verify(a.fracture==3 and b.slow>0 and g.attack_rate()>1,"stacking on multiple targets")
+	a.hp=a.max*0.49
+	hp=a.hp
+	g.cast(2)
+	g.attack()
+	verify(is_equal_approx(hp-a.hp,power*1.8*1.5),"execute below half")
+
+	for id in [D.SUZURAN,D.ANGELINA]:
+		reset(id)
+		a=dummy(Vector2(90,0))
+		g.attack()
+		g.hazards_tick(0.15)
+		verify(a.slow>0 and a.hp==a.max-power,"basic Arts slow "+str(id))
+		g.cast(0)
+		verify(g.attack_rate()>1 and g.attack_power()>power,"support buff "+str(id))
+		for j in 5:dummy(Vector2(120,0).rotated((j+1)*1.05))
+		g.cast(1 if id==D.SUZURAN else 2)
+		g.attack()
+		var expected=3 if id==D.SUZURAN else 5
+		var targets=[]
+		for shot in g.bullets:
+			verify(not targets.has(shot.focus) and shot.slow_time>0,"distinct slow targets")
+			targets.append(shot.focus)
+		verify(targets.size()==expected,"target count "+str(id))
+		if id==D.ANGELINA:
+			g.hazards_tick(0.18)
+			verify(a.push.length()>0,"gravity pushes on impact")
+			g.cast(1)
+			hp=a.hp
+			g.attack()
+			verify(g.attack_rate()>=4 and g.buffs[2]==0 and a.hp<hp and a.slow>=0.55,"particle focus and mode switch")
+		else:
+			far=dummy(Vector2(190,190))
+			g.hp-=2
+			g.armor=0
+			g.armor_wait=60
+			g.cast(2)
+			verify(is_equal_approx(g.damage_to(a,100,g.Damage.ARTS),130) and far.get("foxfire",0)==0,"vulnerable inside disk only")
+			hp=a.hp
+			g.tick_status(5.0)
+			verify(g.hp==g.max_hp-1 and g.armor==2 and hp>a.hp and far.hp==far.max,"foxfire healing and armor cadence")
+
 func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=950
 	roster_stats()
+	hammer_contact()
+	heavy_throws()
+	siracusa()
 	defense()
 	amiya()
 	spirit_burst()

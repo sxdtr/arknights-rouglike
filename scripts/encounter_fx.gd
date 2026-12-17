@@ -57,14 +57,15 @@ static func shard(g,b):
 	g.diamond(p,3.7,Color("fff9d9"),true)
 
 static func boss_bar(g):
-	if g.enemies.is_empty():return
+	var leaders=g.enemies.filter(func(e):return e.boss>=0) if g.cc.active else g.enemies
+	if leaders.is_empty():return
 	var elapsed=g.BOSS_INTRO_TIME-g.boss_intro
 	var t=smoothstep(0.58,g.BOSS_INTRO_TIME,elapsed)
 	var show=1.0-t
 	var cy=roundf(lerpf(360,97,t))
 	var span=roundf(lerpf(826,536,t))
 	var half=roundf(lerpf(48,22,t))
-	var width=span/g.enemies.size()
+	var width=span/leaders.size()
 	var px=roundi(lerpf(36,18,t))
 	var pad=roundf(lerpf(22,9,t))
 	if show>0:
@@ -75,8 +76,8 @@ static func boss_bar(g):
 		for side in [-1,1]:
 			g.diamond(Vector2(640+side*62,tag_y),5,Color(CRIMSON,show),true)
 			g.rect(640+(76 if side>0 else -212),tag_y-1,136,2,Color(CRIMSON,show*0.8))
-	for i in g.enemies.size():
-		var e=g.enemies[i]
+	for i in leaders.size():
+		var e=leaders[i]
 		var x=640-span/2+width*i
 		var name=g.D.BOSSES[e.boss]+("  ◆  "+g.D.PHASES[e.boss] if e.second else "")
 		var y=cy+half-roundf(half*0.32)

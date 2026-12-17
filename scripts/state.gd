@@ -15,6 +15,8 @@ const SCREEN = Rect2(0,0,1280,720)
 const Touch=preload("res://scripts/touch_controls.gd")
 var touch=Touch.new()
 var checkpoint = preload("res://scripts/checkpoint.gd").new()
+var cc=preload("res://scripts/cc_data.gd").new()
+var difficulty=preload("res://scripts/difficulty.gd").new()
 var rng = RandomNumberGenerator.new()
 var pics = {}
 var sounds = {}
@@ -38,7 +40,14 @@ var portraits = {
 	"chongyue":preload("res://art/portraits/chongyue.png"),
 	"shu":preload("res://art/portraits/shu.png"),
 	"yu":preload("res://art/portraits/yu.png"),
-	"wang":preload("res://art/portraits/wang.png")
+	"wang":preload("res://art/portraits/wang.png"),
+	"lappland":preload("res://art/portraits/lappland.png"),
+	"vulpisfoglia":preload("res://art/portraits/vulpisfoglia.png"),
+	"penance":preload("res://art/portraits/penance.png"),
+	"vigil":preload("res://art/portraits/vigil.png"),
+	"bellone":preload("res://art/portraits/bellone.png"),
+	"suzuran":preload("res://art/portraits/suzuran.png"),
+	"angelina":preload("res://art/portraits/angelina.png")
 }
 var master_level=10.0
 var music_level=8.0
@@ -173,7 +182,7 @@ func _ready():
 func sync_music():
 	match state:
 		"title","help":music.switch_to("title")
-		"select","profile","deck":music.switch_to("selection")
+		"select","profile","deck","terminal","cc_theme","cc_tree","cc_result":music.switch_to("selection")
 		"play","reward","win","lost":
 			var boss = state=="play" and room.get("kind","")=="boss" and not room.get("cleared",true)
 			music.switch_to("theme_%d_%s" % [zone+1,"boss" if boss else "field"])
@@ -247,8 +256,8 @@ func rebuild_relics():
 		if eff.get("frost_immune",0)>0:rstats.frost_immune = true
 		if eff.get("fire_blast_ward",0)>0:rstats.fire_blast_ward = true
 	rstats.discount = clampf(rstats.discount, -0.60, 0.50)
-	max_hp = maxi(1, D.HEROES[selected][6] + int(stats[2]))
-	max_armor = maxi(0, D.ARMOR[selected] + int(rstats.armor_cap))
+	max_hp = maxi(1, D.HEROES[selected][6] + int(stats[2]) - difficulty.cap_loss())
+	max_armor = maxi(0, D.ARMOR[selected] + int(rstats.armor_cap) - difficulty.cap_loss())
 	hp = clampi(hp, 1 if hp > 0 else 0, max_hp)
 	armor = clampi(armor, 0, max_armor)
 
@@ -280,7 +289,7 @@ func give(id):
 		regen(int(eff["heal"]))
 	elif max_hp > before_max_hp:
 		regen(max_hp - before_max_hp)
-	if max_armor > before_max_armor:
+	if max_armor > before_max_armor and can_restore_armor():
 		armor = mini(max_armor, armor + (max_armor - before_max_armor))
 	if eff.has("heal_pct"):
 		var lost = max_hp - hp
@@ -359,15 +368,21 @@ func speed_scale() -> float:
 	return maxf(0.40, 1.0 + stats[3])
 
 func haste_scale() -> float:
-	return maxf(0.35, 1.0 + stats[4])
+	# Timers divide by this value. A 15% longer cooldown is not -15% haste.
+	var duration=1.0+cc.mods.get("cooldown",0.0) if cc.active else difficulty.cooldown()
+	return maxf(0.35, 1.0 + stats[4])/duration
 
 func armor_relic_scale() -> float:
 	return maxf(0.30, 1.0 + stats[5])
+
+func can_restore_armor() -> bool:
+	return not (cc.active and cc.mods.has("armor_lock"))
 
 func thorns_regen_bonus() -> float:
 	return 0.10 if selected==D.HOSHIGUMA and buffs[1]>0 else 0.0
 
 func armor_regen_scale() -> float:
+	if not can_restore_armor():return 0.0
 	return armor_relic_scale()*(1.0+thorns_regen_bonus())
 
 func skill_dmg_scale() -> float:

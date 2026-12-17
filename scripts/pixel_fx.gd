@@ -220,6 +220,73 @@ static func strike_ground(g,e,k):
 		g.rect(pt.x,pt.y,7,6,Color("3e2e35",k))
 		g.rect(pt.x,pt.y,7,2,Color(SUN,k))
 
+# A travelling blade, with a sharp leading point and a tapering wake. Draw
+# separate bands on the same curve so the bright edge survives at 1x zoom.
+static func crescent(g,p,r,angle,span,depth,outer,inner,c):
+	var strip=PackedVector2Array()
+	var back=PackedVector2Array()
+	for i in 25:
+		var u=i/24.0
+		var v=Vector2.from_angle(angle+span*u)
+		var edge=r*(0.84+0.16*u+0.11*sin(PI*u))
+		var width=depth*sin(PI*u)*(0.42+1.15*u)
+		strip.append(p+v*(edge-outer*width))
+		if i>0 and i<24:back.append(p+v*(edge-inner*width))
+	back.reverse()
+	strip.append_array(back)
+	g.draw_colored_polygon(strip,c)
+
+static func cleave(g,e,k,shadow,base,light,depth):
+	var t=1.0-k
+	var tip=0.15+0.85*smoothstep(0.0,0.51,t)
+	var tail=0.88*smoothstep(0.32,1.0,t)
+	var sweep=e.face*e.half_angle*2
+	var angle=e.angle+sweep*(tail-0.5)
+	var span=sweep*(tip-tail)
+	var alpha=smoothstep(0.0,0.44,k)
+	var p=e.p+Vector2.UP*7
+	var r=e.size
+	var width=depth*(1.18 if e.get("strong",false) else 1.0)*minf(1,absf(span)*1.7)
+	crescent(g,p,r,angle,span,width,-0.06,1.36,Color(shadow,0.76*alpha))
+	crescent(g,p,r,angle,span,width,0,1.0,Color(base,0.94*alpha))
+	crescent(g,p,r,angle,span,width,0.04,0.59,Color(light,alpha))
+	crescent(g,p,r,angle,span,width,0.10,0.30,Color(Color.WHITE,alpha))
+	crescent(g,p,r+6,angle+span*0.16,span*0.74,3,0,1,Color(light,alpha*0.88))
+	crescent(g,p,r-width*0.58,angle-span*0.08,span*0.59,3,0,1,Color(light,alpha*0.78))
+	var head=p+Vector2.from_angle(angle+span)*r
+	g.glow(head,26,light,0.48*alpha)
+	spark(g,head,5,Color(light,alpha))
+	var hot=e.kind=="bash"
+	if hot:
+		# Sparks scatter off the heavy rim instead of following the whole arc.
+		for i in 5:
+			var v=Vector2.from_angle(e.angle+e.face*(0.38+i*0.38))
+			var origin=head+v*9*t
+			var end=origin+v*(8+i%3*6)*alpha
+			g.draw_line(origin.round(),end.round(),Color(EMBER,alpha),3)
+			g.draw_line(origin.round(),origin.lerp(end,0.78).round(),Color(SUN,alpha),1)
+	elif g.selected==g.D.VULPISFOGLIA:
+		# Forked silver discharge just inside the rapier's cutting edge.
+		var bolt=PackedVector2Array()
+		for i in 13:
+			var ray=Vector2.from_angle(angle+span*(0.18+i*0.059))
+			var gap=width*(0.68+0.41*sin(i*2.6+floor(t*10)))
+			bolt.append((p+ray*(r-9-gap)).round())
+		g.draw_polyline(bolt,Color(base,alpha*0.72),3)
+		g.draw_polyline(bolt,Color(Color.WHITE,alpha),1)
+	elif g.selected==g.D.BELLONE:
+		crescent(g,p,r-18,angle+span*0.30,span*0.74,6,0,1,Color(base,alpha*0.86))
+	for j in 10:
+		var u=(j+0.3)/10.0
+		var a=angle+span*u
+		var normal=Vector2.from_angle(a)
+		var pos=p+normal*(r-6+((j*13)%19)*t*1.6)
+		var dir=Vector2.from_angle(a+e.face*(1.03+0.22*(j%3)))
+		var length=(8+j%4*3)*alpha
+		var col=Color(EMBER if hot else base,alpha)
+		g.draw_line(pos.round(),(pos+dir*length).round(),col,3)
+		g.draw_line(pos.round(),(pos+dir*length*0.72).round(),Color(SUN if hot else Color.WHITE,alpha),1)
+
 static func blade(g,e,k):
 	var lane=e.kind=="lane"
 	var last=e.kind=="finisher"

@@ -151,6 +151,62 @@ func legacy(g):
 	g.checkpoint.open(slot)
 	check(g.checkpoint.data.get("version")==2 and g.checkpoint.data.get("depth")==18,"save new version on next floor")
 
+func siracusa_saves(g):
+	for id in range(15,22):
+		for skill in 3:
+			g.start_run(id)
+			g.cast(skill)
+			if id==g.D.VIGIL and skill==2:
+				g.cast(0)
+				g.sui.wolf.hp=43
+			if id==g.D.VULPISFOGLIA and skill==2:g.strike(g.enemies[0],10000)
+			g.tick_status(0.375)
+			var buffs=g.buffs.duplicate()
+			var cooldowns=g.skill_cd.duplicate()
+			var role=g.sui.snapshot()
+			g.depth=4
+			g.next_floor()
+			var layout=g.plan.duplicate(true)
+			g.checkpoint.open(slot)
+			var tag=str([id,skill])
+			check(not g.checkpoint.failed and g.checkpoint.data.has("siracusa"),"separate siracusa state "+tag)
+			if g.checkpoint.failed:continue
+			var bad=g.checkpoint.data.duplicate(true)
+			bad.buffs[skill]=INF
+			check(not g.checkpoint.valid(bad),"reject invalid timers "+tag)
+			bad.buffs[skill]=10000.0
+			check(not g.checkpoint.valid(bad),"reject impossible durations "+tag)
+			if id==g.D.LAPPLAND:
+				bad=g.checkpoint.data.duplicate(true)
+				bad.siracusa.clocks.clear()
+				check(not g.checkpoint.valid(bad),"missing active wolves")
+			if id==g.D.VIGIL:
+				bad=g.checkpoint.data.duplicate(true)
+				bad.siracusa.wolf.life=-1.5
+				check(not g.checkpoint.valid(bad),"negative wolf timer")
+				bad=g.checkpoint.data.duplicate(true)
+				bad.siracusa.wolf.hp=0.25
+				check(not g.checkpoint.valid(bad),"fractional wolf hp")
+			if id in [g.D.LAPPLAND,g.D.ANGELINA,g.D.PENANCE] and skill>0:
+				bad=g.checkpoint.data.duplicate(true)
+				bad.buffs[3-skill]=1.5
+				check(not g.checkpoint.valid(bad),"conflicting skill modes "+tag)
+			g.sui=null
+			g.buffs.fill(0.0)
+			g.continue_run()
+			check(g.selected==id and g.depth==4 and g.plan==layout,"same operator and layout "+tag)
+			check(g.buffs==buffs and g.skill_cd==cooldowns and g.sui.snapshot()==role,"exact counters after restore "+tag)
+			g.enemies.clear()
+			g.tick_status(0.125)
+			check(g.buffs[skill]==maxf(0,buffs[skill]-0.125),"clock continues "+tag)
+			if id==g.D.VULPISFOGLIA and skill==2:
+				g.tick_status(g.buffs[2])
+				check(g.shield,"pending fox shield survives next floor")
+			if id==g.D.VIGIL and skill==2:
+				check(g.sui.wolf.hp==43 and g.sui.wolf.rush==5.5 and g.sui.wolf.life==17.5,"saved wolf is not refreshed")
+			if id==g.D.LAPPLAND:
+				check(g.sui.wolves.all(func(w):return w.target==null and w.p.distance_to(g.player)<65),"no stale target in next room")
+
 func test():
 	var g=instance()
 	g.title_action(1)
@@ -208,15 +264,18 @@ func test():
 		g.deploy()
 		g.deck_pos=g.DOOR
 		press(g,KEY_E)
+		check(g.state=="terminal" and not g.replace_prompt,"gate is safe with a save")
+		press(g,KEY_ENTER)
 		check(g.replace_prompt and g.checkpoint.data.depth==9,"overwrite warning")
 		press(g,KEY_ESCAPE)
 		check(not g.replace_prompt and g.checkpoint.data.depth==9,"cancel")
-		press(g,KEY_E)
+		press(g,KEY_ENTER)
 		press(g,KEY_ENTER)
 		check(g.state=="play" and g.checkpoint.data.depth==1,"confirmed replacement")
 		g.hp=0
 		g._physics_process(0.01)
 		check(not FileAccess.file_exists(slot) and g.checkpoint.data.is_empty(),"death")
+	siracusa_saves(g)
 	for i in g.D.HEROES.size():
 		g.start_run(i)
 		for d in range(1,19):

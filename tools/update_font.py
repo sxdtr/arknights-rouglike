@@ -10,9 +10,10 @@ parser.add_argument("source", type=Path, help="Path to the original Noto Sans SC
 args = parser.parse_args()
 target = project / "art/fonts/NotoSansSC-UI.ttf"
 font = TTFont(args.source, recalcTimestamp=False)
-if font["name"].getDebugName(1) != "Noto Sans SC" or "fvar" not in font:
+family = font["name"].getDebugName(16) or font["name"].getDebugName(1)
+if family != "Noto Sans SC" or "fvar" not in font:
     parser.error("Expected Noto Sans SC variable font")
-sources = [*(project / "scripts").rglob("*.gd"), project / "project.godot"]
+sources = [*(project / "scripts").rglob("*.gd"), project / "project.godot", project / "tests/cc_sample.gd"]
 chars = {ord(c) for f in sources for c in f.read_text(encoding="utf-8") if c.isprintable()}
 chars.update(range(0x20, 0x7F))
 missing = chars - set(font.getBestCmap())

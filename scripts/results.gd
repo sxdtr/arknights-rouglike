@@ -176,6 +176,10 @@ func draw_heading():
 	g.mid(title,642,89,66,Color("040914"),true)
 	g.mid(title,640,85,66,accent if won else Color("eef6ff"),true)
 	g.mid("M I S S I O N    C O M P L E T E" if won else "M I S S I O N    F A I L E D",640,111,13,accent,true)
+	var d=g.difficulty
+	if d.level>0:g.label("难度  %02d"%d.level,80,47,18,g.PAPER,true)
+	if won and d.unlocked:
+		g.mid("进度保存失败" if d.failed else "已解锁难度  %02d"%d.highest,1018,102,20,accent,true)
 
 func draw_operator_card():
 	var card=Rect2(30,130,386,552)

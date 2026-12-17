@@ -120,9 +120,18 @@ static func held(g,id,feet,frame,face,height,battle=false):
 				shield(g,center,s*1.18,rotation,face,true)
 				HoshiFX.disc(g,center,rotation,s*1.18,face)
 				return
+			var tilt=-0.11+step*0.025
 			if battle and g.motion.phase<1:
-				center+=g.motion.direction*g.motion.extension()*s
-			shield(g,center,s,(-0.11+step*0.025)*face,face,false)
+				if frame==g.motion.RELEASE:
+					grip+=Vector2(2*face,-9)*s
+					center+=Vector2(0,-7)*s
+				var sweep=g.motion.blade_angle()*0.68
+				center+=g.motion.direction.rotated(sweep*face)*g.motion.extension()*s*0.78
+				tilt+=sweep
+				g.draw_line(grip,center,EDGE,8*s)
+				g.draw_line(grip,center,STEEL,3*s)
+				g.draw_line(grip,center,MINT,s)
+			shield(g,center,s,tilt*face,face,false)
 		D.SWIRE:
 			var bag=grip+Vector2(2*face,7)*s
 			g.draw_set_transform(bag.round(),(0.13+0.02*step)*face,Vector2(s*face,s))
@@ -212,7 +221,7 @@ static func field(g):
 	if g.selected==D.LIN and g.buffs[2]>0:crystal_orbit(g)
 	if g.selected==D.HOSHIGUMA:
 		if g.buffs[2]>0:HoshiFX.apparition(g)
-		if g.buffs[1]>0 and g.hoshi.guards>0:HoshiFX.thorns(g)
+		if g.buffs[1]>0:HoshiFX.thorns(g)
 		if g.buffs[0]>0:
 			for n in 6:
 				var a=t*0.7+n*TAU/6
@@ -259,27 +268,27 @@ static func field(g):
 			g.draw_polyline(PackedVector2Array([a+Vector2(-7,-4),a,a+Vector2(7,-4)]),g.tint,2.75)
 
 static func swing(g,e,k):
-	var saw=e.kind=="saw"
+	if e.kind=="bash":
+		g.VFX.cleave(g,e,k,Color("082732"),Color("00bc88"),Color("9cffd4"),23)
+		return
 	var progress=1.0-k
 	var half_angle=e.half_angle
-	var rad=e.size*(1.0-(0.08 if saw else 0.23)*k*k)-(9 if saw else 5)
-	var center=g.player if saw else e.p
+	var rad=e.size*(1.0-0.08*k*k)-9
+	var center=g.player
 	g.draw_arc(center,rad,e.angle-half_angle,e.angle+half_angle,48,Color(MINT,0.20*k),16)
 	g.draw_arc(center,rad+4,e.angle-half_angle,e.angle+half_angle,48,Color(MINT,0.82*k),3)
-	var teeth=18 if saw else 8
+	var teeth=18
 	var step=2*half_angle/teeth
 	for n in teeth:
 		var angle=e.angle-half_angle+step*n
 		var corner=center+Vector2.from_angle(angle)*rad
-		var tip=center+Vector2.from_angle(angle+step*0.84)*(rad+(9 if saw else 5))
+		var tip=center+Vector2.from_angle(angle+step*0.84)*(rad+9)
 		var end=center+Vector2.from_angle(angle+step)*(rad-4)
-		g.draw_colored_polygon(PackedVector2Array([corner,tip,end]),Color(PEARL if saw else MINT,k))
-		if saw:
+		g.draw_colored_polygon(PackedVector2Array([corner,tip,end]),Color(PEARL,k))
+		if n%3==0:
 			var d=Vector2.from_angle(angle+0.09)
-			if n%3==0:
-				g.draw_line(tip+d*progress*4,tip+d*progress*12,Color(GOLD,k),2.0)
-				HoshiFX.star(g,tip,5*k,2*k,angle,Color(PEARL,k))
-		else:g.draw_line(corner,end,Color(Color.WHITE,k),3)
+			g.draw_line(tip+d*progress*4,tip+d*progress*12,Color(GOLD,k),2.0)
+			HoshiFX.star(g,tip,5*k,2*k,angle,Color(PEARL,k))
 
 static func prism(g,e,k):
 	var burst=e.kind=="glass_break"
@@ -354,7 +363,8 @@ static func hud(g):
 	match g.selected:
 		D.HOSHIGUMA:
 			title="荆棘"
-			value="格挡 ×%d"%g.hoshi.guards if g.hoshi.guards>0 else "反击"
+			value="反伤 240%" if g.buffs[1]>0 else "反击"
+			if g.hoshi.guards>0:value="格挡 ×%d"%g.hoshi.guards
 		D.SWIRE:
 			title="代币"
 			value="%d / %d"%[g.swire.tokens,g.swire.CAP]

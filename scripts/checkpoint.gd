@@ -6,6 +6,7 @@ const FIELDS = ["selected","depth","hp","max_hp","coins","kills","inventory","st
 	"armor","max_armor","armor_wait","shield","buffs","skill_cd","attack_time",
 	"mon","run_time","aim","facing"]
 const D = preload("res://scripts/data.gd")
+const Difficulty=preload("res://scripts/difficulty.gd")
 const Sui=preload("res://scripts/sui_roster.gd")
 const Hoshi=preload("res://scripts/hoshiguma.gd")
 const Swire=preload("res://scripts/swire.gd")
@@ -45,6 +46,8 @@ func open(slot: String):
 func valid(s):
 	if not s is Dictionary or s.get("version")!=VERSION or not s.get("rng") is int:return false
 	if not s.has_all(FIELDS):return false
+	var level=s.get("difficulty",0)
+	if not level is int or level<0 or level>Difficulty.CAP:return false
 	if not s.selected is int or s.selected<0 or s.selected>=D.HEROES.size():return false
 	var cooldown=s.get("dash_cd",0.0)
 	if not cooldown is float or not is_finite(cooldown) or cooldown<0.0:return false
@@ -79,6 +82,7 @@ func checksum(payload):
 func capture(game):
 	if path.is_empty():return
 	var record = {"version":VERSION, "rng":game.rng.state, "dash_cd":game.dash_cd, "revive_used":game.revive_used}
+	record.difficulty=game.difficulty.level
 	match game.selected:
 		D.HOSHIGUMA:record.guards=game.hoshi.guards
 		D.SWIRE:
@@ -86,7 +90,8 @@ func capture(game):
 			record.income_left=game.swire.income_left
 			record.income_interval=Swire.INCOME
 		D.LIN:record.wall_wait=game.lin.wall_wait
-	if game.sui!=null:record.sui=game.sui.snapshot()
+	if Sui.SIRACUSA.has(game.selected):record.siracusa=game.sui.snapshot()
+	elif game.sui!=null:record.sui=game.sui.snapshot()
 	for key in FIELDS:record[key]=game.get(key)
 	data=record.duplicate(true)
 	var payload=var_to_bytes(record)
@@ -102,6 +107,9 @@ func capture(game):
 
 func restore(game):
 	var copy=data.duplicate(true)
+	game.difficulty.level=copy.get("difficulty",0)
+	game.difficulty.choice=game.difficulty.level
+	game.difficulty.unlocked=false
 	for key in FIELDS:game.set(key,copy[key])
 	game.hoshi.guards=copy.get("guards",0)
 	game.swire.reset()
@@ -114,7 +122,7 @@ func restore(game):
 	game.dash_cd=copy.get("dash_cd",0.0)
 	game.revive_used=copy.get("revive_used",0)
 	game.sui=Sui.create(game.selected)
-	if game.sui!=null:game.sui.load_snapshot(copy.sui)
+	if game.sui!=null:game.sui.load_snapshot(copy.get("siracusa",copy.get("sui")))
 	game.rebuild_relics()
 	game.hp=mini(copy.hp, game.max_hp)
 	game.armor=mini(copy.armor, game.max_armor)

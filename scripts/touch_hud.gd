@@ -183,7 +183,7 @@ static func confirmation(g,text:String):
 	button(g,T.CONFIRM,text,g.RED if g.state=="abandon" else AMBER,true)
 
 static func pause(g):
-	var empty=g.checkpoint.data.is_empty()
+	var empty=g.checkpoint.data.is_empty() and not g.cc.active
 	button(g,T.PAUSE_OPTIONS[0],"返回标题",EDGE,false,empty)
 	var sound_text="无音频输出" if g.silent_web else ("开启声音" if g.muted else "静音")
 	button(g,T.PAUSE_OPTIONS[1],sound_text,EDGE,false,g.silent_web)

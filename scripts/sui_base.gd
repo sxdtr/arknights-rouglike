@@ -22,6 +22,8 @@ func reserve(i,limit):
 	capacity[i]=limit
 	charges[i]=limit
 
+func cancel_sequence():pass
+
 func snapshot():
 	return {"charges":charges.duplicate(),"progress":progress}
 
@@ -89,6 +91,7 @@ func shot(g,style):
 	g.sound("shot",-16)
 
 func restore_armor(g,n):
+	if not g.can_restore_armor():return
 	g.armor=mini(g.max_armor,g.armor+n)
 	if g.armor==g.max_armor:g.armor_wait=0.0
 	g.add_effect("ring",g.player,Color.SKY_BLUE,55,0.31)

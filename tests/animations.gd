@@ -58,6 +58,44 @@ func check_flying_dragon():
 			var bottom=(point.y-dragon.BASE[frame].y)*dragon.SCALE-1.0
 			check(bottom<9.0,"claw stays above ground shadow even at lowest hover "+str(point))
 
+func siracusa_assets(id):
+	var name_id=g.D.HEROES[id][4]
+	var sheet=g.WALK_SHEETS[id]
+	var img=sheet.get_image()
+	var gear=g.Equipment.SirGear.PIECES[id-g.D.LAPPLAND]
+	var source_size=[1672,1348,2048,2048,1596,1024,1024][id-g.D.LAPPLAND]
+	var portrait=g.portraits[name_id]
+	check(g.pics[name_id].atlas==sheet and portrait.get_size()==Vector2.ONE*source_size,"original portrait and atlas "+name_id)
+	var crop=g.ART[name_id]
+	check(Rect2(Vector2.ZERO,portrait.get_size()).encloses(crop) and crop.size.y>800,"profile and results crop "+name_id)
+	var source=portrait.get_image()
+	check(source.has_mipmaps() and source.get_pixel(0,0).a<0.05,"transparent portrait with mipmaps "+name_id)
+	check(gear.resource_path.ends_with("/"+name_id+".svg") and gear.get_image().get_pixel(0,0).a<0.1,"separate weapon "+name_id)
+	var grip_x=g.Equipment.SirGear.HANDLE[id-g.D.LAPPLAND]
+	var grip_y=20 if id==g.D.VIGIL else floori(gear.get_height()*0.5)
+	var weapon=gear.get_image()
+	check(weapon.get_pixel(grip_x,grip_y).a>0.8,"grip rests on a solid piece of equipment "+name_id)
+	if id==g.D.ANGELINA:
+		var handle=weapon.get_pixel(grip_x,grip_y)
+		check(handle.r>2*handle.g,"Angelina's red grip")
+		var tip=weapon.get_width()-16
+		check(weapon.get_pixel(tip,grip_y).a<0.1 and weapon.get_pixel(tip,grip_y-5).a>0.8 and weapon.get_pixel(tip,grip_y+5).a>0.8,"split gravity emitter")
+	elif id==g.D.SUZURAN:
+		for side in [-1,1]:
+			check(weapon.get_pixel(grip_x+80,grip_y+side*15).a<0.1,"open space inside staff cable")
+			check(weapon.get_pixel(grip_x+156,grip_y+side*30).a>0.8,"radiating gold fins")
+	var stamps=[]
+	var size=sheet.get_size()/Vector2(4,2)
+	for j in 8:
+		var cell=Rect2i(Vector2(j%4,floori(j/4.0))*size,size)
+		var frame=img.get_region(cell)
+		var region=frame.get_used_rect()
+		check(region.size.y>300 and cell.has_point(Vector2i(g.PIVOTS[id][j])),"visible pose with foot pivot "+str([name_id,j]))
+		check(frame.get_pixel(0,0).a<0.1 and frame.get_pixel(440,440).a<0.1,"transparent "+str([id,j]))
+		var stamp=hash(frame.get_data())
+		check(not stamps.has(stamp),"distinct pose "+str([id,j]))
+		stamps.append(stamp)
+
 func run():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
@@ -69,6 +107,7 @@ func run():
 	check(dwdb.get_size()==Vector2i(45,45) and dwdb.get_pixel(22,22).a==0,"open DWDB centre")
 	check(dwdb.get_pixel(22,3).r>0.8 and dwdb.get_pixel(22,7).r<0.15,"scarlet and black DWDB frame")
 	for i in g.D.HEROES.size():
+		if g.Sui.SIRACUSA.has(i):siracusa_assets(i)
 		g.hall=g.Halls.residence(i)
 		check(g.PIVOTS[i].size()==8 and g.WALK_SHEETS[i]!=null,"complete movement and attack sheet for "+str(i))
 		g.profile(i)

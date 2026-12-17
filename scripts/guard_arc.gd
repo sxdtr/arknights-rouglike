@@ -42,7 +42,7 @@ func entry(start:Vector2,finish:Vector2,r:float) -> float:
 	return lerpf(low,high,hit) if hit>=0 else -1.0
 
 func parry(g,b,previous,player_from):
-	if b.ally or g.dash_time>0 or g.action_locked():return false
+	if not g.can_clear_shot(b) or g.action_locked():return false
 	var u=entry(previous-player_from,b.p-g.player,b.r)
 	if u<0:return false
 	g.add_effect("burst",previous.lerp(b.p,u),g.GOLD if saw else g.tint,19,0.15)

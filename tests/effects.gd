@@ -113,7 +113,7 @@ func attacks():
 	verify(e.stun==0 and g.skill_cd[0]==0,"out of reach does not start cooldown")
 	e.p.x-=2
 	g.cast(0)
-	verify(e.stun==3 and g.skill_cd[0]==10,"extended sheath reach and cooldown")
+	verify(e.stun==2 and g.skill_cd[0]==10,"extended sheath reach and cooldown")
 	g.cast(1)
 	verify(g.fx.any(func(f):return f.kind=="lane"),"blade lane")
 	g.cast(2)
