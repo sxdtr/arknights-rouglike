@@ -42,6 +42,76 @@ var mode=""
 var address_choices=[]
 var address_index=0
 
+# A pause is a barrier for all connected seats, including incapacitated ones.
+# "turn" changes at both edges, so delayed votes cannot affect another pause.
+var pause_turn=0
+var waiting=[]
+var pause_seats=0
+var paused:bool:
+	get:return not waiting.is_empty()
+
+func reset_pause():
+	waiting=[]
+	pause_turn=0
+	pause_seats=0
+
+func request_pause():
+	if page=="fight" and not paused:
+		command({"op":"pause","turn":pause_turn})
+
+func vote_continue():
+	if page=="fight" and paused:
+		command({"op":"continue","turn":pause_turn,"ready":net.seat in waiting})
+
+func pause_info():
+	return {"op":"paused","turn":pause_turn,"waiting":waiting,"seats":pause_seats}
+
+func pause_command(id:int,m:Dictionary):
+	if world==null or not world.members.has(id) or m.get("turn")!=pause_turn:return
+	if m.op=="pause":
+		if paused:return
+		waiting=world.members.keys()
+	elif m.op=="continue" and paused and m.get("ready") is bool:
+		if m.ready:waiting.erase(id)
+		elif id not in waiting:
+			waiting.append(id)
+			waiting.sort()
+		else:return
+	else:return
+	share_pause()
+
+func share_pause():
+	pause_seats=world.members.size()
+	var changed=paused!=world.paused
+	if changed:
+		pause_turn+=1
+		world.set_paused(paused)
+		# Send the final simulation frame before stopping periodic snapshots.
+		if paused:publish(true)
+		field.sync_pause()
+		wait_delta=0
+	net.send_json(0,pause_info())
+	if changed and not paused:publish(true)
+	field.queue_redraw()
+
+func receive_pause(m):
+	if page!="fight" or field==null or not World.number(m.get("turn"),pause_turn,1e9):return
+	if not m.get("waiting") is Array or not World.number(m.get("seats"),1,4):return
+	if m.waiting.size()>m.seats or int(m.turn)!=m.turn or int(m.seats)!=m.seats:return
+	var seats=[]
+	for id in m.waiting:
+		if not World.number(id,1,4) or int(id)!=id or int(id) in seats:return
+		seats.append(int(id))
+	if (int(m.turn)%2==1)!= (not seats.is_empty()):return
+	var changed=paused!= (not seats.is_empty())
+	waiting=seats
+	pause_seats=int(m.seats)
+	pause_turn=int(m.turn)
+	if changed:
+		field.sync_pause()
+		wait_delta=0
+	field.queue_redraw()
+
 func init(g):
 	game=g
 	var cfg=ConfigFile.new()
@@ -78,6 +148,7 @@ func ask_exit():
 	dialog="exit"
 
 func shutdown():
+	reset_pause()
 	if field!=null:
 		field.session=null
 		field.hide()
@@ -100,6 +171,9 @@ func shutdown():
 	game.touch.reset()
 
 func leave(reason=""):
+	if game.state in ["settings","layout"]:
+		game.editor.cancel_drag()
+		game.transition("joint")
 	shutdown()
 	go("radar")
 	game.music.switch_to("selection")
@@ -189,9 +263,13 @@ func authority(id,m):
 	if id<1 or id>4 or picked[id-1]==VACANT:return
 	if m.op=="ping" and World.number(m.get("t"),0,1.0e16):
 		net.send_json(id,{"op":"pong","t":m.t})
+		if page=="fight" and m.get("turn")!=pause_turn:net.send_json(id,pause_info())
+		return
+	if page=="fight" and m.op in ["pause","continue"]:
+		pause_command(id,m)
 		return
 	if page=="fight" and m.op=="input":
-		world.input(id,m)
+		if not paused:world.input(id,m)
 		return
 	if page!="room":return
 	var index=id-1
@@ -241,6 +319,7 @@ func launch():
 
 func open_field():
 	if page!="room" or not can_start():return
+	reset_pause()
 	go("fight")
 	round_trip=0 if net.seat==1 else -1
 	field=Field.new()
@@ -268,8 +347,8 @@ func show_frame(data):
 
 func publish(force=false):
 	var data=codec.capture(world)
-	if force or update_delta>=1.0/frame_rate:
-		update_delta=fmod(update_delta,1.0/frame_rate)
+	if force or update_delta+0.000001>=1.0/frame_rate:
+		update_delta=maxf(0.0,update_delta-1.0/frame_rate) if not force else 0.0
 		var packed=Codec.encode(data)
 		if packed.size()<=Link.MAX_FRAME-2 and not packed.is_empty():
 			net.transmit(0,Link.STATE_PACKET,packed)
@@ -308,6 +387,7 @@ func guest_message(m):
 		"roster":apply_roster(m)
 		"taken":note("该干员刚被队友选中，请重新选择")
 		"start":open_field()
+		"paused":receive_pause(m)
 		"pong":
 			if World.number(m.get("t"),0,Time.get_ticks_msec()):
 				round_trip=clampi(Time.get_ticks_msec()-int(m.t),0,9999)
@@ -329,7 +409,11 @@ func service(dt):
 	net.poll()
 	var batch=net.events
 	net.events=[]
-	for e in batch:
+	for i in batch.size():
+		var e=batch[i]
+		# A stalled render frame can queue several full, independent snapshots.
+		# Only the last one in a run can be displayed. Never drop control events.
+		if e.op=="snapshot" and i+1<batch.size() and batch[i+1].op=="snapshot":continue
 		match e.op:
 			"closed":
 				connection_error(e.reason)
@@ -348,7 +432,11 @@ func service(dt):
 				if picked[e.seat-1]==VACANT:continue
 				picked[e.seat-1]=VACANT
 				ready[e.seat-1]=false
-				if world!=null:world.depart(e.seat)
+				if world!=null:
+					world.depart(e.seat)
+					if paused:
+						waiting.erase(e.seat)
+						share_pause()
 				elif page=="room":sync_roster()
 				note("P%d 已离开房间"%e.seat)
 			"message":
@@ -364,7 +452,7 @@ func service(dt):
 		idle+=dt
 		heartbeat-=dt
 		if heartbeat<=0.0:
-			net.send_json(1,{"op":"ping","t":Time.get_ticks_msec()})
+			net.send_json(1,{"op":"ping","t":Time.get_ticks_msec(),"turn":pause_turn})
 			heartbeat=2.0
 		if idle>14:leave("房主长时间没有响应，已断开连接")
 	if pending:
@@ -372,7 +460,7 @@ func service(dt):
 		if pending_age>11:connection_error("等待房主响应超时，请确认地址和游戏版本")
 
 func physics(dt):
-	if page!="fight" or field==null:return
+	if page!="fight" or field==null or paused:return
 	wait_delta-=dt
 	if wait_delta<=0.0:
 		field.send_command()

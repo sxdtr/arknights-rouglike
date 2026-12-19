@@ -19,6 +19,15 @@ var sounds={}
 var cleared=0
 var mark_rules=Marks.new()
 var steps=0
+var paused=false
+
+func set_paused(value:bool):
+	if paused==value:return
+	paused=value
+	# Discard held movement/fire and any pre-pause actions still in transit.
+	# Keep a rescue in progress and all gameplay timers exactly where they were.
+	for f in members.values():f.release_input()
+	if not paused:epoch+=1
 
 func begin(operators:Array,level:int,pools:Array):
 	for i in operators.size():
@@ -150,7 +159,7 @@ static func number(value,low,high):
 	return (value is float or value is int) and is_finite(value) and value>=low and value<=high
 
 func input(id:int,msg:Dictionary):
-	if result!="" or not members.has(id) or msg.get("epoch")!=epoch:return
+	if paused or result!="" or not members.has(id) or msg.get("epoch")!=epoch:return
 	var f=members[id]
 	if f.hp<=0:return
 	var x=msg.get("x",0)
@@ -190,7 +199,7 @@ func collect_living():
 	if living.is_empty():result="lost"
 
 func tick(dt:float):
-	if result!="" or members.is_empty():return
+	if paused or result!="" or members.is_empty():return
 	elapsed+=dt
 	steps+=1
 	var leader=members[1]

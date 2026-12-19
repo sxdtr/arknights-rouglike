@@ -9,7 +9,7 @@ static func exit_box(g,u):
 	var host=u.net.seat==1
 	g.mid("确认解散房间？" if host else "确认离开房间？",640,294,31,A.PAPER,true)
 	g.mid("所有队友都会断开连接" if host else "你的席位和本次联机进度将被释放",640,341,19,A.MUTED)
-	if u.page=="fight":g.mid("联机战斗仍在继续",640,376,16,A.ORANGE,true)
+	if u.page=="fight":g.mid("将返回标题" if u.exit_home else "将返回同盟界面",640,376,16,A.ORANGE,true)
 	for button in [u.EXIT_YES,u.EXIT_NO]:
 		var agree=button==u.EXIT_YES
 		var hot=u.hover==("yes" if agree else "no")

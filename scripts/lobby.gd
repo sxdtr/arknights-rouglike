@@ -24,40 +24,6 @@ const PAPER = Color("f6f7ee")
 const BLACK = Color("09101b")
 const ORANGE = Color("ffc156")
 const HOME = Vector2(640,360)
-const INFO = [
-	"普攻造成法术伤害，奇美拉无视防御。",
-	"普攻可清除前方敌弹，鞘击可远距眩晕。",
-	"Mon3tr 继承攻击，150 生命，指令可叠加。",
-	"双剑普攻可清除前方敌弹，擅长范围控制。",
-	"高速物理射击，擅长集中火力打击单个目标。",
-	"普攻抵挡前方敌弹，荆棘可反击攻击者。",
-	"每击败一名敌人得 1 枚代币，上限 10 枚。",
-	"普攻群伤。碎璧造成法伤并眩晕 1 秒。",
-	"每层初始有三重护盾，普攻挥刃清弹。",
-	"墨弹溅射，首击唤出小自在。击杀叠化境。",
-	"召唤物自动追敌，受召唤强度加成。",
-	"普攻有概率标记止戈，提升对其伤害。",
-	"直刺 1 身位挡弹。治疗播种，田中回甲。",
-	"直刺 1 身位挡弹。灼燃爆发真伤减法抗。",
-	"自动布棋。连子增伤并忽视部分法抗。",
-	"法弹连击同一目标每击增伤 6%，上限 30%。",
-	"细剑清除前方敌弹。坠刃追击受控目标。",
-	"落锤砸地清弹，前方 1 身位，直径 1 身位。",
-	"左轮高速射击。狼影可追敌、挡弹。",
-	"指虎后置拳刃连斩清弹。破甲最多 3 层。",
-	"冰蓝法弹减速，狐火光域使敌人易伤。",
-	"法球减速。微粒与反重力交替使用。",
-	"薙刀横扫清弹。振奋可刷新，不叠加。",
-	"法术泡弹。技能期间治疗并获得浮泡庇护。",
-	"伞击对周围 2.3 身位内全体造成物伤。",
-	"炎刃清弹。灼燃爆发削弱法抗，留下火迹。",
-	"手动布印，下箭群伤并虚弱。触发时自疗。",
-	"刀击清弹、回血。血越少攻速越快。",
-	"领域群攻。敌人攻速降低，持续受法伤。",
-	"刻印持续 5 秒。无新目标蓄能，三合一。",
-	"重锤溅射。击中敌人或木箱会引发震波。",
-	"优先攻击重敌，重量 ≥3 时无视 60% 防御。"
-]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
 	"chen": Rect2(146,0,570,1024),
@@ -237,7 +203,10 @@ func finish_drag():
 		store_preferences()
 
 func open_settings():
-	settings_return="pause" if state=="pause" else "title"
+	if state=="joint" and joint.field!=null:
+		settings_return="joint"
+		joint.field.hide()
+	else:settings_return="pause" if state=="pause" else "title"
 	option=Settings.MASTER
 	settings_note=""
 	transition("settings")
@@ -267,7 +236,10 @@ func transition(mode):
 	hover=-1
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	state=mode
-	if mode in MENU:sync_music()
+	if mode=="joint" and joint.field!=null:
+		joint.field.show()
+		joint.field.queue_redraw()
+	elif mode in MENU:sync_music()
 
 func move_camera(dest,amount):
 	camera_from=camera_pos
@@ -560,7 +532,9 @@ func _notification(what):
 		finish_drag()
 		if state=="joint":
 			joint.reset_pointer()
-			if joint.field!=null and not joint.field.map_open:joint.field.toggle_map()
+			if joint.field!=null:
+				if touch.enabled or what==NOTIFICATION_APPLICATION_PAUSED:joint.request_pause()
+				else:joint.field.clear_controls()
 		if state=="layout":editor.cancel_drag()
 		if touch.enabled and state=="play":state="pause"
 	elif what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -681,7 +655,8 @@ func _input(event):
 
 func _process(dt):
 	position=touch.margin
-	if state=="joint":joint.tick(dt)
+	# The normal settings / touch editor can also be opened during a team pause.
+	if state=="joint" or joint.field!=null:joint.tick(dt)
 	if terminal.handles(state):terminal.tick(self,dt)
 	if state=="play" and smooth_camera and wall_shake>0 and not touch.enabled:
 		position=(Vector2(sin(clock*113),cos(clock*131))*wall_shake*28).round()

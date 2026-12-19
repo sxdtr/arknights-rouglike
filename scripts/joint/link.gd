@@ -1,7 +1,7 @@
 extends RefCounted
 ## Small client/server transport. Seat numbers are assigned by a socket owner,
 ## never read from gameplay commands. LAN discovery is separate from gameplay.
-const VERSION = 109
+const VERSION = 110
 const PORT = 27871
 const DISCOVERY = 27872
 const RELAY = 27873

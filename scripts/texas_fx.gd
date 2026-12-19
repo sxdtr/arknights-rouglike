@@ -2,7 +2,14 @@ extends RefCounted
 
 const Kit=preload("res://scripts/texas.gd")
 const FX=preload("res://scripts/pixel_fx.gd")
+const Batch=preload("res://scripts/fx_batch.gd")
 const Motion=preload("res://scripts/motion.gd")
+
+static func spark_b(b,p:Vector2,r:float,c:Color):
+	if r<0.3 or c.a<=0.002:return
+	var d=maxf(1.0,r*0.24)
+	b.quad(p+Vector2(0,-r),p+Vector2(d,0),p+Vector2(0,r),p+Vector2(-d,0),c)
+	b.quad(p+Vector2(-r,0),p+Vector2(0,-d),p+Vector2(r,0),p+Vector2(0,d),c)
 const BLADES=[
 	preload("res://art/pixel/equipment/dark_chocolate.svg"),
 	preload("res://art/pixel/equipment/blueberry.svg")
@@ -114,13 +121,15 @@ static func swipe(g,e,k):
 	ribbon(g,center,a+arc*0.12,arc*0.76,r+14,2,e.color,light,alpha*0.76)
 	ribbon(g,center,a+arc*0.06,arc*0.81,r-19,4,dark,e.color,alpha)
 	var tip=center+Vector2.from_angle(end)*r
-	g.glow(tip,37,e.color,alpha*0.67)
-	FX.spark(g,tip,10,Color(light,alpha))
+	var b=Batch.new()
+	b.glow(tip,37,e.color,alpha*0.67)
+	spark_b(b,tip,10,Color(light,alpha))
 	for i in 12:
 		var t=(i+0.5)/12
 		var v=Vector2.from_angle(a+arc*t)
 		var d=center+v*(r-7+(14+i%4*7)*p)
-		g.diamond(d.round(),2+i%3,Color(light if i%3==0 else e.color,alpha),true)
+		b.diamond(d.round(),2+i%3,Color(light if i%3==0 else e.color,alpha))
+	b.flush(g)
 
 # Screen-space sweeps, independent of auto-aim. The two broad crescents
 # overlap at their tips. Only the fine edge light spans the full 350°.
@@ -187,6 +196,7 @@ static func storm_blade(g,e,hand,progress,age):
 	var lights=PackedColorArray()
 	var edge=e.p
 	var stride=BANDS.size()
+	var b=Batch.new()
 	for i in count+1:
 		var t=progress*i/count
 		var alpha=storm_opacity(age,t)
@@ -209,25 +219,28 @@ static func storm_blade(g,e,hand,progress,age):
 			var offset=9.0+fposmod(37*i,39)*minf(age*2.6,1.0)
 			var spot=e.p+v*minf(r+offset,e.size)
 			if i%32==2:
-				FX.spark(g,spot,4+i%5,Color(rim,alpha))
+				spark_b(b,spot,4+i%5,Color(rim,alpha))
 			else:
-				g.draw_line(spot.round(),(spot+v.orthogonal()*(3+i%13)).round(),Color(bright,alpha*0.85),2)
-	g.draw_polyline_colors(outline,lights,2)
+				b.line(spot.round(),(spot+v.orthogonal()*(3+i%13)).round(),2,Color(bright,alpha*0.85))
+	b.polyline_colors(outline,lights,2)
 	var indices=storm_indices if count==SEGMENTS else storm_indices.slice(0,count*(stride-1)*6)
 	RenderingServer.canvas_item_add_triangle_array(g.get_canvas_item(),indices,points,colors)
 	var flash=STORM_ALPHA*(1.0-smoothstep(Kit.STORM_SWEEP-0.03,Kit.STORM_SWEEP+0.1,age))
 	if flash>0:
-		g.glow(edge,47,bright,flash)
-		FX.spark(g,edge,11*flash,Color(rim,flash))
+		b.glow(edge,47,bright,flash)
+		spark_b(b,edge,11*flash,Color(rim,flash))
+	b.flush(g)
 
 static func drizzle(g,e):
 	var k=e.time/e.life
-	g.draw_arc(e.p,e.size*(1-k*k),0,TAU,56,Color(e.color,k),2*k)
+	var b=Batch.new()
+	b.arc_ring(e.p,e.size*(1-k*k),0,TAU,2*k,Color(e.color,k),44)
 	for i in 16:
 		var p=e.p+Vector2.from_angle(i*2.4)*e.size*(0.38+(i%4)*0.17)
 		p.y-=k*(60+i%5*12)
-		g.draw_line(p,p+Vector2(4,-16),Color(Color.WHITE,k),2)
-		FX.spark(g,p,4,Color(e.color,k))
+		b.line(p,p+Vector2(4,-16),2,Color(Color.WHITE,k))
+		spark_b(b,p,4,Color(e.color,k))
+	b.flush_polys(g)
 
 static func status(g,e,top):
 	var at=top+Vector2.RIGHT*(e.r+12)
@@ -243,7 +256,7 @@ static func status(g,e,top):
 			var v=at+Vector2.DOWN*offset
 			g.draw_polyline(PackedVector2Array([v+Vector2(-4,0),v+Vector2(0,3),v+Vector2(4,0)]),LIGHTS[1],2)
 
-static func falling_blade(g,spot,hand,age,scale_px):
+static func falling_blade_b(b,blades:Array,spot,hand,age,scale_px):
 	if age<0.0 or age>0.73:return
 	var flight=clampf(age/0.18,0.0,1.0)
 	var impact=age-0.18
@@ -254,52 +267,62 @@ static func falling_blade(g,spot,hand,age,scale_px):
 	var color=LIGHTS[hand]
 	var alpha=smoothstep(0,0.07,age)*fade
 	if flight<1.0:
-		g.draw_line(tip,hilt-dir*45,Color(COLORS[hand],alpha*0.34),8*scale_px)
-		g.draw_line(tip,hilt-dir*54,Color(color,alpha*0.86),2)
-		g.glow(tip,25,color,alpha*0.46)
+		b.line(tip,hilt-dir*45,8*scale_px,Color(COLORS[hand],alpha*0.34))
+		b.line(tip,hilt-dir*54,2,Color(color,alpha*0.86))
+		b.glow(tip,25,color,alpha*0.46)
 	else:
 		var f=1.0-smoothstep(0,0.28,impact)
-		g.glow(spot,37,COLORS[hand],f*0.80)
+		b.glow(spot,37,COLORS[hand],f*0.80)
 		if f>0.01:
-			FX.spark(g,spot,13*f,Color(color,f))
+			spark_b(b,spot,13*f,Color(color,f))
 			for j in 5:
 				var offset=Vector2.from_angle(PI+0.27+j*0.64)*(6+21*(1.0-f))
-				g.diamond((spot+offset).round(),2+f,Color(color,f),true)
-			g.draw_set_transform(spot,0,Vector2(1,0.32))
-			g.draw_arc(Vector2.ZERO,6+20*(1-f),0,TAU,24,Color(color,f),3)
-			g.draw_set_transform(Vector2.ZERO)
+				b.diamond((spot+offset).round(),2+f,Color(color,f))
+			b.arc_ring(spot,6+20*(1-f),0,TAU,3,Color(color,f),20,0.32)
 	var mod=INK.lerp(Color.WHITE,fade)
-	blade(g,hand,hilt,dir.angle(),scale_px,Color(mod,alpha))
+	blades.append([hand,hilt,dir.angle(),scale_px,Color(mod,alpha)])
 
 static func rain(g,e):
 	var age=e.life-e.time-(0.14 if e.wave==1 else 0.0)
 	if age<0.0:return
+	var b=Batch.new()
+	var blades=[]
 	var count=15 if e.wave<2 else 12
 	for j in count:
 		# A sunflower pattern fills a disc while leaving the operator clear.
 		var angle=j*2.4+e.wave*1.18
 		var spot=e.p+Vector2.from_angle(angle)*e.size*sqrt((j+1.0)/(count+0.35))
 		if not g.FIELD.has_point(spot):continue
-		falling_blade(g,spot,(j+e.wave)%2,age-(j%5)*0.022,0.55+0.09*(j%4))
+		falling_blade_b(b,blades,spot,(j+e.wave)%2,age-(j%5)*0.022,0.55+0.09*(j%4))
 	for i in e.hits.size():
 		var offset=e.hits[i]-e.p+Vector2(14 if e.wave%2==0 else -14,8)
 		var spot=e.p+offset.limit_length(e.size)
-		falling_blade(g,spot,(i+e.wave)%2,age-0.055,0.95)
+		falling_blade_b(b,blades,spot,(i+e.wave)%2,age-0.055,0.95)
+	b.flush(g)
+	if not blades.is_empty():
+		for item in blades:
+			g.draw_set_transform(item[1].round(),item[2],Vector2.ONE*item[3])
+			g.draw_texture_rect(BLADES[item[0]],Rect2(-11,-12,96,25),false,item[4])
+		g.draw_set_transform(Vector2.ZERO)
 
 static func field(g):
+	var b=null
 	if g.buffs[2]>0:
+		b=Batch.new()
 		var r=Kit.RAIN_RADIUS
 		var strength=minf(1.0,g.buffs[2])*(0.35+0.17*cos(TAU*g.buffs[2]))
-		g.draw_arc(g.player,r,0,TAU,128,Color(LIGHTS[1],strength),1.5)
+		b.arc_ring(g.player,r,0,TAU,1.5,Color(LIGHTS[1],strength),72)
 		for i in 16:
 			var a=TAU*i/16+g.clock*0.18
 			var color=LIGHTS[i%2]
-			g.draw_arc(g.player,r-5,a,a+0.16,9,Color(color,strength),2)
-			g.diamond((g.player+Vector2.from_angle(a)*r).round(),4,Color(color,strength),true)
+			b.arc_ring(g.player,r-5,a,0.16,2,Color(color,strength),6)
+			b.diamond((g.player+Vector2.from_angle(a)*r).round(),4,Color(color,strength))
 	if g.buffs[0]>0:
+		if b==null:b=Batch.new()
 		for i in 9:
 			var a=i*2.4+g.clock*0.7
 			var p=g.player+Vector2(cos(a)*43,12+sin(a)*18)
 			var k=fposmod(g.clock*1.45+i*0.77,1)
 			p.y-=k*54
-			FX.spark(g,p,3,Color(Kit.GOLD_EDGE,sin(PI*k)))
+			spark_b(b,p,3,Color(Kit.GOLD_EDGE,sin(PI*k)))
+	if b!=null:b.flush_polys(g)

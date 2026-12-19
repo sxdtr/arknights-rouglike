@@ -5,10 +5,17 @@ const Familiars=preload("res://scripts/siracusa/familiars.gd")
 const Fields=preload("res://scripts/siracusa/fields.gd")
 const Wind=preload("res://scripts/siracusa/gravity_wind.gd")
 const Judgment=preload("res://scripts/siracusa/judgment_fx.gd")
+const Batch=preload("res://scripts/fx_batch.gd")
 const DARK=Color("131124")
 const PALE=Color("fffaf0")
 const SUN=Color("ffdc56")
 const RED=Color("db2047")
+
+static func shard_b(b,p,angle,length,width,c):
+	if length<0.5 or width<0.1 or c.a<=0.002:return
+	var a=Vector2.from_angle(angle)
+	var n=a.orthogonal()*width
+	b.quad(p-a*length*0.28,p+n,p+a*length,p-n,c)
 
 static func shard(g,p,angle,length,width,c):
 	# The last fade frame can collapse both tips onto the same pixel.
@@ -17,22 +24,34 @@ static func shard(g,p,angle,length,width,c):
 	var n=a.orthogonal()*width
 	g.draw_colored_polygon(PackedVector2Array([p-a*length*0.28,p+n,p+a*length,p-n]),c)
 
+static func star_b(b,p,r,c):
+	if r<1.0 or c.a<=0.002:return
+	b.glow(p,r*1.4,c,0.44)
+	for j in 4:shard_b(b,p,j*PI/2,r*(1 if j%2 else 0.7),r*0.14,c)
+	b.diamond(p,r*0.26,Color(PALE,c.a))
+
 static func star(g,p,r,c):
 	if r<1.0:return
-	g.glow(p,r*1.4,c,0.44)
-	for j in 4:shard(g,p,j*PI/2,r*(1 if j%2 else 0.7),r*0.14,c)
-	g.diamond(p,r*0.26,Color(PALE,c.a),true)
+	var b=Batch.new()
+	star_b(b,p,r,c)
+	b.flush(g)
 
-static func smoke(g,p,r,t,c):
+static func smoke_b(b,p,r,t,c):
 	for j in 21:
 		var a=t*0.83+j*2.4
 		var frac=fposmod(t*0.55+j*0.236,1)
 		var pos=p+Vector2.from_angle(a)*(r*(0.45+frac*0.48))
 		pos.y-=frac*14
 		var radius=(0.45+sin(PI*frac))*r*0.18
-		g.draw_circle(pos,radius,Color(DARK,0.35*sin(PI*frac)))
-		g.draw_arc(pos,radius,a,a+1.6,6,Color(c,0.58*sin(PI*frac)),2.0)
-		g.diamond(pos,radius*0.18,Color(c,1-frac),true)
+		var s=sin(PI*frac)
+		b.circle(pos,radius,Color(DARK,0.35*s),10)
+		b.arc_ring(pos,radius,a,1.6,2.0,Color(c,0.58*s),6)
+		b.diamond(pos,radius*0.18,Color(c,1-frac))
+
+static func smoke(g,p,r,t,c):
+	var b=Batch.new()
+	smoke_b(b,p,r,t,c)
+	b.flush_polys(g)
 
 static func field(g):
 	var t=g.run_time
@@ -150,30 +169,31 @@ static func slam(g,p,r,t):
 	var alpha=smoothstep(0.0,0.42,1-t)
 	var ring=r*maxf(0.05,expand)
 	var flash=1.0-smoothstep(0.07,0.48,t)
-	g.glow(p,62,SUN,0.54*alpha)
 	var heavy=r>D.BODY
-	g.draw_circle(p,ring,Color("ffb222",flash*(0.19 if heavy else 0.55)))
+	var b=Batch.new()
+	b.glow(p,62,SUN,0.54*alpha)
+	b.circle(p,ring,Color("ffb222",flash*(0.19 if heavy else 0.55)),36 if heavy else 20)
 	if heavy:
-		g.draw_arc(p,ring*0.87,0,TAU,80,Color(SUN,alpha*0.69),2)
-		g.draw_arc(p,ring,0,TAU,80,Color("ff830d",alpha*0.41),12)
+		b.arc_ring(p,ring*0.87,0,TAU,2,Color(SUN,alpha*0.69),56)
+		b.arc_ring(p,ring,0,TAU,12,Color("ff830d",alpha*0.41),56)
 		for i in 12:
 			var a=TAU*i/12
-			g.draw_arc(p,ring*0.94,a,a+0.24,10,Color(PALE,alpha),2.4)
+			b.arc_ring(p,ring*0.94,a,0.24,2.4,Color(PALE,alpha),6)
 	# Fork the fissures along fixed directions so they stay locked to the floor.
 	for j in 7:
 		var dir=Vector2.from_angle(j*TAU/7+0.12*sin(j*3.7))
 		var n=dir.orthogonal()*(1 if j%2 else -1)*(3 if heavy else 1)
 		var a=p+dir*ring*0.39+n*3
-		var b=p+dir*ring*0.63-n*2
+		var bv=p+dir*ring*0.63-n*2
 		var end=p+dir*(ring+3*(j%3))+n*2
-		var path=PackedVector2Array([p,a.round(),b.round(),end.round()])
-		g.draw_polyline(path,Color(DARK,alpha),5)
-		g.draw_polyline(path,Color("ff9922",alpha),2)
-		g.draw_line(b.round(),(end-n*10).round(),Color(DARK,alpha),2)
-		g.draw_line(a.round(),b.round(),Color(PALE,alpha),1)
-	var steps=80 if heavy else 24
-	g.draw_arc(p,ring,0,TAU,steps,Color("ff9d15",alpha),5)
-	g.draw_arc(p,ring,0,TAU,steps,Color(PALE,alpha),2)
+		var path=PackedVector2Array([p,a.round(),bv.round(),end.round()])
+		b.polyline(path,5,Color(DARK,alpha))
+		b.polyline(path,2,Color("ff9922",alpha))
+		b.line(bv.round(),(end-n*10).round(),2,Color(DARK,alpha))
+		b.line(a.round(),bv.round(),1,Color(PALE,alpha))
+	var steps=56 if heavy else 24
+	b.arc_ring(p,ring,0,TAU,5,Color("ff9d15",alpha),steps)
+	b.arc_ring(p,ring,0,TAU,2,Color(PALE,alpha),steps)
 	for j in 14:
 		var angle=j*TAU/14
 		var d=Vector2.from_angle(angle)
@@ -181,15 +201,16 @@ static func slam(g,p,r,t):
 		var jump=sin(PI*t)*(13+j*7%18)
 		var rock=q+d*12*t-Vector2(0,jump)
 		if j%2==0:
-			g.diamond(rock.round(),4,Color(DARK,alpha),true)
-			g.diamond((rock-Vector2(1,1)).round(),2.5,Color("ffc856",alpha),true)
+			b.diamond(rock.round(),4,Color(DARK,alpha))
+			b.diamond((rock-Vector2(1,1)).round(),2.5,Color("ffc856",alpha))
 		else:
-			shard(g,rock,angle,12*alpha,1.6,Color(PALE,alpha))
+			shard_b(b,rock,angle,12*alpha,1.6,Color(PALE,alpha))
 		if flash>0:
-			shard(g,q,angle,flash*(10+9*(j%3)),3,Color(SUN,flash))
+			shard_b(b,q,angle,flash*(10+9*(j%3)),3,Color(SUN,flash))
 	if flash>0:
-		star(g,p,22*flash,Color(PALE,flash))
-		shard(g,p,-PI/2,63*flash,3,Color(PALE,flash))
+		star_b(b,p,22*flash,Color(PALE,flash))
+		shard_b(b,p,-PI/2,63*flash,3,Color(PALE,flash))
+	b.flush(g)
 
 static func effect(g,f,k,staff_tip=null):
 	var p=f.p

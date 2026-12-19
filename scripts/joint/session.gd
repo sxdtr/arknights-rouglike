@@ -148,8 +148,8 @@ func ask_exit(home=false):
 	reset_pointer()
 	game.touch.reset()
 	if field!=null:
-		field.map_open=true
-		field.send_command()
+		if not paused:request_pause()
+		field.queue_redraw()
 	edit_fields()
 
 func popup(name):
@@ -159,6 +159,7 @@ func popup(name):
 
 func cancel_popup():
 	dialog=""
+	if field!=null:field.queue_redraw()
 	reset_pointer()
 	edit_fields()
 	if source_page=="terminal":

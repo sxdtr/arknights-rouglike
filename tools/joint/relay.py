@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-VERSION = 109
+VERSION = 110
 MAX_ROOM = 4
 MAX_FRAME = 196608
 rooms = {}
@@ -181,7 +181,7 @@ async def run(args):
                      open_timeout=7, close_timeout=2, ping_interval=10,
                      ping_timeout=20, server_header=None) as server:
         protocol = "wss" if tls else "ws"
-        print(f"Joint Operation v1.0.9 | {protocol}://{args.bind}:{server.sockets[0].getsockname()[1]} | max {args.rooms} rooms", flush=True)
+        print(f"Joint Operation v1.0.10 | {protocol}://{args.bind}:{server.sockets[0].getsockname()[1]} | max {args.rooms} rooms", flush=True)
         print("Use this computer's reachable IP or domain in both clients. Ctrl+C stops the relay.", flush=True)
         await server.serve_forever()
 

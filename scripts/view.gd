@@ -1,5 +1,40 @@
 extends "res://scripts/game.gd"
 
+const INFO = [
+	"普攻造成法术伤害，奇美拉无视防御。",
+	"普攻可清除前方敌弹，鞘击可远距眩晕。",
+	"Mon3tr 继承攻击，150 生命，指令可叠加。",
+	"双剑普攻可清除前方敌弹，擅长范围控制。",
+	"高速物理射击，擅长集中火力打击单个目标。",
+	"普攻抵挡前方敌弹，荆棘可反击攻击者。",
+	"每击败一名敌人得 1 枚代币，上限 10 枚。",
+	"普攻群伤。碎璧造成法伤并眩晕 1 秒。",
+	"每层初始有三重护盾，普攻挥刃清弹。",
+	"墨弹溅射，首击唤出小自在。击杀叠化境。",
+	"召唤物自动追敌，受召唤强度加成。",
+	"普攻有概率标记止戈，提升对其伤害。",
+	"直刺 1 身位挡弹。治疗播种，田中回甲。",
+	"直刺 1 身位挡弹。灼燃爆发真伤减法抗。",
+	"自动布棋。连子增伤并忽视部分法抗。",
+	"法弹连击同一目标每击增伤 6%，上限 30%。",
+	"细剑清除前方敌弹。坠刃追击受控目标。",
+	"落锤砸地清弹，前方 1 身位，直径 1 身位。",
+	"左轮高速射击。狼影可追敌、挡弹。",
+	"指虎后置拳刃连斩清弹。破甲最多 3 层。",
+	"冰蓝法弹减速，狐火光域使敌人易伤。",
+	"法球减速。微粒与反重力交替使用。",
+	"薙刀横扫清弹。振奋可刷新，不叠加。",
+	"法术泡弹。技能期间治疗并获得浮泡庇护。",
+	"伞击对周围 2.3 身位内全体造成物伤。",
+	"炎刃清弹。灼燃爆发削弱法抗，留下火迹。",
+	"手动布印，下箭群伤并虚弱。触发时自疗。",
+	"刀击清弹、回血。血越少攻速越快。",
+	"领域群攻。敌人攻速降低，持续受法伤。",
+	"刻印持续 5 秒。无新目标蓄能，三合一。",
+	"重锤溅射。击中敌人或木箱会引发震波。",
+	"优先攻击重敌，重量 ≥3 时无视 60% 防御。"
+]
+
 const TouchHUD=preload("res://scripts/touch_hud.gd")
 const PauseView=preload("res://scripts/pause_view.gd")
 const EncounterFX=preload("res://scripts/encounter_fx.gd")
@@ -540,6 +575,7 @@ func draw_fighter():
 		if effect.kind=="twin_slash":TexasFX.swipe(self,effect,effect.time/effect.life)
 		if effect.kind=="dash_wind":VFX.dash_wind(self,effect)
 	if freeze_left>0:EncounterFX.crystal(self,true)
+	var bubble_batch=null
 	for b in bullets:
 		if b.style==Leaders.Patriot.SHARD:
 			EncounterFX.shard(self,b)
@@ -549,7 +585,9 @@ func draw_fighter():
 			UrsusFX.projectile(self,b)
 			continue
 		if b.style=="siracusa":
-			if selected==D.HARUKA:EastFX.bubble(self,b.p,9,run_time*5,1.0)
+			if selected==D.HARUKA:
+				if bubble_batch==null:bubble_batch=EastFX.Batch.new()
+				EastFX.bubble_b(bubble_batch,b.p,9,run_time*5,1.0)
 			else:SirFX.projectile(self,b,staff_tip)
 			continue
 		if b.style in ["ink_drop","go_stone","lantern"]:
@@ -579,6 +617,8 @@ func draw_fighter():
 			draw_arc(p,r*0.62,clock*8,clock*8+4.2,16,Color("e9003e"),2)
 			draw_circle(p,2,RED)
 		else:draw_circle(p,r*0.47,WHITE)
+	if bubble_batch!=null:bubble_batch.flush(self,false)
+	var east_batch=null
 	for effect in fx:
 		var k=effect.time/effect.life
 		var p=effect.p
@@ -592,6 +632,13 @@ func draw_fighter():
 		if effect.kind.begins_with("us_"):
 			UrsusFX.effect(self,effect,1.0-k)
 			continue
+		if effect.kind=="east_foam" or effect.kind=="east_koi":
+			if east_batch==null:east_batch=EastFX.Batch.new()
+			EastFX.effect_b(east_batch,effect,1.0-k)
+			continue
+		if east_batch!=null:
+			east_batch.flush(self)
+			east_batch=null
 		if effect.kind.begins_with("east_"):
 			EastFX.effect(self,effect,1.0-k)
 			continue
@@ -647,6 +694,7 @@ func draw_fighter():
 				for i in 9:
 					var pt=p+Vector2.from_angle(i*TAU/9)*(1-k)*r
 					rect(pt.x,pt.y,7*k,7*k,c)
+	if east_batch!=null:east_batch.flush(self)
 
 func draw_popups():
 	# A later strike can cover the previous one in the same frame.
@@ -849,6 +897,18 @@ func fit_mid(text_val:String,cx:float,cy:float,max_px:int,min_px:int,max_w:float
 		px-=1
 	mid(text_val,cx,cy,px,col,strong)
 
+func draw_pause_controls():
+	if training.active:mid("训练场    /    结束训练不会影响常规行动存档",640,620,17,GOLD)
+	elif cc.active:mid("退出将结束本次合约，保留常规行动存档",640,620,17,GOLD)
+	else:mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
+	PauseView.draw(self)
+	if touch.enabled:TouchHUD.pause(self)
+	else:
+		var hints="TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局"
+		if cc.active:hints="TAB / ESC    继续行动        Q    返回标题        M    声音        F11    全屏        R    放弃合约"
+		if training.active:hints="TAB / ESC    继续训练        Q    返回标题        M    声音        F11    全屏        R    返回选人"
+		label(hints,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
+
 func overlay():
 	draw_rect(Rect2(-touch.margin,SCREEN.size+touch.margin*2),Color(INK,0.86))
 	if state=="pause":
@@ -858,16 +918,7 @@ func overlay():
 		if difficulty.level>0:stage+="    /    难度 %02d"%difficulty.level
 		label(cc.TITLE+"    /    %d 分"%cc.final_score if cc.active else stage,95,146,19,GOLD,true)
 		mini_map(Vector2(329,366),60)
-		if training.active:mid("训练场    /    结束训练不会影响常规行动存档",640,620,17,GOLD)
-		elif cc.active:mid("退出将结束本次合约，保留常规行动存档",640,620,17,GOLD)
-		else:mid("继续游戏将还原到本层入口，放弃将删除存档" if not checkpoint.failed else "存档写入失败，关闭游戏后可能丢失进度",640,620,17,GOLD)
-		PauseView.draw(self)
-		if touch.enabled:TouchHUD.pause(self)
-		else:
-			var hints="TAB / ESC    继续行动        Q    返回标题（保留入层存档）        M    声音"+("关" if muted else "开")+"          F11    全屏          R    放弃本局"
-			if cc.active:hints="TAB / ESC    继续行动        Q    返回标题        M    声音        F11    全屏        R    放弃合约"
-			if training.active:hints="TAB / ESC    继续训练        Q    返回标题        M    声音        F11    全屏        R    返回选人"
-			label(hints,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_pause_controls()
 	elif state=="abandon":
 		mid("确定放弃本次合约？" if cc.active else "确定放弃本局？",640,297,46,WHITE,true)
 		if cc.active:

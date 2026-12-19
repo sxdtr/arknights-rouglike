@@ -21,6 +21,11 @@ var battle=false
 var ended=false
 var initial_count=0
 var total=0
+var pausing=-1
+var vote=-1
+var paused_at=-1.0
+var frozen_step=-1
+var running_at=-1.0
 
 func _initialize():call_deferred("setup")
 
@@ -83,7 +88,7 @@ func fail(reason):
 func success():
 	if ended:return
 	ended=true
-	print("PASS ",role," ",transport," P",seat_id," frames=",total)
+	print("PASS ",role," ",transport," P",seat_id," frames=",total," pause_turn=",u.pause_turn)
 	g.free()
 	quit()
 
@@ -148,6 +153,27 @@ func _process(delta):
 			if u.field.frame.team.size()!=4 or u.field.difficulty.level!=7:return fail("roster or level mismatch")
 		total+=1
 		var t=elapsed-began
+		if u.paused:
+			if u.field.state!="pause" or u.pause_seats!=4:return fail("wrong pause screen")
+			if paused_at<0:
+				paused_at=elapsed
+				frozen_step=u.field.frame.tick
+				key(KEY_D)
+				if not u.field.pause_skills:return fail("skills page")
+			if u.field.frame.tick!=frozen_step:return fail("simulation advanced while paused")
+			if vote!=u.pause_turn and elapsed-paused_at>0.35+seat_id*0.14:
+				vote=u.pause_turn
+				key(KEY_ENTER)
+			return false
+		if paused_at>=0:
+			if vote!=u.pause_turn-1:return fail("resumed before consent")
+			paused_at=-1.0
+			running_at=elapsed
+		if running_at<0:running_at=elapsed
+		if u.pause_turn<8 and (u.pause_turn>>1)+1==seat_id and pausing!=u.pause_turn and elapsed-running_at>0.45:
+			pausing=u.pause_turn
+			key(KEY_TAB if seat_id%2 else KEY_ESCAPE)
+			return false
 		if t<0.25:Input.action_press("ui_right")
 		else:Input.action_release("ui_right")
 		if u.field.player.distance_to(position)>4:moved=true
@@ -159,11 +185,12 @@ func _process(delta):
 			if stage!=5:
 				key(KEY_U)
 				stage=5
-		if role=="host" and t>3.0:
+		if role=="host" and u.pause_turn==8 and elapsed-running_at>0.6:
 			for f in u.world.members.values():f.hp=0
 			stage=6
 	elif u.page=="result":
 		if not moved or not shot or not battle:return fail("move=%s attack=%s"%[moved,shot])
+		if u.pause_turn!=8:return fail("missing pause rounds")
 		if u.report.rows.size()!=4 or u.report.win:return fail("bad result")
 		seen_result=true
 		counter+=delta

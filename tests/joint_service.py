@@ -9,7 +9,7 @@ from websockets.sync.client import connect
 from websockets.exceptions import ConnectionClosed
 
 def packet(op, **args):
-    return json.dumps({"v":109,"op":op,**args})
+    return json.dumps({"v":110,"op":op,**args})
 
 def read(ws, op):
     result = json.loads(ws.recv(timeout=3))
@@ -30,7 +30,7 @@ def exercise(url):
         assert len(key)==6 and key.isdigit()
         reject("join","missing",code="888888" if key!="888888" else "999999")
         reject("join","code",code="abc")
-        reject("join","version",code=key,v=108)
+        reject("join","version",code=key,v=109)
         party=[]
         for i in (2,3,4):
             guest=start("join",code=key)

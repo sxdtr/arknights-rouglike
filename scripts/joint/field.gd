@@ -5,8 +5,6 @@ const Codec=preload("res://scripts/joint/codec.gd")
 const World=preload("res://scripts/joint/world.gd")
 const COLORS=[Color("3bf5c5"),Color("ffb04d"),Color("75c6ff"),Color("ff8dbe")]
 const AID=Rect2(548,523,184,59)
-const LEAVE=Rect2(376,463,248,62)
-const STAY=Rect2(654,463,248,62)
 var session
 var frame={}
 var codec=Codec.new()
@@ -15,15 +13,13 @@ var dragging=-1
 var replace_prompt=false
 var results={"visible":false}
 var shots={}
+var barrage=preload("res://scripts/joint/barrage.gd").new()
 var previous={}
 var tween_time=1.0
 var local_id=0
-var map_open=false
 var local_tip=""
 var tip_left=0.0
 var aid_pointer=-99
-var map_pointer=-99
-var map_origin=Vector2.ZERO
 var local_selection=0
 
 func plate(box:Rect2,c:Color,cut=12.0):
@@ -53,6 +49,13 @@ func _input(_event):
 	pass
 
 func _process(dt):
+	if session==null or not visible:return
+	if session.paused:
+		muted=session.game.muted
+		smooth_camera=session.game.smooth_camera
+		if smooth_camera:pause_time+=dt
+		queue_redraw()
+		return
 	tip_left-=dt
 	if tween_time<1.0:tween_time=minf(1.0,tween_time+dt*22.0)
 	queue_redraw()
@@ -66,7 +69,7 @@ func accept(data:Dictionary):
 		tween_time=0.0
 	else:
 		tween_time=1.0
-	if frame.is_empty() or frame.epoch!=data.epoch or state!=me.state:
+	if frame.is_empty() or frame.data[3]!=data.data[3] or frame.data[1]!=data.data[1] or frame.team[local_id].state!=me.state:
 		local_selection=0
 		choice=0
 		touch.reset()
@@ -74,12 +77,9 @@ func accept(data:Dictionary):
 	Codec.assign_values(self,Codec.COMMON,frame.data)
 	shots.clear()
 	for id in frame.team:shots[id]=[]
-	for b in frame.shots:
-		var id=b.get("owner",0)
-		if shots.has(id):shots[id].append(b)
-		elif id==0:shots[local_id].append(b)
+	barrage.split(frame.shots,shots,local_id)
 	project(local_id)
-	state=me.state
+	state="pause" if session.paused else me.state
 	queue_redraw()
 
 func project(id,visual=false):
@@ -89,7 +89,7 @@ func project(id,visual=false):
 		player=previous[id].lerp(player,tween_time)
 
 func _draw():
-	if frame.is_empty():return
+	if frame.is_empty() or session==null:return
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	Codec.assign_values(self,Codec.COMMON,frame.data)
 	project(local_id)
@@ -109,6 +109,7 @@ func _draw():
 			shadow(player+Vector2.DOWN*15,28)
 			draw_operator(selected,player+Vector2.DOWN*14,68,facing,Color(0.6,0.65,0.73,0.63),0)
 			draw_arc(player,World.AID_RADIUS,0,TAU,72,Color(RED,0.58),1.5,true)
+	barrage.draw(self)
 	for id in order:
 		project(id,true)
 		if id!=local_id:flash=0
@@ -118,7 +119,7 @@ func _draw():
 	draw_foe_status()
 	if state=="play" and room.kind=="shop":Shop.draw_hint(self)
 	hud()
-	var map_text="战术地图" if touch.enabled else "TAB  战术地图"
+	var map_text="地图 / 暂停" if touch.enabled else "TAB / ESC  暂停"
 	rect(885,33,159,30,INK)
 	label(map_text,894,54,15,GRAY)
 	if room.exit and room.cleared and local_id!=1:
@@ -126,6 +127,7 @@ func _draw():
 		mid("由 P1 带队前进",640,468,17,MINT,true)
 	team_bar()
 	if state!="play":
+		muted=session.game.muted
 		choice=local_selection
 		overlay()
 	elif hp<=0:
@@ -138,7 +140,6 @@ func _draw():
 		draw_rect(AID,MINT,false,2)
 		var caption="中断救援" if working else "救援  P%d"%aid_target()
 		mid(("" if touch.enabled else "E    ")+caption,640,AID.get_center().y+7,20,MINT,true)
-	if map_open:draw_map()
 	if session!=null and session.dialog=="exit":session.draw_exit(self)
 
 func tip(s,col):
@@ -202,42 +203,74 @@ func aid_target():
 			if frame.team.values().all(func(ally):return ally.helping!=id):return id
 	return 0
 
-func tactical_map():
-	var lo=Vector2i.ZERO
-	var hi=Vector2i.ZERO
-	for tile in plan:
-		lo=lo.min(tile)
-		hi=hi.max(tile)
-	var center=(Vector2(hi)+Vector2(lo))/2
-	var step=Vector2(82,minf(48,203.0/(hi.y-lo.y+1)))
-	var anchor=Vector2(640,338)
-	for tile in plan:
-		var p=anchor+(Vector2(tile)-center)*step
-		for dir in [Vector2i.RIGHT,Vector2i.DOWN]:
-			if plan.has(tile+dir):
-				draw_line(p,p+Vector2(dir)*step,Color("505e6b"),5)
-	for tile in plan:
-		var p=anchor+(Vector2(tile)-center)*step
-		var size=Vector2(66,step.y-7)
-		var box=Rect2(p-size*0.5,size)
-		var data=plan[tile]
-		var col=MINT if data.exit and data.cleared else room_color(data.kind)
-		draw_rect(box,INK if data.seen else Color("222b37"))
-		draw_rect(box,GOLD if tile==cell else Color(col,0.62),false,2.5 if tile==cell else 1)
-		mid(D.ROOMS[data.kind],p.x,p.y+5,15,col,true)
-		if tile==cell:diamond(Vector2(box.position.x,p.y),5,GOLD,true)
+# The solo overlay reads this field's projection, so each player sees their
+# own skills and inventory while the shared simulation stays frozen.
+func draw_pause_controls():
+	PauseView.draw(self)
+	var ids=PackedStringArray()
+	for seat_id in session.waiting:ids.append("P%d"%seat_id)
+	var total=session.pause_seats
+	var count=total-ids.size()
+	var voted=local_id not in session.waiting
+	var status="已确认继续   %d / %d     ·     等待 %s     ·     全员确认后继续"%[count,total,"、".join(ids)]
+	mid(status,640,615,17,GOLD,true)
+	var resume_text="取消确认" if voted else "继续行动"
+	var leave_text="解散房间" if local_id==1 else "退出房间"
+	if touch.enabled:
+		TouchHUD.button(self,Touch.PAUSE_OPTIONS[0],"返回标题",TouchHUD.EDGE)
+		TouchHUD.button(self,Touch.PAUSE_OPTIONS[1],"开启声音" if muted else "静音",TouchHUD.EDGE,false,silent_web)
+		TouchHUD.button(self,Touch.PAUSE_OPTIONS[2],leave_text,RED)
+		TouchHUD.button(self,Touch.PAUSE_OPTIONS[3],resume_text,MINT if voted else TouchHUD.BLUE,true)
+	else:
+		var keys="TAB / ESC    %s        Q    返回标题        M    声音%s        F11    全屏        R    %s"%[resume_text,"关" if muted else "开",leave_text]
+		label(keys,60,663,18,GRAY,false,1160,HORIZONTAL_ALIGNMENT_CENTER)
 
-func draw_map():
-	draw_rect(Rect2(-touch.margin,SCREEN.size+touch.margin*2),Color(BLACK_INK,0.78))
-	rect(299,128,682,444,INK)
-	outline(299,128,682,444,Color(MINT,0.7),1.5)
-	mid("联合行动  /  战术地图",640,184,29,WHITE,true)
-	mid("联机战斗仍在继续    ·    P1 带队切换房间",640,222,17,GOLD,true)
-	tactical_map()
-	TouchHUD.button(self,LEAVE,"解散房间" if local_id==1 else "退出房间",RED)
-	TouchHUD.button(self,STAY,"返回战斗",MINT)
-	mid("Q   退出                ESC   继续" if not touch.enabled else "点击返回战斗继续操作",640,551,15,GRAY)
-const BLACK_INK=Color("020509")
+func clear_controls():
+	touch.reset()
+	aid_pointer=-99
+	tween_time=1.0
+
+func sync_pause():
+	clear_controls()
+	if session.paused:
+		state="pause"
+		pause_skills=false
+		pause_time=0.0
+		pause_scroll=0
+	elif not frame.is_empty():
+		state=frame.team[local_id].state
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	queue_redraw()
+
+func open_settings():
+	# Entering settings must never leave an already submitted consent behind.
+	if local_id not in session.waiting:session.vote_continue()
+	session.game.open_settings()
+
+func pause_action(key):
+	match key:
+		KEY_TAB,KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER:session.vote_continue()
+		KEY_P:open_settings()
+		KEY_Q:session.ask_exit(true)
+		KEY_R:session.ask_exit()
+		KEY_M:session.game.route_action(KEY_M)
+		_:game_key(key)
+	queue_redraw()
+
+func pause_input(event):
+	if event is InputEventMouseMotion and not touch.enabled:
+		pause_hover=Touch.PAUSE_PAGE.has_point(event.position)
+		var hot=pause_hover or Touch.PAUSE_SETTINGS.has_point(event.position)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hot else Input.CURSOR_ARROW)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index==MOUSE_BUTTON_WHEEL_UP:pause_action(KEY_UP)
+		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:pause_action(KEY_DOWN)
+		elif event.button_index==MOUSE_BUTTON_LEFT and not touch.enabled:
+			if Touch.PAUSE_PAGE.has_point(event.position):flip_pause_page()
+			elif Touch.PAUSE_SETTINGS.has_point(event.position):open_settings()
+			return
+	touch.handle(self,event)
+	queue_redraw()
 
 func toast(info):
 	local_tip=info
@@ -247,9 +280,9 @@ func sound(key:String,gain=-10.0):
 	if session!=null:session.local_sound(key,gain)
 
 func send_command(action="",index=0):
-	if frame.is_empty() or session==null:return
-	var move=Vector2.ZERO if map_open or state!="play" else movement_input()
-	var fire=not map_open and state=="play" and (Input.is_key_pressed(KEY_J) or touch.pressed(0))
+	if frame.is_empty() or session==null or session.paused:return
+	var move=Vector2.ZERO if state!="play" else movement_input()
+	var fire=state=="play" and (Input.is_key_pressed(KEY_J) or touch.pressed(0))
 	session.command({"op":"input","view":state,"epoch":frame.epoch,"x":move.x,"y":move.y,"fire":fire,"action":action,"n":index})
 
 func interact():
@@ -258,18 +291,11 @@ func interact():
 func cross_door(index:int):
 	send_command("door",index)
 
-func toggle_map():
-	map_open=not map_open
-	touch.reset()
-	map_pointer=-99
-	send_command()
-
 func route_action(key):
-	if key==KEY_TAB or (key==KEY_ESCAPE and (map_open or state!="event")):
-		toggle_map()
-	elif map_open:
-		if key==KEY_Q:session.ask_exit()
-		elif key==KEY_ENTER:toggle_map()
+	if session.paused:
+		pause_action(key)
+	elif key==KEY_TAB or (key==KEY_ESCAPE and state!="event"):
+		session.request_pause()
 	elif state=="play":
 		match key:
 			KEY_J:send_command("attack")
@@ -288,18 +314,14 @@ func handle(event):
 		if event.pressed and not event.echo:route_action(event.keycode)
 		return
 	if frame.is_empty():return
+	if session.paused:
+		pause_input(event)
+		return
 	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):
 		var pointer=event.index if event is InputEventScreenTouch else -2
 		var p=event.position
-		if map_open:
-			if event.pressed:
-				map_origin=p
-				map_pointer=pointer
-			elif map_pointer==pointer:
-				map_pointer=-99
-				if event.canceled:return
-				if LEAVE.has_point(map_origin) and LEAVE.has_point(p):session.ask_exit()
-				elif STAY.has_point(map_origin) and STAY.has_point(p):toggle_map()
+		if event.pressed and state=="play" and (Touch.PAUSE.has_point(p) or Touch.MAP.has_point(p)):
+			session.request_pause()
 			return
 		if event.pressed and state=="play" and aid_target()>0 and AID.has_point(p):
 			aid_pointer=pointer
@@ -309,16 +331,12 @@ func handle(event):
 			if not event.canceled and AID.has_point(p):interact()
 			return
 		if event is InputEventMouseButton and not touch.enabled:
-			if event.pressed and Touch.MAP.has_point(p):
-				toggle_map()
-				return
 			if state in ["reward","event"] and event.pressed:
 				for i in 3:
 					if Touch.card(i).has_point(p):
 						local_selection=i
 						send_command("confirm",i)
 				return
-	if map_open:return
 	choice=local_selection
 	touch.handle(self,event)
 	local_selection=choice

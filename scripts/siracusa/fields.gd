@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Batch=preload("res://scripts/fx_batch.gd")
 const ICE=Color("83ebff")
 const WHITE=Color("f9fffb")
 const AMBER=Color("ffab23")
@@ -49,39 +50,45 @@ static func foxfire(g):
 	var age=g.sui.durations[2]-g.buffs[2]
 	var r=g.sui.FIELD_RADIUS
 	var beat=pow(1.0-fposmod(age,1.0),3)
-	g.draw_circle(p,r,Color("4b99ef",0.094+0.044*beat))
-	g.draw_arc(p,r,0,TAU,128,Color("528dff",0.62),5)
-	g.draw_arc(p,r,0,TAU,128,ICE,1.5)
-	g.draw_arc(p,r-9,0,TAU,128,Color(WHITE,0.39),1)
+	var b=Batch.new()
+	b.circle(p,r,Color("4b99ef",0.094+0.044*beat),48)
+	b.arc_ring(p,r,0,TAU,5.0,Color("528dff",0.62),68)
+	b.arc_ring(p,r,0,TAU,1.5,ICE,68)
+	b.arc_ring(p,r-9,0,TAU,1.0,Color(WHITE,0.39),64)
+	var flames=[]
 	for i in 9:
 		var a=TAU*i/9.0+age*0.135
 		var axis=Vector2.from_angle(a)
 		var foot=p+axis*(r-18)
-		# A pair of fine petal contours links each fire to the inner seal.
 		for side in [-1,1]:
 			var path=PackedVector2Array()
-			for j in 17:
-				var u=j/16.0
+			path.resize(13)
+			for j in 13:
+				var u=j/12.0
 				var offset=side*(0.29*sin(PI*u)+0.06*(1-u))
-				path.append(p+Vector2.from_angle(a+offset)*lerpf(48,r-18,u))
-			g.draw_polyline(path,Color(ICE,0.16+beat*0.22),1.6)
-		g.draw_arc(p,r-4,a-0.12,a+0.12,14,Color(WHITE,0.86),2.0)
-		g.diamond(p+Vector2.from_angle(a+PI/9)*r,5,WHITE,true)
+				path[j]=p+Vector2.from_angle(a+offset)*lerpf(48,r-18,u)
+			b.polyline(path,1.6,Color(ICE,0.16+beat*0.22))
+		b.arc_ring(p,r-4,a-0.12,0.24,2.0,Color(WHITE,0.86),10)
+		b.diamond(p+Vector2.from_angle(a+PI/9)*r,5,WHITE)
 		var q=(foot-Vector2(0,10+4*sin(t*3+i*2.4))).round()
-		g.glow(q,37+9*beat,Color("376afa"),0.80)
-		g.glow(q,21,ICE,0.73)
-		g.draw_texture_rect(flame_texture(int(age*10)+i*3),Rect2(q-Vector2(22,19),Vector2(44,38)),false)
+		b.glow(q,37+9*beat,Color("376afa"),0.80)
+		b.glow(q,21,ICE,0.73)
+		flames.append([int(age*10)+i*3,Rect2(q-Vector2(22,19),Vector2(44,38))])
 		for j in 3:
 			var f=fposmod(t*0.83+j/3.0+i*0.84,1.0)
 			var mote=q+Vector2(12*sin(i+j*3.5+f*2.5),-8-f*28)
-			g.diamond(mote.round(),3.4*sin(PI*f),ICE if j==1 else WHITE,true)
+			b.diamond(mote.round(),3.4*sin(PI*f),ICE if j==1 else WHITE)
 	for j in 38:
 		var f=fposmod(t*0.29+j*0.318,1.0)
 		var q=p+Vector2.from_angle(j*2.4+t*0.16)*(46+sqrt(f)*(r-56))
 		var s=sin(PI*f)*3
 		if s>0.4:
-			g.draw_line(q-Vector2(s,0),q+Vector2(s,0),ICE,1.5)
-			g.draw_line(q-Vector2(0,s*1.53),q+Vector2(0,s*1.53),WHITE,1.6)
+			b.line(q-Vector2(s,0),q+Vector2(s,0),1.5,ICE)
+			b.line(q-Vector2(0,s*1.53),q+Vector2(0,s*1.53),1.6,WHITE)
+	b.flush_polys(g)
+	b.flush_glows(g)
+	for item in flames:
+		g.draw_texture_rect(flame_texture(item[0]),item[1],false)
 
 # Two interlacing stems, alternating hooked thorns and small gold studs.
 static func crown(g):
@@ -89,16 +96,18 @@ static func crown(g):
 	var r=g.sui.THORNS
 	var age=g.sui.durations[1]-g.buffs[1]
 	var beat=pow(1.0-fposmod(age,1.0),3)
-	g.draw_circle(p,r,Color("ffb520",0.076+0.05*beat))
-	g.draw_arc(p,r,0,TAU,108,Color(AMBER,0.72),2)
-	g.draw_arc(p,r-26,0,TAU,108,Color(GOLD,0.29),1)
+	var b=Batch.new()
+	b.circle(p,r,Color("ffb520",0.076+0.05*beat),48)
+	b.arc_ring(p,r,0,TAU,2.0,Color(AMBER,0.72),64)
+	b.arc_ring(p,r-26,0,TAU,1.0,Color(GOLD,0.29),64)
 	for i in 2:
 		var path=PackedVector2Array()
-		for j in 145:
-			var a=TAU*j/144
-			path.append(p+Vector2.from_angle(a)*(r-12+sin(12*a+PI*i)*6))
-		g.draw_polyline(path,BRONZE,5)
-		g.draw_polyline(path,AMBER if i==0 else GOLD,2.6)
+		path.resize(97)
+		for j in 97:
+			var a=TAU*j/96
+			path[j]=p+Vector2.from_angle(a)*(r-12+sin(12*a+PI*i)*6)
+		b.polyline(path,5.0,BRONZE)
+		b.polyline(path,2.6,AMBER if i==0 else GOLD)
 	for i in 24:
 		var a=TAU*i/24
 		var d=Vector2.from_angle(a)
@@ -107,28 +116,29 @@ static func crown(g):
 		var n=d.orthogonal()*(1 if i%2 else -1)
 		var tip=q-d*h+n*h*0.40
 		var bend=q-d*h*0.54
-		g.draw_colored_polygon(PackedVector2Array([q-n*8,bend-n*5,tip,bend+n*4,q+n*5]),BRONZE)
-		g.draw_colored_polygon(PackedVector2Array([q-n*5,bend-n*3,tip,bend+n*2,q+n*3]),GOLD)
-		g.draw_polyline(PackedVector2Array([q,bend,tip]),WHITE,1.5)
-		g.diamond(q,6,AMBER,true)
-		g.diamond(q,3.5,WHITE,true)
+		b.poly(PackedVector2Array([q-n*8,bend-n*5,tip,bend+n*4,q+n*5]),BRONZE)
+		b.poly(PackedVector2Array([q-n*5,bend-n*3,tip,bend+n*2,q+n*3]),GOLD)
+		b.polyline(PackedVector2Array([q,bend,tip]),1.5,WHITE)
+		b.diamond(q,6,AMBER)
+		b.diamond(q,3.5,WHITE)
 		if i%2==0:
-			g.glow(q,21,GOLD,0.62)
-			g.diamond(q+d*8,5,GOLD,true)
-			g.draw_line(q+d*5,q+d*17,WHITE,1.5)
+			b.glow(q,21,GOLD,0.62)
+			b.diamond(q+d*8,5,GOLD)
+			b.line(q+d*5,q+d*17,1.5,WHITE)
 		var u=fposmod(age*0.63+i*0.317,1)
 		var mote=tip-d*29-Vector2(0,40*u)
-		g.diamond(mote,3.3*sin(PI*u),GOLD,true)
+		b.diamond(mote,3.3*sin(PI*u),GOLD)
 	# A radiant crown behind the shoulders leaves the face clear.
 	var center=p-Vector2(0,27)
-	g.glow(center,80,AMBER,0.36+beat*0.19)
-	for radius in [46,50]:g.draw_arc(center,radius,-PI,0,44,GOLD,1.6)
+	b.glow(center,80,AMBER,0.36+beat*0.19)
+	for radius in [46,50]:b.arc_ring(center,radius,-PI,PI,1.6,GOLD,32)
 	for j in 13:
 		var d=Vector2.from_angle(-PI+j*PI/12)
 		var q=center+d*50
 		var h=20 if j%2==0 else 8
-		g.draw_colored_polygon(PackedVector2Array([q+d*h,q+d.orthogonal()*3,q-d*4,q-d.orthogonal()*3]),GOLD)
-		g.diamond(q,2.4,WHITE,true)
+		b.poly(PackedVector2Array([q+d*h,q+d.orthogonal()*3,q-d*4,q-d.orthogonal()*3]),GOLD)
+		b.diamond(q,2.4,WHITE)
+	b.flush(g)
 
 static func erupt(g,p,r,k):
 	var a=minf(1,k*3)
