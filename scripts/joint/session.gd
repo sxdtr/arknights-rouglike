@@ -92,7 +92,7 @@ func edit_fields():
 	if page!="address" or pending or dialog!="":return
 	var lan=mode=="lan"
 	if not (mode=="direct" and host_form):
-		addr.placeholder_text="例  192.168.1.8" if lan else ("例  ws://192.168.1.8:27873" if mode=="relay" else "房主 IP 或域名，默认端口 27871")
+		addr.placeholder_text="例  192.168.1.8" if lan else ("例  "+Link.DEFAULT_RELAY if mode=="relay" else "房主 IP 或域名，默认端口 27871")
 		place_editor(addr,LAN_ADDR if lan else EDIT_ADDR)
 	if not host_form and not lan:place_editor(key_box,EDIT_CODE)
 

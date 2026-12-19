@@ -82,6 +82,7 @@ func run():
 	check(u.net.scan==null and u.page=="radar" and not u.addr.visible,"stop scan")
 	tap(u.RADAR_BUTTONS[3])
 	check(u.mode=="relay" and u.addr.visible and u.key_box.visible,"alliance code entry")
+	check(u.addr.text==u.Link.DEFAULT_RELAY,"default cloud relay prefilled")
 	tap(u.EDIT_CODE)
 	check(u.key_box.has_focus(),"tap key")
 	u.key_box.text="12"

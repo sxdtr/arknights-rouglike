@@ -21,7 +21,7 @@ var page=""
 var dialog=""
 var report={}
 var stats={}
-var service_address=""
+var service_address=Link.DEFAULT_RELAY
 var direct_address=""
 var notice=""
 var notice_time=0.0
@@ -119,7 +119,8 @@ func init(g):
 	for key in STAT_KEYS:
 		var value=cfg.get_value("stats",key,0)
 		stats[key]=maxi(0,value) if value is int else 0
-	service_address=str(cfg.get_value("net","relay","")).left(200)
+	service_address=str(cfg.get_value("net","relay",Link.DEFAULT_RELAY)).strip_edges().left(200)
+	if service_address.is_empty():service_address=Link.DEFAULT_RELAY
 	direct_address=str(cfg.get_value("net","direct","")).left(200)
 
 func store_prefs():

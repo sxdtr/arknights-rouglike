@@ -135,11 +135,11 @@ static func address(g,u):
 		if relay or not u.host_form:g.label("同盟服务地址" if relay else "房主地址",749,266,17,A.MUTED,true)
 		if not u.host_form:g.label("同盟密钥",749,377,17,A.MUTED,true)
 		if relay:
-			g.label("所有玩家填写相同的服务地址",750,494,18,A.PAPER,true)
+			g.label("默认已填入云端同盟服务，也可改为自建地址",750,494,17,A.PAPER,true)
 			g.label("自建服务默认端口 27873，支持 ws 和 wss",750,528,16,A.MUTED)
 			if u.host_form:
 				g.label("建房后将生成六位数字密钥",750,394,19,col,true)
-				g.label("请将服务地址与密钥发给队友",750,426,17,A.MUTED)
+				g.label("默认服务下仅需把六位密钥发给队友",750,426,17,A.MUTED)
 		elif u.host_form:
 			g.label("此设备作为房主",749,286,23,A.PAPER,true)
 			g.label("房主监听 TCP 27871 端口",749,332,19,col,true)

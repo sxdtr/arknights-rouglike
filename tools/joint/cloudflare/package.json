@@ -1,0 +1,10 @@
+{
+  "name": "afterlight-joint-relay",
+  "private": true,
+  "version": "1.0.10",
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes wrangler@4 dev",
+    "deploy": "npx --yes wrangler@4 deploy"
+  }
+}

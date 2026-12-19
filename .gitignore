@@ -23,3 +23,7 @@ export_credentials.cfg
 *.p12
 *.pem
 *.key
+__pycache__/
+*.pyc
+.wrangler/
+node_modules/
