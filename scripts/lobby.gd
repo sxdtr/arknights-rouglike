@@ -6,7 +6,8 @@ const HIT_BACK = -2
 const HIT_LEFT = -3
 const HIT_RIGHT = -4
 const HIT_RESELECT = -5
-const MENU = ["title","settings","layout","select","profile","deck","help","terminal","cc_theme","cc_tree","cc_result"]
+const MENU = ["title","settings","layout","select","profile","deck","help","terminal","cc_theme","cc_tree","cc_result","joint"]
+var joint=preload("res://scripts/joint/session.gd").new()
 var terminal=preload("res://scripts/cc_terminal.gd").new()
 const TITLE_ACTIONS = ["开始游戏","继续游戏","设置","退出游戏"]
 const Settings=preload("res://scripts/settings_view.gd")
@@ -139,6 +140,7 @@ func _ready():
 		if not OS.get_cmdline_args().has("--script"):difficulty.read("user://difficulty.cfg")
 		if not checkpoint.data.is_empty():menu_item=1
 		load_preferences()
+	joint.attach(self)
 	apply_music()
 	sync_music()
 
@@ -411,6 +413,9 @@ func close_to_title():
 	tick_camera(1.0)
 
 func back(close_deck=false):
+	if state=="joint":
+		joint.back()
+		return
 	if terminal.handles(state):
 		terminal.back(self)
 		return
@@ -544,12 +549,18 @@ func route_action(key):
 		transition("title")
 		menu_item=0 if checkpoint.data.is_empty() else 1
 
+func _exit_tree():
+	if joint.game!=null:joint.shutdown()
+
 func _notification(what):
 	if not is_node_ready():return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		touch.reset()
 		terminal.reset_pointer()
 		finish_drag()
+		if state=="joint":
+			joint.reset_pointer()
+			if joint.field!=null and not joint.field.map_open:joint.field.toggle_map()
 		if state=="layout":editor.cancel_drag()
 		if touch.enabled and state=="play":state="pause"
 	elif what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -564,6 +575,13 @@ func _input(event):
 	if touch.margin!=Vector2.ZERO and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
 		event=event.xformed_by(Transform2D(0,-touch.margin))
 	if not touch.enabled and event is InputEventScreenTouch:setup_touch()
+	if state=="joint":
+		if event is InputEventKey and event.keycode in [KEY_F11,KEY_M] and not joint.is_typing():
+			if event.pressed and not event.echo:
+				super(event)
+				store_preferences()
+		else:joint.handle(event)
+		return
 	if terminal.handles(state):
 		if event is InputEventKey and event.keycode in [KEY_F11,KEY_M]:
 			if event.pressed and not event.echo:
@@ -663,6 +681,7 @@ func _input(event):
 
 func _process(dt):
 	position=touch.margin
+	if state=="joint":joint.tick(dt)
 	if terminal.handles(state):terminal.tick(self,dt)
 	if state=="play" and smooth_camera and wall_shake>0 and not touch.enabled:
 		position=(Vector2(sin(clock*113),cos(clock*131))*wall_shake*28).round()
@@ -677,6 +696,10 @@ func _process(dt):
 
 func _draw():
 	if touch.enabled:TouchHUD.margins(self)
+	if state=="joint":
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		joint.draw()
+		return
 	if terminal.handles(state):
 		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		terminal.draw(self)
@@ -799,6 +822,9 @@ func near_door():
 	return absf(deck_pos.x-DOOR.x)<118 and deck_pos.y<=311
 
 func _physics_process(dt):
+	if state=="joint":
+		joint.physics(dt)
+		return
 	if state!="deck":
 		super(dt)
 		return

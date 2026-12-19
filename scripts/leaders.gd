@@ -16,10 +16,11 @@ static func start_rain(g):
 	var width=g.FIELD.size.y/RAIN_ROWS
 	var nearest=roundi((g.player.y-g.FIELD.position.y)/width)-1
 	var gap=g.rng.randi_range(maxi(1,nearest-5),mini(RAIN_ROWS-3,nearest+5))
-	g.rain={"gap":gap,"width":width,"y":g.FIELD.position.y+(gap+1)*width,
-		"time":RAIN_LEAD,"x":g.FIELD.position.x}
+	g.rain.clear()
+	g.rain.merge({"gap":gap,"width":width,"y":g.FIELD.position.y+(gap+1)*width,
+		"time":RAIN_LEAD,"x":g.FIELD.position.x})
 	# Do not strand a targeted shot, cross or fire pool in the indicated gap.
-	g.bullets=g.bullets.filter(func(b):return b.ally)
+	g.bullets.assign(g.bullets.filter(func(b):return b.ally))
 	g.warnings.clear()
 	g.sound("bolt",-11)
 
@@ -190,17 +191,20 @@ static func resolve(g,w):
 		g.add_effect("burst",impact,FLAME,w.r*1.3,0.42)
 	var reach=w.r if kind=="虫爆" else w.r+9
 	var is_explosion=not burning and kind!="ice"
-	if impact.distance_to(g.player)<=reach:
-		var vulnerable=g.hurt(w.power,w.ice,burning,is_explosion,w.get("attacker"))
-		if vulnerable and kind=="破甲" and not g.rstats.get("fire_blast_ward",false):
-			g.armor_wait=maxf(5.0,g.armor_wait)
-			g.add_effect("skill",g.player+Vector2.UP*64,g.GOLD,17,0.9,"护甲停充 5s")
-		if vulnerable and kind=="灼息":
-			for j in 4:
-				mark(g,g.clamp_pos(impact+Vector2.from_angle(j*PI/2)*85,6),53,1.0,12,"引燃")
-	if not g.mon.is_empty() and impact.distance_to(g.mon.p)<w.r+18:
-		var mon_raw=w.power*(1.0-g.D.Relics.BLAST_REDUCTION) if (is_explosion and g.rstats.get("fire_blast_ward",false)) else w.power
-		g.mon_hurt(mon_raw)
+	var ignite=false
+	for actor in g.combatants():
+		if impact.distance_to(actor.player)<=reach:
+			var vulnerable=actor.hurt(w.power,w.ice,burning,is_explosion,w.get("attacker"))
+			if vulnerable and kind=="破甲" and not actor.rstats.get("fire_blast_ward",false):
+				actor.armor_wait=maxf(5.0,actor.armor_wait)
+				actor.add_effect("skill",actor.player+Vector2.UP*64,actor.GOLD,17,0.9,"护甲停充 5s")
+			if vulnerable and kind=="灼息":ignite=true
+		if not actor.mon.is_empty() and impact.distance_to(actor.mon.p)<w.r+18:
+			var mon_raw=w.power*(1.0-actor.D.Relics.BLAST_REDUCTION) if (is_explosion and actor.rstats.get("fire_blast_ward",false)) else w.power
+			actor.mon_hurt(mon_raw)
+	if ignite:
+		for j in 4:
+			mark(g,g.clamp_pos(impact+Vector2.from_angle(j*PI/2)*85,6),53,1.0,12,"引燃")
 	var color=ICE if w.ice else (FLAME if kind in ["引燃","灼息","C4","虫爆"] else g.RED)
 	g.add_effect("ring",impact,color,w.r,0.31)
 	if kind in ["震地",Patriot.CROSS]:g.add_effect("quake",impact,g.GOLD,w.r,0.5)

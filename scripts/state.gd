@@ -194,7 +194,7 @@ func _ready():
 func sync_music():
 	match state:
 		"title","help":music.switch_to("title")
-		"select","profile","deck","terminal","cc_theme","cc_tree","cc_result":music.switch_to("selection")
+		"select","profile","deck","terminal","joint","cc_theme","cc_tree","cc_result":music.switch_to("selection")
 		"play","reward","win","lost":
 			var boss = state=="play" and room.get("kind","")=="boss" and not room.get("cleared",true)
 			music.switch_to("theme_%d_%s" % [zone+1,"boss" if boss else "field"])

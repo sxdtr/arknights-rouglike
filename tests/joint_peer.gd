@@ -1,0 +1,171 @@
+extends SceneTree
+## Run from tests/joint_processes.py. All traffic is restricted to loopback.
+var g
+var u
+var role
+var transport
+var room_file
+var started
+var stage=0
+var first_frame=0
+var position
+var counter=0.0
+var sent=false
+var wrote=false
+var began=0.0
+var moved=false
+var shot=false
+var seen_result=false
+var seat_id=0
+var battle=false
+var ended=false
+var initial_count=0
+var total=0
+
+func _initialize():call_deferred("setup")
+
+func key(code):
+	var e=InputEventKey.new()
+	e.pressed=true
+	e.keycode=code
+	g._input(e)
+
+func click(p):
+	for pressed in [true,false]:
+		var e=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.position=p
+		e.pressed=pressed
+		g._input(e)
+
+func setup():
+	var args=OS.get_cmdline_user_args()
+	role=args[0]
+	transport=args[1]
+	room_file=args[2]
+	g=load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	g.muted=true
+	g.smooth_camera=false
+	started=Time.get_ticks_msec()
+	u=g.joint
+	u.net.bind_ip="127.0.0.1"
+	g.difficulty.highest=7 if role=="host" else 0
+	g.difficulty.choice=0
+	g.terminal.open(g)
+	key(KEY_D)
+	key(KEY_D)
+	key(KEY_ENTER)
+	click(u.PLAY.get_center())
+	click(u.RADAR_BUTTONS[(0 if role=="host" else 1)+(0 if transport=="lan" else 2)].get_center())
+	if transport=="direct":click(u.METHOD[1].get_center())
+	if role=="host":
+		if transport!="lan":
+			u.addr.text="127.0.0.1"
+			click(u.NET_SUBMIT.get_center())
+		if u.page!="wheel":return fail("not on wheel")
+		u.set_level(8)
+		click(u.CREATE.get_center())
+		if u.locked_level!=-1 or u.page!="wheel":return fail("locked preview became room")
+		u.set_level(7)
+		click(u.CREATE.get_center())
+		u.set_level(0)
+		if u.locked_level!=7:return fail("difficulty lock")
+	else:
+		if u.page!="address":return fail("no join form")
+
+func fail(reason):
+	if ended:return
+	ended=true
+	printerr("FAIL ",role," ",transport," ",reason," ",u.page," ",u.notice)
+	quit(1)
+
+func success():
+	if ended:return
+	ended=true
+	print("PASS ",role," ",transport," P",seat_id," frames=",total)
+	g.free()
+	quit()
+
+func _process(delta):
+	if u==null or ended:return false
+	var elapsed=(Time.get_ticks_msec()-started)*0.001
+	if elapsed>28:
+		fail("timeout stage=%d"%stage)
+		return false
+	if u.page=="radar" and not seen_result:
+		fail("disconnected")
+		return false
+	if u.page=="address" and transport!="lan" and not sent and FileAccess.file_exists(room_file):
+		var name=FileAccess.get_file_as_string(room_file).strip_edges()
+		if name.length()==6:
+			u.addr.text="127.0.0.1"
+			u.key_box.text=name
+			click(u.NET_SUBMIT.get_center())
+			sent=true
+	if u.page=="address" and transport=="lan" and not sent and not u.net.rooms.is_empty():
+		click(u.room_row(0).get_center())
+		sent=true
+	if u.page=="room":
+		seat_id=u.net.seat
+		if u.locked_level!=7:return fail("level sync")
+		if not wrote and role=="host":
+			click(u.op_box(0).get_center())
+			print("publishing code file ",room_file," at ",elapsed)
+			var f=FileAccess.open(room_file,FileAccess.WRITE)
+			if f==null:return fail(str(FileAccess.get_open_error()))
+			f.store_string(u.net.code)
+			f.close()
+			wrote=true
+			print("published ",FileAccess.file_exists(room_file))
+		if role!="host" and stage==0:
+			print("joined ",seat_id)
+			# Submit the same operator even though the UI prevents this.
+			u.net.send_json(1,{"op":"pick","id":0})
+			stage=1
+		if role!="host" and stage==1 and u.notice.contains("选中"):
+			if u.picked[seat_id-1]!=-1:return fail("duplicate accepted")
+			click(u.op_box([0,0,4,9,10][seat_id]).get_center())
+			stage=2
+		if stage==2 and u.picked[seat_id-1]>=0:
+			click(u.ROOM_ACTION.get_center())
+			stage=3
+		if role=="host" and u.players()==4 and u.can_start():
+			if u.picked!=[0,4,9,10]:return fail("unexpected roster")
+			click(u.ROOM_ACTION.get_center())
+			for f in u.world.members.values():
+				f.hurt_time=45.0
+			for e in u.world.members[1].enemies:
+				e.hp=1000000
+				e.max=e.hp
+			stage=4
+	elif u.page=="fight" and not u.field.frame.is_empty():
+		if not battle:
+			began=elapsed
+			battle=true
+			position=u.field.player
+			initial_count=u.field.enemies.size()
+			if u.field.frame.team.size()!=4 or u.field.difficulty.level!=7:return fail("roster or level mismatch")
+		total+=1
+		var t=elapsed-began
+		if t<0.25:Input.action_press("ui_right")
+		else:Input.action_release("ui_right")
+		if u.field.player.distance_to(position)>4:moved=true
+		if u.field.attack_time>0:shot=true
+		counter-=delta
+		if counter<=0:
+			counter=0.06
+			u.command({"op":"input","view":"play","epoch":u.field.frame.epoch,"x":-1.0 if t>1 else 1.0,"y":0,"fire":true,"action":"attack","n":0})
+			if stage!=5:
+				key(KEY_U)
+				stage=5
+		if role=="host" and t>3.0:
+			for f in u.world.members.values():f.hp=0
+			stage=6
+	elif u.page=="result":
+		if not moved or not shot or not battle:return fail("move=%s attack=%s"%[moved,shot])
+		if u.report.rows.size()!=4 or u.report.win:return fail("bad result")
+		seen_result=true
+		counter+=delta
+		if role!="host" or counter>0.8:success()
+	return false

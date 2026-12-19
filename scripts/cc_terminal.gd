@@ -18,7 +18,10 @@ const RETRY=-12
 const PICK=-13
 const DIFFICULTY=-14
 const PRACTICE=-15
-const MODES=[NORMAL,CONTRACT,PRACTICE]
+const JOINT=-16
+const MEDALS=-17
+const TROPHY_BOX=Rect2(156,432,224,58)
+const MODES=[NORMAL,CONTRACT,JOINT,PRACTICE]
 var levels=preload("res://scripts/difficulty_view.gd").new()
 const RETURN=Rect2(38,24,78,48)
 const HOUSE=Rect2(118,24,156,48)
@@ -26,9 +29,10 @@ const MAIN=Rect2(94,116,1092,418)
 const DEPLOY=Rect2(904,425,236,70)
 const CARD=Rect2(113,241,1054,274)
 const FEATURE=Rect2(384,128,845,368)
-const REGULAR=Rect2(350,606,178,92)
-const SEASON=Rect2(551,606,178,92)
-const RANGE_TAB=Rect2(752,606,178,92)
+const REGULAR=Rect2(251,606,178,92)
+const SEASON=Rect2(451,606,178,92)
+const JOINT_TAB=Rect2(651,606,178,92)
+const RANGE_TAB=Rect2(851,606,178,92)
 const CLEAR_BOX=Rect2(1124,112,91,39)
 const SUMMARY=Rect2(848,190,384,394)
 const ITEMS=Rect2(866,204,340,363)
@@ -173,6 +177,9 @@ func hit(g,p):
 			if REGULAR.has_point(p):return NORMAL
 			if SEASON.has_point(p):return CONTRACT
 			if RANGE_TAB.has_point(p):return PRACTICE
+			if JOINT_TAB.has_point(p):return JOINT
+			if mode==2 and TROPHY_BOX.has_point(p):return MEDALS
+			if mode==2 and MAIN.has_point(p):return PANEL
 			if mode!=1 and DEPLOY.has_point(p) and Geometry2D.is_point_in_polygon(p,g.plate_points(DEPLOY)):return PANEL
 			if mode==1 and g.cc.opened and CARD.has_point(p):return PANEL
 		"cc_theme":
@@ -217,9 +224,11 @@ func activate(g,id):
 			elif id in MODES:
 				mode=MODES.find(id)
 				show_page(g,"terminal")
+			elif id==MEDALS and mode==2:g.joint.enter(true)
 			elif id==PANEL:
 				if mode==0:g.request_deployment()
-				elif mode==2:
+				elif mode==2:g.joint.enter()
+				elif mode==3:
 					g.transition("play")
 					g.start_run(g.selected,false,true)
 				elif g.cc.opened:show_page(g,"cc_theme")

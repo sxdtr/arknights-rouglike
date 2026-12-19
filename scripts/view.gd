@@ -387,6 +387,13 @@ func enemy_sprite(e,foot,bob,mod):
 
 
 func actors():
+	draw_ground_effects()
+	draw_danger()
+	draw_fighter()
+	draw_popups()
+	draw_foe_status()
+
+func draw_ground_effects():
 	if selected==D.TEXAS:TexasFX.field(self)
 	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
 	if Sui.STUDENTS.has(selected):StudentFX.field(self)
@@ -407,6 +414,8 @@ func actors():
 				var radial=Vector2.from_angle(j*TAU/6)
 				draw_line(effect.p,effect.p+radial*effect.size,Color(Leaders.ICE,0.6*alpha),3)
 				diamond(effect.p+radial*effect.size*0.74,6,Color(WHITE,0.65*alpha))
+
+func draw_danger():
 	if not rain.is_empty():EncounterFX.fire_lane(self)
 	for w in warnings:
 		var kind=w.get("type","")
@@ -472,6 +481,8 @@ func actors():
 				draw_arc(p,target_e.r+11,a+0.36,a+1.2,8,Color(WHITE,0.72),2,true)
 	for w in warnings:
 		if w.get("type","") in ["投枪","直投"]:VFX.telegraph(self,w)
+
+func draw_fighter():
 	if not mon.is_empty():draw_mon()
 	if selected in [D.LING,D.DUSK]:SuiFX.companions(self)
 	if Sui.SIRACUSA.has(selected):SirFX.Familiars.draw(self)
@@ -636,6 +647,8 @@ func actors():
 				for i in 9:
 					var pt=p+Vector2.from_angle(i*TAU/9)*(1-k)*r
 					rect(pt.x,pt.y,7*k,7*k,c)
+
+func draw_popups():
 	# A later strike can cover the previous one in the same frame.
 	# Keep floating text above every swing, including summoned allies.
 	for effect in fx:
@@ -646,6 +659,8 @@ func actors():
 		mid(effect.text,p.x+1,p.y+2,effect.size,Color(INK,c.a),true)
 		mid(effect.text,p.x,p.y,effect.size,c,true)
 	if flash>0: draw_rect(SCREEN,Color(RED,flash))
+
+func draw_foe_status():
 	# Keep the stun stars and timer legible above the slash.
 	for e in enemies:
 		if e.silence>0 or e.arts_down>0:
@@ -835,7 +850,7 @@ func fit_mid(text_val:String,cx:float,cy:float,max_px:int,min_px:int,max_w:float
 	mid(text_val,cx,cy,px,col,strong)
 
 func overlay():
-	draw_rect(SCREEN,Color(INK,0.86))
+	draw_rect(Rect2(-touch.margin,SCREEN.size+touch.margin*2),Color(INK,0.86))
 	if state=="pause":
 		label("行动暂停",93,103,33,WHITE,true)
 		TouchHUD.button(self,Touch.PAUSE_SETTINGS,"设置" if touch.enabled else "P   设置",TouchHUD.BLUE)

@@ -23,6 +23,9 @@ const SPIRIT_GAP = 0.105
 
 const Leaders=preload("res://scripts/leaders.gd")
 const Sui=preload("res://scripts/sui_roster.gd")
+var squad=null
+var seat=0
+var previous_position=CENTER
 var sui=null
 var exusiai=preload("res://scripts/exusiai.gd").new()
 var texas=preload("res://scripts/texas.gd").new()
@@ -296,7 +299,7 @@ func projectile(origin,dir,velocity,power,ally,color,radius=6,orb=false):
 		radius*=1.5
 		color=Color("ff143e")
 	bullets.append({"p":origin,"v":dir*velocity,"power":power,"ally":ally,
-		"color":color,"r":radius,"style":"","orb":orb,"chimera":chimera,"kind":spell_type() if ally else -1,"life":6.0})
+		"owner":seat if ally else 0,"color":color,"r":radius,"style":"","orb":orb,"chimera":chimera,"kind":spell_type() if ally else -1,"life":6.0})
 
 func target():
 	var e=sui.priority(self) if selected==D.ROSA else nearest(player)
@@ -652,12 +655,14 @@ func spiral(e,count,angle,velocity,color=RED):
 
 # Keep the original attacker through fans, delayed impacts and phase changes.
 func tracks_attacker():
-	return selected in [D.HOSHIGUMA,D.NIAN,D.YU,D.HARUKA,D.TALULAH,D.TOSKA,D.DOMINION]
+	return squad!=null or selected in [D.HOSHIGUMA,D.NIAN,D.YU,D.HARUKA,D.TALULAH,D.TOSKA,D.DOMINION]
 
 func tag_attack(e,first_shot,first_warning):
 	if e==null or not tracks_attacker():return
 	for i in range(first_shot,bullets.size()):bullets[i].attacker=e
-	for i in range(first_warning,warnings.size()):warnings[i].attacker=e
+	for i in range(first_warning,warnings.size()):
+		warnings[i].attacker=e
+		if squad!=null:warnings[i].tracked=seat
 
 func boss_attack(e):
 	var first_shot=bullets.size()
@@ -694,12 +699,16 @@ func foe_attack(e):
 	tag_attack(e,first_shot,first_warning)
 	sound("bolt",-21)
 
+func combatants():
+	return [self] if squad==null else squad.living
+
 func foes_tick(dt):
 	for e in enemies:
 		if e.hp <= 0:
 			continue
 		e.pose=maxf(0,e.pose-dt)
-		if Sui.SIRACUSA.has(selected) or selected==D.TALULAH:sui.update_marks(e,dt)
+		if squad!=null:squad.update_marks(e,dt)
+		elif Sui.SIRACUSA.has(selected) or selected==D.TALULAH:sui.update_marks(e,dt)
 		for key in ["silence","arts_down","slow"]:
 			if e[key]>0:
 				e[key]-=dt
@@ -715,8 +724,9 @@ func foes_tick(dt):
 			e.walk=false
 			e.flash-=dt
 			continue
-		var dist = e.p.distance_to(player)
-		var dir = e.p.direction_to(player)
+		var target_actor = self if squad==null else squad.closest(e.p)
+		var dist = e.p.distance_to(target_actor.player)
+		var dir = e.p.direction_to(target_actor.player)
 		e.face = 1 if dir.x>0 else -1
 		var tempo=1.0+cc.mods.get("tempo",0) if cc.active else 1.0
 		e.cd-=dt*tempo*(0.85 if e.get("domain",false) else 1.0)
@@ -739,9 +749,9 @@ func foes_tick(dt):
 				move += other.p.direction_to(e.p)*1.28
 		if e.cd<=0 and e.get("fear",0)<=0:
 			if boss:
-				boss_attack(e)
+				target_actor.boss_attack(e)
 			elif e.kind not in [0,3] or dist<150:
-				foe_attack(e)
+				target_actor.foe_attack(e)
 		if e.get("bind",0)>0 or e.get("tethered",false) or (e.boss==5 and warnings.any(func(w):return w.get("type","") in ["直投",Leaders.Patriot.RING])):
 			move=Vector2.ZERO
 			e.push=Vector2.ZERO
@@ -751,11 +761,12 @@ func foes_tick(dt):
 		for c in crates.duplicate():
 			if e.p.distance_to(c)<e.r+23:
 				break_box(c)
-		if not mon.is_empty() and mon.p.distance_to(e.p)<e.r+24:
-			mon_hurt(12 if boss else 8)
-		# Continuous body contact is one hit per damage window, not per frame.
-		if dist<e.r+17 and rain.is_empty() and hurt_time<=0:
-			hurt(12 if boss else 8,e.boss==4,e.boss==6,false,e)
+		for actor in combatants():
+			if not actor.mon.is_empty() and actor.mon.p.distance_to(e.p)<e.r+24:
+				actor.mon_hurt(12 if boss else 8)
+			var gap = dist if squad==null else e.p.distance_to(actor.player)
+			if gap<e.r+17 and rain.is_empty() and actor.hurt_time<=0:
+				actor.hurt(12 if boss else 8,e.boss==4,e.boss==6,false,e)
 
 func break_box(pos):
 	if pos not in crates:return
@@ -776,7 +787,7 @@ func box_reward(pos,roll):
 		add_effect("num",pos,GOLD,19,0.7,"金币 +1")
 		sound("coin")
 
-func straight_impact(b,from):
+func straight_hit(b,from):
 	var point=Geometry2D.get_closest_point_to_segment(player,from,b.p)
 	if dash_time<=0 and point.distance_to(player)<=14+b.r:
 		if hurt(b.power,false,false,false,b.get("attacker")):
@@ -786,6 +797,11 @@ func straight_impact(b,from):
 			end_sequence()
 		add_effect("burst",point,RED,60,0.31)
 		return true
+	return false
+
+func straight_impact(b,from):
+	for actor in combatants():
+		if actor.straight_hit(b,from):return true
 	if not FIELD.has_point(b.p):
 		var edge=b.p.clamp(FIELD.position,FIELD.end)
 		wall_shake=0.32
@@ -795,19 +811,22 @@ func straight_impact(b,from):
 	return false
 
 func hazards_tick(dt,player_from=player):
-	# While parrying, the visible edge follows the same moving origin.
-	# The fading trail stays behind once the release ends.
-	if motion.guard_arc!=null and dash_time<=0:
-		motion.guard_arc.trail.p=player
-	for effect in fx:
-		if dash_time<=0 and not rstats.get("frost_immune",false) and effect.kind=="frost" and effect.p.distance_to(player)<effect.size:
-			slow_time=maxf(slow_time,0.28)
+	for actor in combatants():
+		if actor.motion.guard_arc!=null and actor.dash_time<=0:
+			actor.motion.guard_arc.trail.p=actor.player
+		for effect in actor.fx:
+			if effect.kind!="frost":continue
+			for other in combatants():
+				if other.dash_time<=0 and not other.rstats.get("frost_immune",false) and effect.p.distance_to(other.player)<effect.size:
+					other.slow_time=maxf(other.slow_time,0.28)
 	# Shots released by an expiring warning start moving on the next tick.
 	var active_bullets=bullets.size()
 	if not rain.is_empty():Leaders.tick_rain(self,dt)
 	for w in warnings.duplicate():
 		w.time-=dt
-		if w.get("type","")=="C4" and w.time>1.05:w.p=clamp_pos(player+w.offset,12)
+		if w.get("type","")=="C4" and w.time>1.05:
+			var tracked=self if squad==null else squad.members.get(w.get("tracked",0),self)
+			w.p=clamp_pos(tracked.player+w.offset,12)
 		if w.time<=0.00001:
 			var first_shot=bullets.size()
 			var first_warning=warnings.size()
@@ -815,74 +834,89 @@ func hazards_tick(dt,player_from=player):
 			tag_attack(w.get("attacker"),first_shot,first_warning)
 			warnings.erase(w)
 	for i in range(active_bullets-1,-1,-1):
-		var b=bullets[i]
-		var previous=b.p
-		var flight=dt
-		if b.style in ["tracer","harpoon"] and b.delay>0:
-			flight=maxf(0.0,dt-b.delay)
-			b.delay=0.0
-		if b.get("focus")!=null and b.focus.hp>0:
-			b.v=previous.direction_to(b.focus.p)*b.v.length()
-		b.p+=b.v*flight
-		if b.style in ["siracusa","ursus","harpoon"]:
-			if b.style!="siracusa":b.age+=flight
-			b.life-=flight
-			if sui.impact(self,b,previous) or not FIELD.grow(12).has_point(b.p) or b.life<=0:
-				bullets.remove_at(i)
-			continue
-		# A dash is transparent to the projectile. A crossing never spends
-		# lifetime, but the arena, crates and Mon3tr still have collisions.
-		var crossing=false
-		if dash_time>0 and not b.ally:
-			var nearest_point=Geometry2D.get_closest_point_to_segment(
-				Vector2.ZERO,previous-player_from,b.p-player)
-			crossing=nearest_point.length()<=14+b.r
-		if not crossing:b.life-=flight
-		if b.style=="tracer":
-			if exusiai.impact(self,b,previous) or b.life<=0 or not FIELD.grow(12).has_point(b.p):
-				bullets.remove_at(i)
-			continue
-		# Patriot's throw resolves against the player or the wall before any
-		# swing or summon can intercept it. Shields still work inside hurt().
-		if b.style=="javelin":
-			if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
-			continue
-		if selected==D.VIGIL and not b.ally and sui.intercept(self,b,previous):
+		var shooter=self if squad==null else squad.members.get(bullets[i].get("owner",0),self)
+		shooter.advance_shot(i,dt,player_from)
+
+func advance_shot(i,dt,player_from):
+	var b=bullets[i]
+	var previous=b.p
+	var flight=dt
+	if b.style in ["tracer","harpoon"] and b.delay>0:
+		flight=maxf(0.0,dt-b.delay)
+		b.delay=0.0
+	if b.get("focus")!=null and b.focus.hp>0:
+		b.v=previous.direction_to(b.focus.p)*b.v.length()
+	b.p+=b.v*flight
+	if b.style in ["siracusa","ursus","harpoon"]:
+		if b.style!="siracusa":b.age+=flight
+		b.life-=flight
+		if sui.impact(self,b,previous) or not FIELD.grow(12).has_point(b.p) or b.life<=0:
 			bullets.remove_at(i)
-			continue
-		if motion.guard_arc!=null and motion.guard_arc.parry(self,b,previous,player_from):
-			bullets.remove_at(i)
-			continue
-		if b.life<=0 or not FIELD.grow(12).has_point(b.p):
-			bullets.remove_at(i)
-			continue
-		if selected in [D.SHU,D.YU] and sui.parry(self,b,previous,player_from):
-			bullets.remove_at(i)
-			continue
-		if selected==D.YU and sui.intercept(self,b,previous):
-			bullets.remove_at(i)
-			continue
-		for c in crates:
-			if c.distance_to(b.p)<24+b.r:
-				break_box(c)
-				if b.style=="ink_drop":sui.impact(self,b,b.p)
-				elif b.style=="go_stone":add_effect("go_impact",b.p,b.color,25,0.25,"",b.v.angle())
-				b.life=0
+		return
+	# A dash is transparent to the projectile. A crossing never spends
+	# lifetime, but the arena, crates and Mon3tr still have collisions.
+	var crossing=false
+	if not b.ally:
+		for actor in combatants():
+			if actor.dash_time<=0:continue
+			var start=player_from if squad==null else actor.previous_position
+			if Geometry2D.get_closest_point_to_segment(Vector2.ZERO,previous-start,b.p-actor.player).length()<=14+b.r:
+				crossing=true
 				break
-		if b.life>0:
-			if b.ally:
-				for e in enemies:
-					if e.hp>0 and e.p.distance_to(b.p)<e.r+b.r:
-						if b.style=="ink_drop":sui.impact(self,b,b.p)
-						else:
-							strike(e,b.power,b.kind)
-							add_effect("go_impact" if b.style=="go_stone" else "burst",b.p,b.color,24,0.21,"",b.v.angle())
-						b.life=0
-						break
-			elif not mon.is_empty() and mon.p.distance_to(b.p)<22+b.r:
-				mon_hurt(b.power)
-				b.life=0
-			elif dash_time<=0 and player.distance_to(b.p)<14+b.r:
-				hurt(b.power,b.style=="ice",b.style=="fire",false,b.get("attacker"))
-				b.life=0
-		if b.life<=0:bullets.remove_at(i)
+	if not crossing:b.life-=flight
+	if b.style=="tracer":
+		if exusiai.impact(self,b,previous) or b.life<=0 or not FIELD.grow(12).has_point(b.p):
+			bullets.remove_at(i)
+		return
+	# Patriot's throw resolves against the player or the wall before any
+	# swing or summon can intercept it. Shields still work inside hurt().
+	if b.style=="javelin":
+		if straight_impact(b,previous) or b.life<=0:bullets.remove_at(i)
+		return
+	for actor in combatants():
+		var start=player_from if squad==null else actor.previous_position
+		if actor.selected==D.VIGIL and not b.ally and actor.sui.intercept(actor,b,previous):
+			bullets.remove_at(i)
+			return
+		if actor.motion.guard_arc!=null and actor.motion.guard_arc.parry(actor,b,previous,start):
+			bullets.remove_at(i)
+			return
+	if b.life<=0 or not FIELD.grow(12).has_point(b.p):
+		bullets.remove_at(i)
+		return
+	for actor in combatants():
+		var start=player_from if squad==null else actor.previous_position
+		if actor.selected in [D.SHU,D.YU] and actor.sui.parry(actor,b,previous,start):
+			bullets.remove_at(i)
+			return
+		if actor.selected==D.YU and actor.sui.intercept(actor,b,previous):
+			bullets.remove_at(i)
+			return
+	for c in crates:
+		if c.distance_to(b.p)<24+b.r:
+			break_box(c)
+			if b.style=="ink_drop":sui.impact(self,b,b.p)
+			elif b.style=="go_stone":add_effect("go_impact",b.p,b.color,25,0.25,"",b.v.angle())
+			b.life=0
+			break
+	if b.life>0:
+		if b.ally:
+			for e in enemies:
+				if e.hp>0 and e.p.distance_to(b.p)<e.r+b.r:
+					if b.style=="ink_drop":sui.impact(self,b,b.p)
+					else:
+						strike(e,b.power,b.kind)
+						add_effect("go_impact" if b.style=="go_stone" else "burst",b.p,b.color,24,0.21,"",b.v.angle())
+					b.life=0
+					break
+		else:
+			for actor in combatants():
+				if not actor.mon.is_empty() and actor.mon.p.distance_to(b.p)<22+b.r:
+					actor.mon_hurt(b.power)
+					b.life=0
+					break
+				if actor.dash_time<=0 and actor.player.distance_to(b.p)<14+b.r:
+					actor.hurt(b.power,b.style=="ice",b.style=="fire",false,b.get("attacker"))
+					b.life=0
+					break
+	if b.life<=0:bullets.remove_at(i)

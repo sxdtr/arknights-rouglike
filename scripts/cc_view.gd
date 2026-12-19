@@ -1,5 +1,7 @@
 extends RefCounted
 
+const JointArt=preload("res://scripts/joint/art.gd")
+
 const Mark=preload("res://scripts/cc_marks.gd")
 const FURNACE=preload("res://art/menu/cc_furnace.png")
 const WHITE=Color("ffffff")
@@ -51,14 +53,15 @@ static func navigation(g,u,dark):
 	g.label(title,312,57,23,c,true)
 	if g.state=="terminal":
 		g.rect(442,38,2,20,Color(c,0.35))
-		g.label("出战干员    /    "+g.D.HEROES[g.selected][0],466,55,18,c,true)
+		g.label("房间内选择干员" if u.mode==2 else "出战干员    /    "+g.D.HEROES[g.selected][0],466,55,18,c,true)
 	if g.state=="cc_tree":
 		g.label("测试示例" if g.cc.preview else "同组可多选    /    效果与分数累加",447,55,16,GRAY,true)
 		g.label("历史最高",976,55,18,GRAY,true)
 		g.label("%03d"%g.cc.best,1070,62,38,INK,true)
 		Mark.mark(g,Vector2(1206,47),21,RED)
 	else:
-		if dark:Mark.triangle(g,Vector2(1206,48),22,c)
+		if g.state=="terminal" and u.mode==2:JointArt.emblem(g,Vector2(1206,48),22,c)
+		elif dark:Mark.triangle(g,Vector2(1206,48),22,c)
 		else:Mark.mark(g,Vector2(1206,48),22,c)
 		g.label("RHODES ISLAND    /    TERMINAL",892,54,15,c,true,274,HORIZONTAL_ALIGNMENT_RIGHT)
 
@@ -68,7 +71,7 @@ static func tabs(g,u):
 	g.label("MODE    /    0%d"%(u.mode+1),55,657,17,LIGHT,true)
 	g.label("轻触切换" if g.touch.enabled else "A  /  D     切换模式",965,657,17,LIGHT,true,254,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in u.MODES.size():
-		var r=[u.REGULAR,u.SEASON,u.RANGE_TAB][i]
+		var r=[u.REGULAR,u.SEASON,u.JOINT_TAB,u.RANGE_TAB][i]
 		var p=r.get_center()
 		var selected=i==u.mode
 		var hot=u.hover==u.MODES[i]
@@ -79,11 +82,12 @@ static func tabs(g,u):
 		elif hot:g.draw_rect(r,Color(WHITE,0.14))
 		if i==0:Mark.triangle(g,p-Vector2(0,14),26,c)
 		elif i==1:Mark.mark(g,p-Vector2(0,14),23,c)
+		elif i==2:JointArt.emblem(g,p-Vector2(0,14),24,c)
 		else:g.training.reticle(g,p-Vector2(0,14),23,c)
-		g.mid(["陷阵协议","危机合约","训练场"][i],p.x,p.y+33,17,c,true)
+		g.mid(["陷阵协议","危机合约","联合行动","训练场"][i],p.x,p.y+33,17,c,true)
 
 static func regular(g,u):
-	var practice=u.mode==2
+	var practice=u.mode==3
 	if practice:g.draw_texture_rect_region(g.DISTRICTS,g.SCREEN,Rect2(2,2,720,358))
 	else:cover(g,g.SKY,g.SCREEN,Color("646b7b"))
 	g.draw_rect(g.SCREEN,Color("0b101b",0.55))
@@ -344,8 +348,11 @@ static func result(g,u):
 		g.mid("返回指标选择" if id==u.PANEL else "再次行动",r.get_center().x,586,22,WHITE,true)
 
 static func draw(g,u):
-	var dark=g.state=="terminal" and u.mode!=1
-	if dark:regular(g,u)
+	var dark=g.state=="terminal" and u.mode not in [1,2]
+	if g.state=="terminal" and u.mode==2:
+		JointArt.portal(g,u)
+		tabs(g,u)
+	elif dark:regular(g,u)
 	else:
 		u.sky.draw(g,u.motion_time)
 		match g.state:

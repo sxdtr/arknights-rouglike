@@ -86,7 +86,7 @@ func next_floor(restoring=false):
 	toast("存档写入失败，本层仅在本次运行中可继续" if checkpoint.failed else "第 %02d 层    /    %s"%[depth,D.THEMES[zone][0]])
 	sound("gate")
 
-func enter_room(pos,origin):
+func enter_room(pos,origin,spawn_room=true):
 	touch.tap_id=Touch.NONE
 	cell = pos
 	room = plan[pos]
@@ -137,6 +137,7 @@ func enter_room(pos,origin):
 		return
 	if int(rstats.get("room_shield",0))>0 and room.kind in ["elite","boss"]:
 		shield = true
+	if not spawn_room:return
 	if room.kind=="boss":
 		boss_intro=BOSS_INTRO_TIME if smooth_camera else 0.0
 		var group = D.THEMES[zone][5]
@@ -196,7 +197,7 @@ func finish_room():
 	fx=fx.filter(func(effect):return effect.kind!="frost")
 	bullets.clear()
 	# The doors open immediately. Only slug fuses remain live until we leave.
-	warnings=warnings.filter(func(w):return w.get("type","")=="虫爆")
+	warnings.assign(warnings.filter(func(w):return w.get("type","")=="虫爆"))
 	end_sequence()
 	swire.bottles.clear()
 	if cc.active:
@@ -481,12 +482,14 @@ func player_tick(dt):
 				return
 	target()
 	motion.travel(before.distance_to(player), (player.x-before.x)*facing<0)
-	if (Input.is_key_pressed(KEY_J) or touch.pressed(0)) and attack_time<=0:
+	if holding_attack() and attack_time<=0:
 		attack()
 
-func _physics_process(dt):
-	if state!="play":
-		return
+func holding_attack():
+	return Input.is_key_pressed(KEY_J) or touch.pressed(0)
+
+# One operator tick. In co-op the shared room advances once after the last operator.
+func advance_operator(dt):
 	if boss_intro>0:
 		boss_intro=maxf(0.0,boss_intro-dt)
 		if boss_intro<0.00001:boss_intro=0.0
@@ -517,16 +520,27 @@ func _physics_process(dt):
 		if effect.time<=0.00001: fx.erase(effect)
 	tick_status(dt)
 	if hp>0:
-		var player_from=player
 		player_tick(dt)
 		if saw_overrun>0 and attack_time>0:attack_time=maxf(0.0,attack_time-saw_overrun)
 		if boss_intro>0:return
 		special_tick(dt)
+		return true
+	return false
+
+# Protect the final fraction of a dash, including the landing point.
+func finish_step(dt):
+	dash_time=maxf(0.0,dash_time-dt)
+	if dash_time<0.00001:dash_time=0.0
+
+func _physics_process(dt):
+	if state!="play":return
+	var player_from=player
+	var opening=boss_intro>0
+	if advance_operator(dt):
 		foes_tick(dt)
 		hazards_tick(dt,player_from)
-		# Protect the final fraction of a step, including the landing point.
-		dash_time=maxf(0.0,dash_time-dt)
-		if dash_time<0.00001:dash_time=0.0
+		finish_step(dt)
+	elif opening or boss_intro>0:return
 	if training.active:
 		if hp<=0:start_run(selected,false,true)
 		return

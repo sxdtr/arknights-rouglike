@@ -33,7 +33,7 @@ func cast(g,i):
 
 func advance(g,dt):
 	for e in g.enemies:
-		if e.get("bind",0)>0:e.bind=maxf(0,e.bind-dt)
+		if g.squad==null and e.get("bind",0)>0:e.bind=maxf(0,e.bind-dt)
 
 func attack(g):
 	var prison=g.buffs[1]>0
