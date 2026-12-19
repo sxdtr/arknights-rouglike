@@ -41,8 +41,8 @@ func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=8211
-	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina","saga","haruka","mizuki"]
-	check(g.D.HEROES.size()==25 and g.INFO.size()==25 and g.Halls.ROOMS.higashi.operators.keys()==range(22,25) and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
+	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina","saga","haruka","mizuki","talulah","toska","hellagur","dominion","viy","zima","rosa"]
+	check(g.D.HEROES.size()==32 and g.INFO.size()==32 and g.Halls.ROOMS.ursus_students.operators.keys()==range(30,32) and g.Halls.ROOMS.ursus.operators.keys()==range(25,30) and g.Halls.ROOMS.higashi.operators.keys()==range(22,25) and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
 	for i in ids.size():
 		var h=g.D.HEROES[15+i]
 		check(h[4]==ids[i] and h[9].size()==3,"stable saved ID "+ids[i])
@@ -56,7 +56,7 @@ func go():
 		check(g.options.is_empty(),"no previous boss rewards carried into the next run")
 		g.hp-=1
 		if hero==g.D.SHU:g.hp=floori(g.max_hp*0.5)
-		if hero in [g.D.CHEN,g.D.CHONGYUE,g.D.BELLONE,g.D.VULPISFOGLIA,g.D.PENANCE]:
+		if hero in [g.D.TALULAH,g.D.CHEN,g.D.CHONGYUE,g.D.BELLONE,g.D.VULPISFOGLIA,g.D.PENANCE]:
 			g.enemies[0].p=g.player+Vector2.RIGHT*125
 			g.enemies[0].hp=5000
 		g.attack()
@@ -76,9 +76,13 @@ func go():
 		g.lin.wall_wait=1.0
 		if hero==g.D.NIAN:g.sui.progress=0
 		if hero==g.D.HARUKA:g.sui.bubbles=0
-		g.hurt(9)
+		if hero==g.D.ZIMA:g.buffs.fill(0.0) # A rally can still absorb one whole pip.
+		# Lethal true loss here bypasses probabilistic evasion and reactive seals.
+		# Their individual contact and mitigation paths are covered by tests/ursus.gd.
+		if g.Sui.URSUS.has(hero):g.take_points(1)
+		else:g.hurt(9)
 		g._physics_process(0.016)
-		check(g.state=="lost","death")
+		check(g.state=="lost","death "+g.hero[4])
 		g.start_run(hero)
 		check(g.hp==g.max_hp and g.depth==1 and g.inventory.is_empty(),"reset")
 		for depth in range(1,19):

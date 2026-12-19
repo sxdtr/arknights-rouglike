@@ -153,7 +153,8 @@ static func action(g,i:int,preview=null):
 		if stocks>0:status="充能"
 		if auto_cast:status="自动"
 		g.mid(title,anchor.x,anchor.y-14*scale,roundi(TIMER_LABEL_SIZE*scale),Color(color,alpha),true)
-		g.mid(time_text(duration if active else cooldown),anchor.x,anchor.y+11*scale,roundi(25*scale),Color(g.WHITE,alpha),true)
+		var timer="%d发"%int(duration) if active and g.selected==g.D.VIY and i==3 else time_text(duration if active else cooldown)
+		g.mid(timer,anchor.x,anchor.y+11*scale,roundi(25*scale),Color(g.WHITE,alpha),true)
 		g.mid(status,anchor.x,anchor.y+29*scale,roundi(14*scale),Color(color if active else EDGE,alpha),true)
 	elif auto_cast:
 		g.mid(title,anchor.x,anchor.y,roundi(TIMER_LABEL_SIZE*scale),Color(color,alpha),true)

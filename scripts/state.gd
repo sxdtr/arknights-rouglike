@@ -50,7 +50,14 @@ var portraits = {
 	"angelina":preload("res://art/portraits/angelina.png"),
 	"saga":preload("res://art/portraits/saga.png"),
 	"haruka":preload("res://art/portraits/haruka.png"),
-	"mizuki":preload("res://art/portraits/mizuki.png")
+	"mizuki":preload("res://art/portraits/mizuki.png"),
+	"talulah":preload("res://art/portraits/talulah.png"),
+	"toska":preload("res://art/portraits/toska.png"),
+	"hellagur":preload("res://art/portraits/hellagur.png"),
+	"dominion":preload("res://art/portraits/dominion.png"),
+	"viy":preload("res://art/portraits/viy.png"),
+	"zima":preload("res://art/portraits/zima.png"),
+	"rosa":preload("res://art/portraits/rosa.png")
 }
 var master_level=10.0
 var music_level=8.0

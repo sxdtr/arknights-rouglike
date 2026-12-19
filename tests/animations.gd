@@ -166,6 +166,76 @@ func east_assets(id):
 		check(not seen.has(stamp) and frame.get_pixel(0,0).a<0.1,"distinct, transparent "+str([key,j]))
 		seen.append(stamp)
 
+func ursus_assets(id):
+	var key=g.D.HEROES[id][4]
+	var k=id-g.D.TALULAH
+	var atlas=g.WALK_SHEETS[id]
+	var portrait=g.portraits[key]
+	var gear=g.Equipment.UrsusGear
+	var art=gear.BLADES[k].get_image()
+	var grip=gear.PINS[k]
+	check(portrait.get_width()==[1408,1532,1504,1328,1700][k] and portrait.get_image().has_mipmaps(),"Ursus source portrait "+key)
+	check(g.pics[key] is AtlasTexture and g.pics[key].atlas==atlas and gear.HAND[k].size()==16,"dossier and joints "+key)
+	check(art.get_pixelv(grip).a>0.8,"solid grip "+key)
+	check(art.get_used_rect().size.x>96 and art.get_used_rect().size.y>32,"dedicated weapon "+key)
+	if id==g.D.TOSKA:check(gear.ARROW.get_width()==176 and art.get_height()>=400,"independent bow limbs and arrow")
+	if id==g.D.HELLAGUR:check(gear.SAYA.get_width()>200,"saya")
+	if id==g.D.DOMINION:check(gear.STEEL.get_width()>120,"offhand knife")
+	if id==g.D.VIY:check(gear.SHEATH.get_width()>140,"inscribed blade sheath")
+	var img=atlas.get_image()
+	var cell=atlas.get_size()/Vector2(4,2)
+	var stamps=[]
+	for j in 8:
+		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*cell,cell)
+		var frame=img.get_region(rect)
+		var hashcode=hash(frame.get_data())
+		check(not stamps.has(hashcode) and frame.get_pixel(0,0).a<0.1,"unique transparent pose "+str([key,j]))
+		stamps.append(hashcode)
+		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>270,"planted Ursus pose "+str([key,j]))
+		var joints=[gear.HAND[k]]
+		if k>=3:joints.append(gear.AUX[k-3])
+		for hand in joints:
+			var point=Vector2i(hand[j*2],hand[j*2+1])
+			check(rect.has_point(point) and img.get_pixelv(point).a>0.40,"joint touches pose "+str([key,j,point]))
+			var a=gear.anchor(g,id,Vector2.ZERO,j,1,84,hand,true)
+			var b=gear.anchor(g,id,Vector2.ZERO,j,-1,84,hand,true)
+			check(a.is_equal_approx(b*Vector2(-1,1)) and a.y<0 and a.y>-84,"mirror grip "+str([key,j]))
+
+func student_assets(id):
+	var key=g.D.HEROES[id][4]
+	var k=id-g.D.ZIMA
+	var gear=g.Equipment.StudentGear
+	var atlas=g.WALK_SHEETS[id]
+	var portrait=g.portraits[key]
+	var weapon=[gear.Hammer,gear.Launcher][k].get_image()
+	var grip=gear.GRIP[k]
+	var hand=gear.HAND[k]
+	check(portrait.get_width()==[1400,2048][k] and portrait.get_image().has_mipmaps(),"full student portrait "+key)
+	check(g.pics[key] is AtlasTexture and g.pics[key].atlas==atlas and hand.size()==16,"student dossier and joints "+key)
+	check(weapon.has_mipmaps() and weapon.get_pixelv(Vector2i(grip)).a>0.6,"mipmapped weapon, visible grip "+key)
+	if id==g.D.ROSA:
+		check(gear.Wheel.get_size()==Vector2(100,100) and gear.Bolt.get_width()>=180,"independent windlass and harpoon")
+		check(gear.Wheel.get_image().get_pixel(50,50).a>0.8,"windlass hub")
+	var img=atlas.get_image()
+	var size=atlas.get_size()/Vector2(4,2)
+	var stamps=[]
+	for j in 8:
+		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*size,size)
+		var frame=img.get_region(rect)
+		var stamp=hash(frame.get_data())
+		check(not stamps.has(stamp) and frame.get_pixel(0,0).a<0.1,"unique transparent student pose "+str([key,j]))
+		stamps.append(stamp)
+		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>270,"planted student pose "+str([key,j]))
+		var point=Vector2i(hand[j*2],hand[j*2+1])
+		check(rect.has_point(point) and img.get_pixelv(point).a>0.40,"student hand touches pose "+str([key,j,point]))
+		var a=gear.Rig.anchor(g,id,Vector2.ZERO,j,1,84,hand,true)
+		var b=gear.Rig.anchor(g,id,Vector2.ZERO,j,-1,84,hand,true)
+		check(a.is_equal_approx(b*Vector2(-1,1)) and a.y<0 and a.y>-84,"mirror student grip "+str([key,j]))
+		for sign_x in [-1,1]:
+			var p=a if sign_x==1 else b
+			var xform=gear.basis(p,sign_x,j*0.45-1.57,gear.SCALE[k],grip)
+			check((xform*grip).is_equal_approx(p),"student rotating grip "+str([key,j,sign_x]))
+
 func check_wind():
 	# The foreground gusts must pass below the face at every angle.
 	for layer in 3:
@@ -193,6 +263,8 @@ func run():
 	for i in g.D.HEROES.size():
 		if g.Sui.SIRACUSA.has(i):siracusa_assets(i)
 		if g.Sui.HIGASHI.has(i):east_assets(i)
+		if g.Sui.URSUS.has(i):ursus_assets(i)
+		if g.Sui.STUDENTS.has(i):student_assets(i)
 		g.hall=g.Halls.residence(i)
 		check(g.PIVOTS[i].size()==8 and g.WALK_SHEETS[i]!=null,"complete movement and attack sheet for "+str(i))
 		g.profile(i)

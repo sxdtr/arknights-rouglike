@@ -58,7 +58,14 @@ func roster_stats():
 		["angelina",4,5,40,0.28,1.30],
 		["saga",6,6,43,0.32,1.05],
 		["haruka",4,5,29,0.32,1.20],
-		["mizuki",5,5,48,0.56,1.10]
+		["mizuki",5,5,48,0.56,1.10],
+		["talulah",6,6,39,0.36,1.10],
+		["toska",5,5,32,0.34,1.20],
+		["hellagur",7,4,41,0.34,1.05],
+		["dominion",5,5,51,0.54,1.10],
+		["viy",5,5,58,0.44,1.30],
+		["zima",6,6,35,0.50,1.12],
+		["rosa",5,5,68,0.48,1.30]
 	]
 	verify(profiles.size()==g.D.HEROES.size() and profiles.size()==g.D.ARMOR.size() and profiles.size()==g.D.HIT_GRACE.size(),"one profile per operator")
 	for i in profiles.size():
@@ -67,9 +74,9 @@ func roster_stats():
 		var note=" "+p[0]
 		dummy(Vector2(244,0)).stun=10.0
 		verify(g.hero[4]==p[0] and g.max_hp==p[1] and g.hp==p[1] and g.max_armor==p[2] and g.armor==p[2],"starting defenses"+note)
-		verify(g.attack_power()==p[3] and is_equal_approx(g.hero[8],p[4]),"base attack and interval"+note)
+		verify(is_equal_approx(g.attack_power(),p[3]*(1.08 if i==g.D.ROSA else 1.0)) and is_equal_approx(g.hero[8],p[4]),"base attack and interval"+note)
 		g.attack()
-		verify(is_equal_approx(g.attack_time,p[4]),"actual basic timer"+note)
+		verify(is_equal_approx(g.attack_time,p[4]/(1.15 if i==g.D.VIY else 1.0)),"actual basic timer"+note)
 		g.shield=true
 		g.hurt(1)
 		verify(not g.shield and is_equal_approx(g.hurt_time,p[5]) and g.armor==p[2],"guard starts protection"+note)

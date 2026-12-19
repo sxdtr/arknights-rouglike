@@ -29,23 +29,41 @@ const HIGASHI={
 	D.MIZUKI:preload("res://scripts/higashi/mizuki.gd")
 }
 
+const URSUS={
+	D.TALULAH:preload("res://scripts/ursus/talulah.gd"),
+	D.TOSKA:preload("res://scripts/ursus/toska.gd"),
+	D.HELLAGUR:preload("res://scripts/ursus/hellagur.gd"),
+	D.DOMINION:preload("res://scripts/ursus/dominion.gd"),
+	D.VIY:preload("res://scripts/ursus/viy.gd")
+}
+
+const STUDENTS={
+	D.ZIMA:preload("res://scripts/students/zima.gd"),
+	D.ROSA:preload("res://scripts/students/rosa.gd")
+}
+
+const GROUPS={"sui":ROLES,"siracusa":SIRACUSA,"higashi":HIGASHI,"ursus":URSUS,"students":STUDENTS}
+
+static func save_key(id):
+	for key in GROUPS:
+		if GROUPS[key].has(id):return key
+	return ""
+
 static func create(id):
-	if HIGASHI.has(id):return HIGASHI[id].new()
-	if SIRACUSA.has(id):return SIRACUSA[id].new()
-	return ROLES[id].new() if ROLES.has(id) else null
+	var key=save_key(id)
+	return GROUPS[key][id].new() if key!="" else null
 
 static func valid(s):
-	var east=HIGASHI.has(s.selected)
-	if s.has("higashi")!=east:return false
-	var local_role=SIRACUSA.has(s.selected)
-	if s.has("siracusa")!=local_role or s.has("sui")!=ROLES.has(s.selected):return false
+	var key=save_key(s.selected)
+	for k in GROUPS:
+		if s.has(k)!=(k==key):return false
 	var role=create(s.selected)
 	if role==null:return true
-	if not role.load_snapshot(s.higashi if east else (s.siracusa if local_role else s.sui)):return false
+	if not role.load_snapshot(s[key]):return false
 	for values in [s.buffs,s.skill_cd]:
 		for value in values:
 			if not (value is int or value is float) or not is_finite(value) or value<0:return false
-	if (local_role or east) and not role.valid_timers(s.buffs):return false
+	if key!="sui" and not role.valid_timers(s.buffs):return false
 	for i in role.capacity:
 		if (role.charges[i]<role.capacity[i])!=(s.skill_cd[i]>0):return false
 	return true

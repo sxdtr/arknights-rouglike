@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="144" viewBox="0 0 312 144" stroke-linejoin="round" stroke-linecap="round">
+<!-- Skeleton stock and backplate -->
+<path fill="#36303a" stroke="#0a0c17" stroke-width="5" fill-rule="evenodd" d="M9 33L27 27L67 45L62 106L12 114L6 108L14 99L18 49L8 45ZM29 48L25 98L48 94L51 59Z"/>
+<path fill="#716a68" d="M10 33L27 29L61 44L58 52L26 39L10 40Z"/>
+<path fill="#aca298" d="M11 33L26 30L51 40L43 41L27 35L14 36Z"/>
+<path fill="#121421" d="M17 105L22 46L28 48L24 96L49 95L45 102Z"/>
+<path fill="#661b2e" stroke="#1d111e" stroke-width="3" d="M17 35L27 30L37 31L36 45L25 42L18 49L8 49Z"/>
+<path fill="#cc3d46" d="M17 35L28 31L35 32L25 35L19 41L13 43Z"/>
+<!-- Pressure reservoir, hose and handrail -->
+<path fill="#252633" stroke="#0c0e1a" stroke-width="5" d="M44 39L53 26H176L199 48V98L177 112H47L41 94Z"/>
+<path fill="#877977" d="M49 40L55 29H174L190 42L182 56L50 55Z"/>
+<path fill="#c9b6a7" d="M58 30H172L181 38H53Z"/>
+<path fill="#fae6c8" d="M59 31H95V35H56Z"/>
+<path fill="#4b414a" d="M59 56H182V89H52Z"/>
+<path fill="#0e1020" d="M58 44H172L166 50H57ZM49 89H176V105H51Z"/>
+<path fill="#282731" stroke="#10111c" stroke-width="4" d="M57 23L66 13H134L144 22V38H60Z"/>
+<path fill="#625e65" d="M60 22L69 16H131L139 23Z"/>
+<path fill="#bba99f" d="M64 21L69 16H133L126 20Z"/>
+<path fill="#1b1c29" d="M61 28H140V34H62Z"/>
+<path fill="none" stroke="#12101b" stroke-width="9" d="M102 22Q129 -7 149 26Q166 49 185 29Q204 12 216 59"/>
+<path fill="none" stroke="#776b73" stroke-width="2.5" d="M102 20Q129 -9 149 24Q166 47 185 27Q204 10 216 57"/>
+<path fill="#1f2230" stroke="#10101c" stroke-width="4" d="M76 30H118V56H76Z"/>
+<path fill="#7e706b" d="M79 35H116V41H79Z"/>
+<path fill="#f0d2af" d="M79 35H113V37H79Z"/>
+<path fill="#bc913d" stroke="#100e19" stroke-width="4" d="M105 95H179L195 107L180 130H121L109 122Z"/>
+<path fill="#e2af46" d="M120 117L182 113L176 126H123Z"/>
+<path fill="#ffe38c" d="M124 123H169L163 126H125Z"/>
+<path fill="#463947" d="M157 112H164V129H157ZM179 101H186L176 129H170Z"/>
+<!-- Housing facets, brass-edged gears and the front bellows -->
+<path fill="#58515a" stroke="#0d101c" stroke-width="5" d="M118 43L135 39H177L198 47L207 64V99L193 114H136L115 101Z"/>
+<path fill="#e4d8c8" d="M135 42H175L192 48L198 60H126Z"/>
+<path fill="#fff1dc" d="M135 43H173L180 48H134Z"/>
+<path fill="#9e8d85" d="M129 60H198L204 68H139Z"/>
+<path fill="#272430" d="M138 83H203L197 104L190 111H137Z"/>
+<path fill="#111321" d="M148 91H198L193 98H143Z"/>
+<path fill="none" stroke="#1a1826" stroke-width="8" d="M112 46L125 60V113L134 126H169L178 114V93"/>
+<path fill="none" stroke="#847575" stroke-width="2" d="M112 43L127 59V112L135 124H168L175 114"/>
+<path fill="#343542" stroke="#0e101a" stroke-width="5" d="M154 42Q167 83 152 113H170Q185 80 172 44Z"/>
+<path fill="#8e8190" d="M158 46L166 47Q177 74 164 110H159Q172 76 158 46Z"/>
+<path fill="#e8d8cd" d="M158 44H165L169 52L161 51Z"/>
+<path fill="#1e2031" stroke="#0e0e1b" stroke-width="4" d="M196 47L224 52L249 59L270 69V92L248 103L222 106L192 109Q211 83 196 47Z"/>
+<path fill="#4b4e5d" d="M201 51L246 60L261 68L205 67Z"/>
+<path fill="#15131e" d="M207 79H265V93L205 101Z"/>
+<g fill="none" stroke="#0a0d18" stroke-width="10">
+ <path d="M201 49Q214 80 199 108M212 51Q226 80 211 106M224 54Q236 80 223 104M235 57Q247 80 235 101M246 60Q258 80 246 98"/>
+</g>
+<g fill="none" stroke="#777482" stroke-width="3.5">
+ <path d="M200 49Q213 80 198 108M211 51Q225 80 210 106M223 54Q235 80 222 104M234 57Q246 80 234 101M245 60Q257 80 245 98"/>
+</g>
+<path fill="#33323d" stroke="#0d0e1b" stroke-width="4" d="M257 63H271L277 69H306V92H275L269 97H255Q266 80 257 63Z"/>
+<path fill="#a59990" d="M260 66H270L276 71H302V76H263Z"/>
+<path fill="#f8e4c7" d="M275 71H303V73H275Z"/>
+<path fill="#1c1a28" d="M262 86H305V90H274L268 95H258Z"/>
+<path fill="#1b1e2a" stroke="#100f19" stroke-width="3" d="M281 66H293V95H281Z"/>
+<path fill="#b4997b" d="M283 68H291V76H283ZM283 89H291V92H283Z"/>
+<!-- Upper gas piston, sight, gauge -->
+<path fill="#2a2a36" stroke="#10101a" stroke-width="4" d="M128 44L143 28H254V51H221L211 40H153L147 53H128Z"/>
+<path fill="#dbcbba" d="M143 30H237V34H141Z"/>
+<path fill="#3e3d49" stroke="#0a0b16" stroke-width="4" d="M204 27L211 22H254L263 28L256 49H214Z"/>
+<path fill="#918682" d="M211 25H252V33H208Z"/>
+<path fill="#efddc6" d="M214 25H251V28H212Z"/>
+<path fill="#edb448" stroke="#241824" stroke-width="4" d="M249 24H263L270 31V42L264 49H251Z"/>
+<path fill="#fff2a8" d="M253 26H262L266 31V34H253Z"/>
+<path fill="#77686a" stroke="#181523" stroke-width="3" d="M161 26L166 22H177L182 28V44H174L172 32H161Z"/>
+<circle cx="61" cy="85" r="13" fill="#e1d9c0" stroke="#120f1b" stroke-width="4"/>
+<path stroke="#9f2635" stroke-width="3" d="M55 88L66 79"/>
+<path fill="#f8e4bd" d="M134 70H146V74H134ZM133 76H142V78H133Z"/>
+<g fill="#cead7e" stroke="#11101e" stroke-width="2">
+ <circle cx="145" cy="96" r="4"/><circle cx="169" cy="40" r="4"/><circle cx="225" cy="41" r="3"/><circle cx="25" cy="45" r="3"/>
+</g>
+</svg>

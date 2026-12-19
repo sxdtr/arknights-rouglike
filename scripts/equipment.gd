@@ -79,6 +79,8 @@ static func sword_grip(phase,face,wobble=0.0):
 	grip.x*=face
 	return grip.lerp(rest,smoothstep(0.8,1,phase))
 
+const StudentGear=preload("res://scripts/students/gear.gd")
+const UrsusGear=preload("res://scripts/ursus/gear.gd")
 const EastGear=preload("res://scripts/higashi/gear.gd")
 const SirGear=preload("res://scripts/siracusa/gear.gd")
 
@@ -86,7 +88,11 @@ static func in_battle(g,direction,face,wobble,beam=null):
 	var m=g.motion
 	var pulse=clampf(m.extension()/12.0,0,1)
 	var t=g.clock
-	if g.Sui.HIGASHI.has(g.selected):
+	if g.Sui.STUDENTS.has(g.selected):
+		return StudentGear.held(g,g.selected,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,true)
+	elif g.Sui.URSUS.has(g.selected):
+		UrsusGear.held(g,g.selected,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,true)
+	elif g.Sui.HIGASHI.has(g.selected):
 		EastGear.held(g,g.selected,g.player+Vector2.DOWN*(19-wobble),m.frame(),face,84.0,true)
 	elif g.Sui.SIRACUSA.has(g.selected):
 		var pose=m.RELEASE if beam!=null else m.frame()
@@ -116,6 +122,8 @@ static func in_cabin(g,id,pos,face,zoom,bob):
 		var height=123.0*0.91 if walking else (131.0 if g.state=="select" and id==g.selected else 123.0)
 		if id==g.D.EXUSIAI:ExusiaiFX.held(g,origin,frame,face,height*zoom)
 		elif id==g.D.TEXAS:TexasFX.rest(g,origin,frame,face,height*zoom,0.79*zoom,t)
+		elif g.Sui.STUDENTS.has(id):StudentGear.held(g,id,origin,frame,face,height*zoom,false)
+		elif g.Sui.URSUS.has(id):UrsusGear.held(g,id,origin,frame,face,height*zoom,false)
 		elif g.Sui.HIGASHI.has(id):EastGear.held(g,id,origin,frame,face,height*zoom,false)
 		elif g.Sui.SIRACUSA.has(id):SirGear.held(g,id,origin,frame,face,height*zoom,false)
 		elif id>=g.D.NIAN:SuiGear.held(g,id,origin,frame,face,height*zoom,false)

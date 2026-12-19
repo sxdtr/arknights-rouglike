@@ -17,7 +17,11 @@ const ROOMS={
 	},
 	"ursus": {
 		"title":"乌萨斯", "guide":["前往","乌萨斯",""],
-		"path":"res://art/menu/cabin_ursus.png", "operators":{},
+		"path":"res://art/menu/cabin_ursus.png",
+		"operators":{
+			D.TALULAH:Vector2(256,332),D.TOSKA:Vector2(425,395),D.HELLAGUR:Vector2(757,447),
+			D.DOMINION:Vector2(506,632),D.VIY:Vector2(885,627)
+		},
 		"lights":[
 			[Vector2(232,96),46,"ffd486",0.18], [Vector2(389,93),40,"ffd486",0.18],
 			[Vector2(413,205),28,"ff8932",0.28], [Vector2(501,101),22,"ffd486",0.18],
@@ -27,7 +31,8 @@ const ROOMS={
 	},
 	"ursus_students": {
 		"title":"乌萨斯-学生自治团", "guide":["前往","乌萨斯","学生","自治团"],
-		"path":"res://art/menu/cabin_ursus_students.png", "operators":{},
+		"path":"res://art/menu/cabin_ursus_students.png",
+		"operators":{D.ZIMA:Vector2(357,345),D.ROSA:Vector2(849,455)},
 		"lights":[
 			[Vector2(152,112),24,"ffd486",0.18], [Vector2(267,197),35,"ff7d25",0.3],
 			[Vector2(405,141),39,"d9edff",0.18], [Vector2(504,112),24,"ffd486",0.18],

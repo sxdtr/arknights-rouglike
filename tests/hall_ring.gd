@@ -59,7 +59,34 @@ func check_room(index):
 		check(g.roster().keys()==range(22,25) and g.selected==g.D.SAGA,"Higashi residents")
 		press(KEY_S)
 		check(g.selected==g.D.HARUKA,"select Haruka")
-	elif index>=6:
+	elif id=="ursus":
+		check(g.roster().keys()==range(25,30) and g.selected==g.D.TALULAH,"five Ursus residents")
+		press(KEY_S)
+		check(g.selected==g.D.TOSKA,"select Toska")
+	elif id=="ursus_students":
+		check(g.roster().keys()==[g.D.ZIMA,g.D.ROSA] and g.selected==g.D.ZIMA,"Student Union residents")
+		press(KEY_S)
+		check(g.selected==g.D.ROSA,"select Rosa")
+		check(g.roster()[g.D.ZIMA]==Vector2(357,345) and g.roster()[g.D.ROSA]==Vector2(849,455),"student floor anchors")
+		for touch in [false,true]:
+			g.touch.enabled=touch
+			var point=g.roster()[g.D.ZIMA]-Vector2(0,56)
+			if touch:tap(point)
+			else:g.click(point)
+			g.tick_camera(1)
+			check(g.state=="profile" and g.selected==g.D.ZIMA,"student profile")
+			for j in [1,0]:
+				var box=g.profile_arrow(j)
+				check(g.hit(box.get_center())==j+1 and g.hit([g.PREV,g.NEXT][j].get_center())==-1,"student controls clear weapon")
+				if touch:tap(box.get_center())
+				else:g.click(box.get_center())
+				g.tick_camera(1)
+				check(g.selected==[g.D.ZIMA,g.D.ROSA][j],"cycle students")
+			press(KEY_ESCAPE)
+			g.tick_camera(1)
+			check(g.state=="select" and g.hall=="ursus_students","return to students")
+		g.touch.enabled=false
+	elif index>=8:
 		check(g.roster().is_empty() and g.selected==-1,"no additional operators")
 		press(KEY_ENTER)
 		press(KEY_1)

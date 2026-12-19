@@ -48,7 +48,14 @@ const INFO = [
 	"法球减速。微粒与反重力交替使用。",
 	"薙刀横扫清弹。振奋可刷新，不叠加。",
 	"法术泡弹。技能期间治疗并获得浮泡庇护。",
-	"伞击对周围 2.3 身位内全体造成物伤。"
+	"伞击对周围 2.3 身位内全体造成物伤。",
+	"炎刃清弹。灼燃爆发削弱法抗，留下火迹。",
+	"手动布印，下箭群伤并虚弱。触发时自疗。",
+	"刀击清弹、回血。血越少攻速越快。",
+	"领域群攻。敌人攻速降低，持续受法伤。",
+	"刻印持续 5 秒。无新目标蓄能，三合一。",
+	"重锤溅射。击中敌人或木箱会引发震波。",
+	"优先攻击重敌，重量 ≥3 时无视 60% 防御。"
 ]
 const ART = {
 	"amiya": Rect2(300,0,520,1024),
@@ -75,7 +82,14 @@ const ART = {
 	"angelina": Rect2(182,4,629,1020),
 	"saga": Rect2(82,184,1840,1590),
 	"haruka": Rect2(237,0,935,1352),
-	"mizuki": Rect2(612,178,892,1806)
+	"mizuki": Rect2(612,178,892,1806),
+	"talulah": Rect2(0,0,1408,1408),
+	"toska": Rect2(14,0,1504,1532),
+	"hellagur": Rect2(329,0,888,1504),
+	"dominion": Rect2(189,0,948,1328),
+	"viy": Rect2(319,0,1062,1700),
+	"zima": Rect2(95,0,1270,1370),
+	"rosa": Rect2(405,236,1392,1756)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -418,6 +432,13 @@ func title_button(i):
 func setting_row(i):
 	return Settings.row(i)
 
+func profile_arrow(index):
+	var box=PREV if index==0 else NEXT
+	# The students carry their equipment across their waists. The upper
+	# empty area keeps the weapon silhouette and both hit targets clear.
+	if Sui.STUDENTS.has(selected):box.position.y=216
+	return box
+
 func hit(p):
 	if replace_prompt:return -1
 	if hall_slide>0 and state!="select":return -1
@@ -445,8 +466,8 @@ func hit(p):
 		"profile":
 			if focus<0.99:return -1
 			if roster().size()>1:
-				if PREV.grow(10 if touch.enabled else 0).has_point(p):return 1
-				if NEXT.grow(10 if touch.enabled else 0).has_point(p):return 2
+				if profile_arrow(0).grow(10 if touch.enabled else 0).has_point(p):return 1
+				if profile_arrow(1).grow(10 if touch.enabled else 0).has_point(p):return 2
 			if ACCEPT.has_point(p):return 0
 	return -1
 
@@ -815,6 +836,13 @@ func deck_actor(i,z,pos,active):
 		var fit=smoothstep(0.6,1.0,focus)
 		z*=1.0-0.10*fit
 		pos+=Vector2(dir*20,-9)*fit
+	if Sui.URSUS.has(i) and focus>0:
+		var fit=smoothstep(0.6,1.0,focus)
+		pos.x-=dir*[44,11,15,0,17][i-D.TALULAH]*fit
+	if Sui.STUDENTS.has(i) and focus>0:
+		var fit=smoothstep(0.6,1.0,focus)
+		pos.x-=dir*(62 if i==D.ZIMA else 78)*fit
+		z*=1.0-0.095*fit
 	var idle=sin(clock*2.8+i)*1.6 if smooth_camera else 0.0
 	var bob=0.0 if controlling and motion.moving else idle
 	var sz=131 if active and state=="select" else 123
@@ -831,6 +859,9 @@ func deck_actor(i,z,pos,active):
 				var phase=clock*0.8 if smooth_camera else 0.0
 				draw_arc(Vector2.ZERO,56,a+phase,a+phase+1.6,24,color,4,true)
 		draw_set_transform(Vector2.ZERO)
+	if Sui.URSUS.has(i):
+		var frame=motion.frame() if controlling else motion.IDLE
+		Equipment.UrsusGear.held(self,i,pos-Vector2(0,bob*z),frame,dir,sz*z*(0.91 if controlling else 1.0),false,true)
 	if controlling:
 		draw_operator(i,pos,sz*z*0.91,dir,Color.WHITE,bob*z)
 	else:
@@ -960,9 +991,10 @@ func details():
 	plate(Rect2(437,49,406,113),Color(BLACK,0.9))
 	rect(437,49,370,3,c)
 	mid(h[0],640,109,43,WHITE,true)
-	mid(h[1]+"     /     "+h[2]+"     /     "+h[3],640,142,19,c,true)
+	var sep="  /  " if selected==D.ZIMA else "     /     "
+	mid(h[1]+sep+h[2]+sep+h[3],640,142,16 if selected==D.ZIMA else 19,c,true)
 	for j in (2 if roster().size()>1 else 0):
-		var box=[PREV,NEXT][j]
+		var box=profile_arrow(j)
 		plate(box,c if hover==j+1 else Color(BLACK,0.84),7)
 		arrow(box.get_center(),-1 if j==0 else 1,BLACK if hover==j+1 else WHITE,13)
 	plate(Rect2(426,582,428,77),Color(BLACK,0.92))
@@ -987,7 +1019,7 @@ func details():
 		plate(Rect2(right+19,y+15,badge_width,35),accent,5)
 		mid(badge,right+19+badge_width/2,y+40,17 if touch.enabled else 20,BLACK,true)
 		label(skill[0],right+31+badge_width,y+40,19,PAPER,true)
-		if j==2 and not touch.enabled and skill[0].length()<=6:label("终结技",right+185,y+39,14,ORANGE,true)
+		if j==2 and not touch.enabled and skill[0].length()<=6:label("终结技",right+(196 if skill[0].length()==6 else 185),y+39,14,ORANGE,true)
 		var cd=str(skill[1]).trim_suffix(".0")+" 秒"
 		label(cd,right+241,y+38,15,accent,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 		var lines=skill[2].split("\n")

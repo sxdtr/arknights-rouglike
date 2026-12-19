@@ -40,6 +40,7 @@ func skills():
 		if g.selected in [g.D.EXUSIAI,g.D.LAPPLAND,g.D.PENANCE,g.D.ANGELINA] and i>0 and g.buffs[3-i]>0:continue
 		if g.selected in [g.D.VULPISFOGLIA,g.D.BELLONE,g.D.PENANCE] and i==0 and distance>130:continue
 		if g.selected in [g.D.VULPISFOGLIA,g.D.PENANCE] and i==1 and distance>150:continue
+		if g.selected==g.D.ZIMA and i==2 and distance>115:continue
 		if g.selected==g.D.SAGA and i==1 and distance>g.sui.EXPEL:continue
 		if g.selected==g.D.CHEN and i<2 and distance>(g.SHEATH_REACH if i==0 else g.BLADE_LENGTH):continue
 		if g.selected==g.D.TEXAS and i>0 and distance>(g.texas.STORM_RADIUS if i==1 else g.texas.RAIN_RADIUS):continue
@@ -87,7 +88,7 @@ func arena(id,depth,seed_value,boss=false):
 		g.boss_intro=0.0
 		g.hurt_time=0.0
 	var ranged=id in [0,2,g.D.EXUSIAI,g.D.SWIRE,g.D.DUSK,g.D.LING,g.D.WANG,
-		g.D.LAPPLAND,g.D.VIGIL,g.D.SUZURAN,g.D.ANGELINA,g.D.HARUKA]
+		g.D.LAPPLAND,g.D.VIGIL,g.D.SUZURAN,g.D.ANGELINA,g.D.HARUKA,g.D.TOSKA,g.D.VIY,g.D.ROSA]
 	var reach=236.0 if ranged else (121.0 if id==g.D.LIN else 88.0)
 	if id in [g.D.SHU,g.D.YU]:reach=g.D.BODY-5.0
 	if id==g.D.PENANCE:reach=g.D.BODY
@@ -95,7 +96,7 @@ func arena(id,depth,seed_value,boss=false):
 	if id==g.D.SUZURAN:reach=183.0
 	if id==g.D.BELLONE:reach=75.0
 	if id==g.D.HARUKA:reach=198.0
-	if id==g.D.MIZUKI:reach=106.0
+	if id in [g.D.MIZUKI,g.D.DOMINION]:reach=106.0
 	var n=0
 	while not g.room.cleared and g.state=="play" and g.hp>0:
 		var target=g.nearest(g.player)

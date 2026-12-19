@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="86" viewBox="0 0 184 86" stroke-linejoin="round">
+<!-- Hollow folding barbs, locking blade and polished bevels -->
+<path fill="#292936" stroke="#0c0d18" stroke-width="4" d="M2 37H78V49H2Z"/>
+<path fill="#ddd3c1" d="M4 38H77V42H4Z"/>
+<path fill="#12141e" d="M13 45H77V48H13Z"/>
+<path fill="#33394b" stroke="#100e1a" stroke-width="4" fill-rule="evenodd" d="M104 36L38 4H23L37 29L85 44L37 57L23 82H38L104 50L115 43ZM88 36L42 25L36 14ZM88 50L42 61L36 72Z"/>
+<path fill="#e8dfce" d="M26 6H37L101 36L88 34L37 13L33 15ZM25 80L34 73L92 51L100 50L39 80Z"/>
+<path fill="#888592" d="M26 7L33 15L41 27L81 39L40 28L36 24ZM39 60L84 47L44 63L33 72Z"/>
+<path fill="#443944" d="M43 12L56 17L53 19L42 15ZM48 72L62 65L59 70L45 76Z"/>
+<path fill="#323140" stroke="#0a0e18" stroke-width="4" d="M61 35H91L101 30H118L172 41L181 43L174 46L119 56H100L90 51H61Z"/>
+<path fill="#e8ded5" d="M64 36H98L107 32H117L172 42L119 40L108 37L99 40H64Z"/>
+<path fill="#7c7683" d="M65 41H102L109 38L171 43L109 45L97 43H65Z"/>
+<path fill="#17172a" d="M107 46L169 44L116 53H102Z"/>
+<path fill="#10121c" d="M64 44H90L100 49H64Z"/>
+<path fill="#746a6a" stroke="#0e101c" stroke-width="3" d="M48 32H60L64 36V50L60 54H48Z"/>
+<path fill="#e6be84" d="M50 34H58V41H50ZM51 47H59V50H51Z"/>
+<path stroke="#171322" stroke-width="3" fill="#c3ad92" d="M80 31H90V55H80Z"/>
+<circle cx="85" cy="43" r="4" fill="#453749"/>
+</svg>

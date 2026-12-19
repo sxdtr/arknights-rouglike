@@ -2158,6 +2158,104 @@ func capture_higashi():
 				for frame in (18 if slot==1 else 22):g._physics_process(1.0/60)
 				await snap(key+"_hold")
 
+func capture_students():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.title_action(0)
+	g.opening=0
+	for step in 5:
+		g.switch_hall(1)
+		g._process(0.5)
+	if g.hall!="ursus_students" or g.roster().keys()!=[g.D.ZIMA,g.D.ROSA]:failures+=1
+	await snap("students")
+	for id in g.Sui.STUDENTS:
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("profile_"+g.D.HEROES[id][4])
+		g.back()
+		g.tick_camera(1)
+	if OS.get_cmdline_user_args().has("--profiles"):return
+	g.smooth_camera=true
+	for id in g.Sui.STUDENTS:
+		for slot in [-1,0,1,2]:
+			g.start_run(id,false,true)
+			g.clock=0.0
+			g.hurt_time=0
+			g.player=Vector2(473,385)
+			g.aim=Vector2.RIGHT
+			var offsets=[Vector2(77,0),Vector2(146,-67),Vector2(142,86)]
+			if id==g.D.ROSA:offsets=[Vector2(269,-101),Vector2(350,9),Vector2(253,111)]
+			elif slot==1:offsets=[Vector2(156,0),Vector2(183,-47),Vector2(197,48)]
+			if slot==2 and id==g.D.ROSA:
+				g.spawn(g.player+Vector2(183,16),3)
+				offsets.append(Vector2(183,16))
+			for j in offsets.size():g.enemies[j].p=g.player+offsets[j]
+			if slot>=0:g.cast(slot)
+			if slot!=2:g.attack()
+			var key=g.D.HEROES[id][4]+"_"+["j","u","i","o"][slot+1]
+			var frames=[7,11,18] if id==g.D.ZIMA else [7,13,22]
+			if slot==2:frames=[15,23,248,258] if id==g.D.ZIMA else [11,62,145,483]
+			for j in range(1,frames.back()+1):
+				g.clock+=1.0/60
+				g._physics_process(1.0/60)
+				if j in frames:await snap(key+["","_hold","_late","_end"][frames.find(j)])
+
+func capture_ursus():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.title_action(0)
+	g.opening=0
+	for step in 4:
+		g.switch_hall(1)
+		g._process(0.5)
+	if g.hall!="ursus" or g.roster().keys()!=range(25,30):failures+=1
+	await snap("ursus")
+	for id in g.Sui.URSUS:
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("profile_"+g.D.HEROES[id][4])
+		g.back()
+		g.tick_camera(1)
+	if OS.get_cmdline_user_args().has("--profiles"):return
+	g.smooth_camera=true
+	for id in g.Sui.URSUS:
+		for slot in [-1,0,1,2]:
+			g.start_run(id,false,true)
+			g.clock=0.0
+			g.hurt_time=0
+			g.player=Vector2(492,374)
+			g.aim=Vector2.RIGHT
+			g.enemies[0].p=g.player+Vector2(88,0)
+			g.enemies[1].p=g.player+Vector2(145,-74)
+			g.enemies[2].p=g.player+Vector2(145,78)
+			if id in [g.D.VIY,g.D.TOSKA] or (slot==2 and id==g.D.TALULAH):
+				g.player.x-=120
+				for e in g.enemies:e.p.x+=162
+			if id==g.D.VIY:g.sui.progress=8
+			if slot>=0:g.cast(slot)
+			if id==g.D.TOSKA and slot==0:g.hurt(1,false,false,false,g.enemies[0])
+			if id==g.D.TALULAH and slot==1:g.hurt(1,false,false,false,g.enemies[1])
+			if id==g.D.DOMINION and slot==2:g.hurt(1,false,false,false,g.enemies[1])
+			if not (id==g.D.TALULAH and slot>=0):g.attack()
+			var key=g.D.HEROES[id][4]+"_"+["j","u","i","o"][slot+1]
+			for frame in 7:
+				g.clock+=1.0/60
+				g._physics_process(1.0/60)
+			await snap(key)
+			for frame in (32 if id==g.D.TALULAH and slot==2 else 15):
+				g.clock+=1.0/60
+				g._physics_process(1.0/60)
+			await snap(key+"_hold")
+			if slot==2:
+				for frame in 30:
+					g.clock+=1.0/60
+					g._physics_process(1.0/60)
+				await snap(key+"_late")
+
 func go():
 	root.size=Vector2i(1280,720)
 	if OS.get_cmdline_user_args().has("--mobile-only"):
@@ -2170,6 +2268,16 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--students-only"):
+		await capture_students()
+		print("Student Union captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--ursus-only"):
+		await capture_ursus()
+		print("Ursus captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
 	if OS.get_cmdline_user_args().has("--higashi-only"):
 		await capture_higashi()
 		print("Higashi captures. Failures: ",failures)

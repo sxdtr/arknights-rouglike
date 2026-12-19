@@ -9,6 +9,8 @@ const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const LungmenFX=preload("res://scripts/lungmen_fx.gd")
 const SuiFX=preload("res://scripts/sui_fx.gd")
+const StudentFX=preload("res://scripts/students/fx.gd")
+const UrsusFX=preload("res://scripts/ursus/fx.gd")
 const EastFX=preload("res://scripts/higashi/fx.gd")
 const SirFX=preload("res://scripts/siracusa/fx.gd")
 const PATRIOT=preload("res://art/pixel/enemies/patriot.png")
@@ -178,7 +180,14 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/angelina.png"),
 	preload("res://art/pixel/animations/saga.png"),
 	preload("res://art/pixel/animations/haruka.png"),
-	preload("res://art/pixel/animations/mizuki.png")
+	preload("res://art/pixel/animations/mizuki.png"),
+	preload("res://art/pixel/animations/talulah.png"),
+	preload("res://art/pixel/animations/toska.png"),
+	preload("res://art/pixel/animations/hellagur.png"),
+	preload("res://art/pixel/animations/dominion.png"),
+	preload("res://art/pixel/animations/viy.png"),
+	preload("res://art/pixel/animations/zima.png"),
+	preload("res://art/pixel/animations/rosa.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -221,11 +230,19 @@ const PIVOTS = [
 	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,866),Vector2(685,866),Vector2(1114,866),Vector2(1557,866)],
 	[Vector2(242,411),Vector2(678,413),Vector2(1131,412),Vector2(1571,413),Vector2(237,865),Vector2(674,863),Vector2(1116,861),Vector2(1561,861)],
 	[Vector2(242,414),Vector2(676,415),Vector2(1132,414),Vector2(1570,413),Vector2(235,862),Vector2(678,864),Vector2(1114,863),Vector2(1558,861)],
-	[Vector2(227,411),Vector2(663,412),Vector2(1116,412),Vector2(1558,412),Vector2(226,862),Vector2(661,861),Vector2(1102,861),Vector2(1541,861)]
+	[Vector2(227,411),Vector2(663,412),Vector2(1116,412),Vector2(1558,412),Vector2(226,862),Vector2(661,861),Vector2(1102,861),Vector2(1541,861)],
+	[Vector2(232,411),Vector2(676,412),Vector2(1118,412),Vector2(1564,412),Vector2(230,866),Vector2(677,866),Vector2(1110,866),Vector2(1557,866)],
+	[Vector2(239,412),Vector2(680,412),Vector2(1128,412),Vector2(1566,412),Vector2(233,871),Vector2(677,871),Vector2(1110,863),Vector2(1555,865)],
+	[Vector2(236,415),Vector2(676,416),Vector2(1128,415),Vector2(1562,416),Vector2(233,861),Vector2(671,861),Vector2(1104,861),Vector2(1550,861)],
+	[Vector2(224,411),Vector2(667,411),Vector2(1121,410),Vector2(1568,411),Vector2(224,864),Vector2(663,859),Vector2(1102,859),Vector2(1541,859)],
+	[Vector2(230,411),Vector2(672,414),Vector2(1122,409),Vector2(1567,414),Vector2(232,867),Vector2(665,867),Vector2(1113,867),Vector2(1550,867)],
+	[Vector2(244,417),Vector2(687,416),Vector2(1131,417),Vector2(1574,415),Vector2(232,862),Vector2(669,862),Vector2(1107,862),Vector2(1550,863)],
+	[Vector2(243,415),Vector2(686,417),Vector2(1130,417),Vector2(1573,418),Vector2(231,871),Vector2(669,870),Vector2(1108,870),Vector2(1551,870)]
 ]
 const HEIGHTS = [432.0,410.0,405.0,398.0,416.0,396.0,384.0,405.0,
 	409.0,405.0,401.0,409.0,406.0,408.0,406.0,
-	402.0,406.0,410.0,401.0,389.0,386.0,402.0,389.0,398.0,398.0]
+	402.0,406.0,410.0,401.0,389.0,386.0,402.0,389.0,398.0,398.0,
+	407.0,415.0,395.0,374.0,407.0,396.0,408.0]
 
 func draw_operator(i,feet,height,face,mod,idle_lift,channeling=false):
 	var frame=motion.RELEASE if channeling else motion.frame()
@@ -372,7 +389,9 @@ func enemy_sprite(e,foot,bob,mod):
 func actors():
 	if selected==D.TEXAS:TexasFX.field(self)
 	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
-	if Sui.HIGASHI.has(selected):EastFX.field(self)
+	if Sui.STUDENTS.has(selected):StudentFX.field(self)
+	elif Sui.URSUS.has(selected):UrsusFX.field(self)
+	elif Sui.HIGASHI.has(selected):EastFX.field(self)
 	elif Sui.SIRACUSA.has(selected):SirFX.field(self)
 	elif sui!=null:SuiFX.field(self)
 	for effect in fx:
@@ -428,7 +447,9 @@ func actors():
 		if e.cd>0 and e.cd<0.28:
 			modulate_foe=Color(1.8,1.15,0.85)
 		enemy_sprite(e,base,bob,modulate_foe)
-		if Sui.HIGASHI.has(selected):EastFX.mark(self,e,lift)
+		if Sui.STUDENTS.has(selected):StudentFX.mark(self,e)
+		elif Sui.URSUS.has(selected):UrsusFX.mark(self,e)
+		elif Sui.HIGASHI.has(selected):EastFX.mark(self,e,lift)
 		elif Sui.SIRACUSA.has(selected):SirFX.marks(self,e)
 		elif sui!=null:SuiFX.marks(self,e,lift)
 		if not boss:
@@ -479,6 +500,11 @@ func actors():
 	if freeze_left>0:EncounterFX.crystal(self,false)
 	var float_up=11+3*sin(run_time*7) if selected==D.ANGELINA and buffs[1]>0 else 0.0
 	var parasol=selected==D.MIZUKI and buffs[2]>0
+	if Sui.STUDENTS.has(selected):
+		var tip=Equipment.StudentGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
+		if selected==D.ROSA:StudentFX.Rosa.lines(self,tip)
+	elif Sui.URSUS.has(selected):
+		Equipment.UrsusGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
 	if parasol:Equipment.EastGear.parasol(self,player+Vector2(0,19-wobble),face)
 	elif selected in [D.SAGA,D.HARUKA,D.MIZUKI] and motion.phase<1:
 		Equipment.EastGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
@@ -491,7 +517,9 @@ func actors():
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
 	var staff_tip=Equipment.in_battle(self,direction,face,wobble+float_up,beam)
-	if Sui.HIGASHI.has(selected):EastFX.overlay(self)
+	if Sui.STUDENTS.has(selected):StudentFX.overlay(self,staff_tip)
+	elif Sui.URSUS.has(selected):UrsusFX.overlay(self)
+	elif Sui.HIGASHI.has(selected):EastFX.overlay(self)
 	elif Sui.SIRACUSA.has(selected):SirFX.overlay(self)
 	elif sui!=null:SuiFX.operator(self)
 	for effect in fx:
@@ -504,6 +532,10 @@ func actors():
 	for b in bullets:
 		if b.style==Leaders.Patriot.SHARD:
 			EncounterFX.shard(self,b)
+			continue
+		if b.style=="harpoon":continue # Drawn behind the operator with the cables.
+		if b.style=="ursus":
+			UrsusFX.projectile(self,b)
 			continue
 		if b.style=="siracusa":
 			if selected==D.HARUKA:EastFX.bubble(self,b.p,9,run_time*5,1.0)
@@ -543,6 +575,12 @@ func actors():
 		var r=effect.size
 		var a=effect.angle
 		if effect.kind in ["sir_slam","sir_judgment","east_tide","east_cross","east_rally"]:continue
+		if effect.kind.begins_with("st_"):
+			StudentFX.effect(self,effect,1.0-k)
+			continue
+		if effect.kind.begins_with("us_"):
+			UrsusFX.effect(self,effect,1.0-k)
+			continue
 		if effect.kind.begins_with("east_"):
 			EastFX.effect(self,effect,1.0-k)
 			continue
@@ -747,6 +785,8 @@ func desktop_actions():
 		if active:
 			rect(x+25,625,212,25,Color(INK,0.92))
 			var active_text="剩余  %.1f 秒"%buffs[i-1]
+			if selected==D.ZIMA and i==3:active_text="重砸  %d / 5     %.1f 秒"%[sui.blows,buffs[2]]
+			if selected==D.VIY and i==3:active_text="弹药  %d / 27"%int(buffs[2])
 			if selected==2 and (i==1 or mon.is_empty()):
 				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i<=2 else "Mon3tr 已退场"
 			mid(active_text,x+131,643,15,col,true)
