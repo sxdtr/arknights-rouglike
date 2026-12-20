@@ -65,7 +65,7 @@ func impact(g,b,previous):
 			first=u
 			target=c
 	for e in g.enemies:
-		if e.hp<=0:continue
+		if e.hp<=0 or (b.style=="quill" and e.get("slumber",0)>0):continue
 		if lock!=null and lock.hp>0 and not is_same(e,lock):continue
 		var u=crossing(previous,b.p,e.p,e.r+b.r)
 		if u<first:

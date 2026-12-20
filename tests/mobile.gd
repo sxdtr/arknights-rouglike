@@ -401,7 +401,21 @@ func combat():
 			check(g.swire.tokens==0,"no early payment after touch activation")
 			g.tick_status(0.01)
 			check(g.swire.tokens==1,"touch activation pays at 1.5 seconds")
-		check(g.skill_cd.min()>0,"U/I/O for "+str(index))
+		if g.Sui.KAZIMIERZ.has(index):
+			# A second tap cannot spend a locked stance. Then exercise each
+			# action from neutral, including the cooldown-free long blade.
+			if index in [g.D.MLYNAR,g.D.FARTOOTH]:
+				check(g.buffs[0]>0 and g.skill_cd[1]==0 and g.skill_cd[2]==0,"exclusive first stance")
+			elif index in [g.D.NEARL,g.D.BLEMISHINE]:
+				check(g.buffs[1]>0 and g.skill_cd[2]==0,"exclusive second stance")
+			else:check(g.skill_cd.min()>0,"three independent actions")
+			for k in 3:
+				g.start_run(index)
+				tap(T.CENTERS[1+k])
+				if index==g.D.NEARL and k==0:
+					check(g.sui.progress==1 and g.skill_cd[0]==0,"floor stance")
+				else:check(g.skill_cd[k]>0,"touch action "+str([index,k]))
+		else:check(g.skill_cd.min()>0,"U/I/O for "+str(index))
 		if index==g.D.PENANCE:
 			check(g.sui.pending and g.sui.judgment and g.buffs[2]>0,"quick buffs preserve pending hammer")
 			g.motion.tick(0.12)

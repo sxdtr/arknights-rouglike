@@ -42,7 +42,22 @@ const STUDENTS={
 	D.ROSA:preload("res://scripts/students/rosa.gd")
 }
 
-const GROUPS={"sui":ROLES,"siracusa":SIRACUSA,"higashi":HIGASHI,"ursus":URSUS,"students":STUDENTS}
+const IBERIA={
+	D.LODESTAR:preload("res://scripts/iberia/lodestar.gd"),
+	D.IRENE:preload("res://scripts/iberia/irene.gd"),
+	D.LUMEN:preload("res://scripts/iberia/lumen.gd"),
+	D.THORNS:preload("res://scripts/iberia/thorns.gd")
+}
+
+const KAZIMIERZ={
+	D.MLYNAR:preload("res://scripts/kazimierz/mlynar.gd"),
+	D.NEARL:preload("res://scripts/kazimierz/nearl.gd"),
+	D.BLEMISHINE:preload("res://scripts/kazimierz/blemishine.gd"),
+	D.FLAMETAIL:preload("res://scripts/kazimierz/flametail.gd"),
+	D.FARTOOTH:preload("res://scripts/kazimierz/fartooth.gd")
+}
+
+const GROUPS={"sui":ROLES,"siracusa":SIRACUSA,"higashi":HIGASHI,"ursus":URSUS,"students":STUDENTS,"iberia":IBERIA,"kazimierz":KAZIMIERZ}
 
 static func save_key(id):
 	for key in GROUPS:

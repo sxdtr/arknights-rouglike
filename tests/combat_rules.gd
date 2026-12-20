@@ -65,7 +65,16 @@ func roster_stats():
 		["dominion",5,5,51,0.54,1.10],
 		["viy",5,5,58,0.44,1.30],
 		["zima",6,6,35,0.50,1.12],
-		["rosa",5,5,68,0.48,1.30]
+		["rosa",5,5,68,0.48,1.30],
+		["lodestar",5,5,39,0.38,1.25],
+		["irene",6,6,30,0.42,1.05],
+		["lumen",5,5,40,0.34,1.25],
+		["thorns",6,6,42,0.36,1.10],
+		["mlynar",6,6,42,0.52,1.1],
+		["nearl",6,5,44,0.48,1.05],
+		["blemishine",6,8,36,0.46,1.14],
+		["flametail",6,5,35,0.34,1.06],
+		["fartooth",5,5,73,0.61,1.3]
 	]
 	verify(profiles.size()==g.D.HEROES.size() and profiles.size()==g.D.ARMOR.size() and profiles.size()==g.D.HIT_GRACE.size(),"one profile per operator")
 	for i in profiles.size():
@@ -74,9 +83,9 @@ func roster_stats():
 		var note=" "+p[0]
 		dummy(Vector2(244,0)).stun=10.0
 		verify(g.hero[4]==p[0] and g.max_hp==p[1] and g.hp==p[1] and g.max_armor==p[2] and g.armor==p[2],"starting defenses"+note)
-		verify(is_equal_approx(g.attack_power(),p[3]*(1.08 if i==g.D.ROSA else 1.0)) and is_equal_approx(g.hero[8],p[4]),"base attack and interval"+note)
+		verify(is_equal_approx(g.attack_power(),p[3]*{g.D.ROSA:1.08,g.D.LODESTAR:1.10,g.D.MLYNAR:1.10}.get(i,1.0)) and is_equal_approx(g.hero[8],p[4]),"base attack and interval"+note)
 		g.attack()
-		verify(is_equal_approx(g.attack_time,p[4]/(1.15 if i==g.D.VIY else 1.0)),"actual basic timer"+note)
+		verify(is_equal_approx(g.attack_time,p[4]/{g.D.VIY:1.15,g.D.LODESTAR:1.10,g.D.IRENE:1.18}.get(i,1.0)),"actual basic timer"+note)
 		g.shield=true
 		g.hurt(1)
 		verify(not g.shield and is_equal_approx(g.hurt_time,p[5]) and g.armor==p[2],"guard starts protection"+note)

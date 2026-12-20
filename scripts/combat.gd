@@ -71,7 +71,7 @@ func nearest(pos):
 	var dist = INF
 	for e in enemies:
 		var d = pos.distance_squared_to(e.p)
-		if d < dist and e.hp>0:
+		if d < dist and e.hp>0 and (selected==D.BLEMISHINE or e.get("slumber",0)<=0):
 			dist = d
 			closest = e
 	return closest
@@ -85,6 +85,15 @@ func ctrl_scale() -> float:
 func mon_max_hp() -> int:
 	return maxi(1,roundi(D.MON_HP*maxf(0.35,1.0+float(rstats.get("summon",0.0)))))
 
+# A support can be any occupied seat. The authoritative simulation shares
+# their fields without copying one set of timers into every fighter.
+func ally_role(id):
+	if selected==id and hp>0:return sui
+	if squad!=null:
+		for f in squad.living:
+			if f.selected==id and f.hp>0:return f.sui
+	return null
+
 func damage_to(e,amount,kind,arts_ignore=0.0,physical_ignore=0.0):
 	var mult=1.0
 	match kind:
@@ -94,13 +103,15 @@ func damage_to(e,amount,kind,arts_ignore=0.0,physical_ignore=0.0):
 	if room.get("kind","")=="elite" or e.get("boss",-1)>=0:
 		mult*=maxf(0.25,1.0+float(rstats.get("elite_dmg",0.0)))
 	if (e.get("slow",0.0)>0 or e.get("stun",0.0)>0 or e.get("silence",0.0)>0
-			or e.get("arts_down",0.0)>0 or e.get("bind",0)>0 or e.get("tethered",false) or e.get("go_slow",0)>0):
+			or e.get("arts_down",0.0)>0 or e.get("bind",0)>0 or e.get("tethered",false) or e.get("go_slow",0)>0 or e.get("loft",0)>0 or e.get("slumber",0)>0 or e.get("sunlit",false)):
 		mult*=maxf(0.25,1.0+float(rstats.get("ctrl_dmg",0.0)))
 	if armor>0 or shield:
 		mult*=maxf(0.25,1.0+float(rstats.get("armor_dmg",0.0)))
 	if e.get("foxfire",0)>0:mult*=1.30
 	amount*=mult
 	var remaining=1.0-penetration()
+	var chemist=ally_role(D.LODESTAR)
+	if chemist!=null and e.has("p"):remaining*=1.0-chemist.weakening(e.p)
 	match kind:
 		Damage.PHYSICAL:
 			var defense=e.defense*(1.0-0.15*e.get("fracture",0))
@@ -114,7 +125,7 @@ func damage_to(e,amount,kind,arts_ignore=0.0,physical_ignore=0.0):
 	return amount
 
 func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignore=0.0,final_scale=1.0,physical_ignore=0.0):
-	if e.hp<=0:return
+	if e.hp<=0 or (e.get("slumber",0)>0 and selected!=D.BLEMISHINE):return
 	# Apply on hit before checking deaths, including a lethal first hit.
 	if selected==D.TEXAS and buffs[0]>0:e.silence=5.0*ctrl_scale()
 	var value=damage_to(e,amount,kind,arts_ignore,physical_ignore)*final_scale
@@ -129,7 +140,7 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 	var cutting=selected==D.HOSHIGUMA and final_scale<1.0
 	var p=e.p+Vector2(rng.randf_range(-9,9)+[-14,14,0][kind]+number_offset,-46-kind*12)
 	if selected==D.EXUSIAI:p=exusiai.number_pos(e,run_time)
-	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG] or Sui.SIRACUSA.has(selected) or Sui.HIGASHI.has(selected) or Sui.URSUS.has(selected) or Sui.STUDENTS.has(selected):p=sui.number_pos(e,run_time)
+	elif selected in [D.DUSK,D.LING,D.CHONGYUE,D.WANG] or Sui.SIRACUSA.has(selected) or Sui.HIGASHI.has(selected) or Sui.URSUS.has(selected) or Sui.STUDENTS.has(selected) or Sui.IBERIA.has(selected) or Sui.KAZIMIERZ.has(selected):p=sui.number_pos(e,run_time)
 	elif cutting:
 		# Alternate short-lived labels. Keep each cut visible without a
 		# solid column of numbers over the target and incoming shots.
@@ -138,6 +149,7 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 		e.cut_slot=slot
 		e.cut_at=run_time
 		p=e.p+Vector2([4,24,-16][slot]*side,-50)
+	if e.get("loft",0)>0:p.y-=31
 	if e.stun>0:p.x+=58 if e.p.x>=player.x else -58
 	add_effect("num",p,HIT_COLORS[kind],14 if cutting else 16,0.29 if cutting else 0.48,str(roundi(value)))
 	if e.hp<=0:
@@ -158,8 +170,15 @@ func strike(e,amount,kind=Damage.PHYSICAL,knock=0.0,number_offset=0.0,arts_ignor
 func action_locked():
 	return boss_intro>0 or freeze_left>0 or player_stun>0
 
+# Keyboard, touch and the authoritative host all use this check. Only a
+# fully charged Peilin can release a frozen or stunned Lumen.
+func skill_locked(slot):
+	if not action_locked():return false
+	return boss_intro>0 or selected!=D.LUMEN or slot!=1 or sui==null or sui.charges[1]<2
+
 func resist_scale():
-	return 0.5 if selected==D.NIAN and buffs[2]>0 else 1.0
+	var medic=ally_role(D.LUMEN)
+	return 0.5 if (selected==D.NIAN and buffs[2]>0) or (medic!=null and medic.resist(self)) else 1.0
 
 # Only a direct hit that passes the guard can apply a status. Projectile
 # power still scales damage to Mon3tr, while operators use the theme tier.
@@ -169,6 +188,7 @@ func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 	# damage grace absorbs it. Passive counters still require a real hit.
 	var thorns=selected==D.HOSHIGUMA and buffs[1]>0
 	if thorns:hoshi.reflect_hit(self,attacker)
+	if selected==D.THORNS:sui.retaliate(self,attacker)
 	if hurt_time>0:return false
 	if fire and rstats.get("fire_blast_ward",false):
 		add_effect("num",player-Vector2(0,58),GOLD,17,0.48,"免疫火焰")
@@ -180,6 +200,15 @@ func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 		add_effect("num",player-Vector2(0,60),WHITE,19,0.56,"抵挡")
 		sound("step")
 		return false
+	# Only a live operator can provide a squad talent. The shared grace
+	# interval prevents rolling repeatedly against one contact frame.
+	var captain=ally_role(D.FLAMETAIL)
+	if captain!=null:
+		for ally in combatants():
+			if ally.hp>0 and ally.selected==D.FLAMETAIL and captain.dodge(ally,self,ice or fire or explosion):return false
+	if Sui.KAZIMIERZ.has(selected) and attacker!=null:
+		for ally in combatants():
+			if ally.hp>0 and ally.selected==D.MLYNAR:ally.sui.reflect(ally,self,attacker)
 	var base_loss=1+floori(zone/2.0)
 	if cc.active:base_loss=1+cc.mods.get("damage",0)
 	var loss=base_loss
@@ -197,6 +226,10 @@ func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 	if selected==D.HELLAGUR and not (ice or fire or explosion) and sui.dodge(self):return false
 	if sui!=null:
 		loss=sui.defend(self,loss,attacker)
+		if loss==0:return false
+	var chemist=ally_role(D.LODESTAR)
+	if chemist!=null:
+		loss=chemist.protect(self,loss,attacker)
 		if loss==0:return false
 	take_points(loss,keep_armor_timer)
 	if ice and freeze_left<=0 and not rstats.get("frost_immune",false):
@@ -216,6 +249,7 @@ func hurt(_raw,ice=false,fire=false,explosion=false,attacker=null) -> bool:
 
 func take_points(loss,keep_armor_timer=false):
 	if dash_time>0:return
+	if selected==D.FARTOOTH and loss>0:sui.still=0.0
 	var had_armor=armor>0
 	var absorbed=mini(loss,armor)
 	armor-=absorbed
@@ -274,6 +308,8 @@ func attack_power():
 
 func attack_rate():
 	var rate=1.0+stats[1]+floori(coins/5.0)*float(rstats.get("coin_aspd",0.0))
+	var chemist=ally_role(D.LODESTAR)
+	if chemist!=null:rate+=chemist.horizon(self,player)
 	if selected==0 and buffs[0]>0:rate+=0.30
 	if selected==D.EXUSIAI and buffs[2]>0:rate+=0.20
 	if selected==2:
@@ -302,7 +338,8 @@ func projectile(origin,dir,velocity,power,ally,color,radius=6,orb=false):
 		"owner":seat if ally else 0,"color":color,"r":radius,"style":"","orb":orb,"chimera":chimera,"kind":spell_type() if ally else -1,"life":6.0})
 
 func target():
-	var e=sui.priority(self) if selected==D.ROSA else nearest(player)
+	var e=sui.priority(self) if selected in [D.ROSA,D.BLEMISHINE,D.FARTOOTH] else nearest(player)
+	if selected==D.FARTOOTH and e==null:e=nearest(player)
 	if e!=null:
 		aim=player.direction_to(e.p)
 		if aim.is_zero_approx():aim=Vector2.RIGHT*facing
@@ -385,7 +422,8 @@ func draw_blade():
 	sound("slash")
 
 func cast(idx,automated=false):
-	if state!="play" or hp<=0 or action_locked():return
+	if state!="play" or hp<=0 or boss_intro>0:return
+	if skill_locked(idx):return
 	if sui!=null and sui.automatic(idx)!=automated:return
 	if buffs[idx]>0:
 		if sui!=null and sui.cancel(self,idx):sound("step")
@@ -421,7 +459,7 @@ func cast(idx,automated=false):
 	else:skill_cd[idx]=hero[9][idx][1]/haste_scale()
 	sound("cast")
 	fx=fx.filter(func(f):return f.kind!="skill")
-	var above_umbrella=selected==D.MIZUKI and (idx==2 or buffs[2]>0)
+	var above_umbrella=selected in [D.MIZUKI,D.LUMEN] and (idx==2 or buffs[2]>0)
 	add_effect("skill",player-Vector2(0,116 if above_umbrella else 78),tint,19,0.7,hero[9][idx][0])
 	if sui!=null:
 		sui.cast(self,idx)
@@ -506,7 +544,7 @@ func tick_spirit(before,after):
 		wave+=SPIRIT_INTERVAL
 
 func end_sequence():
-	if Sui.STUDENTS.has(selected):sui.stop(self)
+	if Sui.STUDENTS.has(selected) or selected==D.IRENE:sui.stop(self)
 	elif sui!=null:sui.cancel_sequence()
 	exusiai.volleys.clear()
 	texas.reset()
@@ -515,7 +553,7 @@ func end_sequence():
 	slash_target=null
 
 func tick_status(dt):
-	if (Sui.SIRACUSA.has(selected) or Sui.URSUS.has(selected) or Sui.STUDENTS.has(selected)) and hp>0:sui.window(self,dt)
+	if (Sui.SIRACUSA.has(selected) or Sui.URSUS.has(selected) or Sui.STUDENTS.has(selected) or Sui.IBERIA.has(selected) or Sui.KAZIMIERZ.has(selected)) and hp>0:sui.window(self,dt)
 	var previous_spirit=buffs[1]
 	var previous_rain=buffs[2]
 	# Armor wait is stored in seconds at the permanent rate. Apply Thorns to
@@ -523,7 +561,7 @@ func tick_status(dt):
 	var armor_elapsed=dt+minf(dt,buffs[1])*thorns_regen_bonus()
 	for i in 3:
 		# Only the part of this step after the active window counts as cooldown.
-		if selected==D.VIY and i==2 and buffs[2]>0:continue # Stored rounds have no time limit.
+		if selected in [D.VIY,D.LUMEN] and i==2 and buffs[2]>0:continue # Stored rounds have no time limit.
 		var elapsed=maxf(0.0,dt-buffs[i])
 		skill_cd[i]=maxf(0.0,skill_cd[i]-elapsed)
 		if skill_cd[i]<0.00001:skill_cd[i]=0.0
@@ -655,7 +693,7 @@ func spiral(e,count,angle,velocity,color=RED):
 
 # Keep the original attacker through fans, delayed impacts and phase changes.
 func tracks_attacker():
-	return squad!=null or selected in [D.HOSHIGUMA,D.NIAN,D.YU,D.HARUKA,D.TALULAH,D.TOSKA,D.DOMINION]
+	return squad!=null or selected in [D.HOSHIGUMA,D.NIAN,D.YU,D.HARUKA,D.TALULAH,D.TOSKA,D.DOMINION,D.LODESTAR,D.THORNS,D.MLYNAR]
 
 func tag_attack(e,first_shot,first_warning):
 	if e==null or not tracks_attacker():return
@@ -703,6 +741,7 @@ func combatants():
 	return [self] if squad==null else squad.living
 
 func foes_tick(dt):
+	var chemist=ally_role(D.LODESTAR)
 	for e in enemies:
 		if e.hp <= 0:
 			continue
@@ -713,7 +752,17 @@ func foes_tick(dt):
 			if e[key]>0:
 				e[key]-=dt
 				if e[key]<0.00001:e[key]=0.0
-		if e.stun>0 or training.active:
+		var asleep=e.get("slumber",0.0)>0
+		if asleep:
+			e.slumber-=dt
+			if e.slumber<=0.00001:e.erase("slumber")
+		var suspended=e.get("loft",0.0)>0
+		if suspended:
+			e.loft=maxf(0.0,e.loft-dt)
+			if e.loft<0.00001:
+				e.erase("loft")
+				e.erase("loft_duration")
+		if asleep or suspended or e.stun>0 or training.active:
 			e.stun=maxf(0,e.stun-dt)
 			if e.stun<0.00001:e.stun=0.0
 			e.flash-=dt
@@ -729,6 +778,7 @@ func foes_tick(dt):
 		var dir = e.p.direction_to(target_actor.player)
 		e.face = 1 if dir.x>0 else -1
 		var tempo=1.0+cc.mods.get("tempo",0) if cc.active else 1.0
+		if chemist!=null:tempo*=1.0-chemist.horizon(self,e.p)
 		e.cd-=dt*tempo*(0.85 if e.get("domain",false) else 1.0)
 		e.flash -= dt
 		var boss = e.boss>=0
@@ -752,7 +802,7 @@ func foes_tick(dt):
 				target_actor.boss_attack(e)
 			elif e.kind not in [0,3] or dist<150:
 				target_actor.foe_attack(e)
-		if e.get("bind",0)>0 or e.get("tethered",false) or (e.boss==5 and warnings.any(func(w):return w.get("type","") in ["直投",Leaders.Patriot.RING])):
+		if e.get("sunlit",false) or e.get("bind",0)>0 or e.get("tethered",false) or (e.boss==5 and warnings.any(func(w):return w.get("type","") in ["直投",Leaders.Patriot.RING])):
 			move=Vector2.ZERO
 			e.push=Vector2.ZERO
 		e.walk = move.length()>0.3
@@ -841,13 +891,17 @@ func advance_shot(i,dt,player_from):
 	var b=bullets[i]
 	var previous=b.p
 	var flight=dt
+	if b.style in ["iberia","quill"]:
+		flight=minf(b.life,maxf(0.0,dt-b.delay))
+		b.delay=maxf(0.0,b.delay-dt)
+		if flight<=0:return
 	if b.style in ["tracer","harpoon"] and b.delay>0:
 		flight=maxf(0.0,dt-b.delay)
 		b.delay=0.0
 	if b.get("focus")!=null and b.focus.hp>0:
 		b.v=previous.direction_to(b.focus.p)*b.v.length()
 	b.p+=b.v*flight
-	if b.style in ["siracusa","ursus","harpoon"]:
+	if b.style in ["siracusa","ursus","harpoon","iberia","quill"]:
 		if b.style!="siracusa":b.age+=flight
 		b.life-=flight
 		if sui.impact(self,b,previous) or not FIELD.grow(12).has_point(b.p) or b.life<=0:

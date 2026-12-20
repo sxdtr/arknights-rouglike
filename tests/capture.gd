@@ -2158,6 +2158,119 @@ func capture_higashi():
 				for frame in (18 if slot==1 else 22):g._physics_process(1.0/60)
 				await snap(key+"_hold")
 
+func capture_kazimierz():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.title_action(0)
+	g.opening=0
+	for step in 7:
+		g.switch_hall(1)
+		g._process(0.5)
+	if g.hall!="kazimierz" or g.roster().keys()!=g.Sui.KAZIMIERZ.keys():failures+=1
+	await snap("kazimierz")
+	for id in g.Sui.KAZIMIERZ:
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("profile_"+g.D.HEROES[id][4])
+		g.back()
+		g.tick_camera(1)
+	if OS.get_cmdline_user_args().has("--profiles"):return
+	g.smooth_camera=true
+	for id in g.Sui.KAZIMIERZ:
+		for slot in [-1,0,1,2]:
+			g.start_run(id,false,true)
+			g.clock=0.0
+			g.hurt_time=0
+			g.player=Vector2(419,394)
+			g.aim=Vector2.RIGHT
+			var offsets=[Vector2(92,0),Vector2(162,-84),Vector2(170,77)]
+			if id==g.D.MLYNAR:
+				g.sui.stored=36.0
+				if slot==2:offsets=[Vector2(161,0),Vector2(223,-104),Vector2(228,106)]
+			if id==g.D.NEARL and slot==1:offsets=[Vector2(183,0),Vector2(218,-69),Vector2(223,62)]
+			if id==g.D.BLEMISHINE:
+				g.hp=2
+				offsets=[Vector2(94,0),Vector2(36,-90),Vector2(-66,53)]
+			if id==g.D.FLAMETAIL:offsets=[Vector2(97,0),Vector2(70,-80),Vector2(80,78)]
+			if id==g.D.FARTOOTH:
+				g.enemies[0].defense=0
+				g.enemies[1].defense=20
+				g.enemies[2].defense=20
+				g.sui.still=10.0
+				offsets=[Vector2(489 if slot==2 else 284,0),Vector2(422,-93),Vector2(450,88)]
+			for k in offsets.size():g.enemies[k].p=g.player+offsets[k]
+			if slot>=0:g.cast(slot)
+			var label=g.D.HEROES[id][4]+"_"+["j","u","i","o"][slot+1]
+			var frames=[5,11,18,26,32,38,46]
+			if id==g.D.FARTOOTH:frames=[9,23,30,35,38,41,43,45,50,56]
+			if id==g.D.BLEMISHINE and slot==1:frames.append(71)
+			if id==g.D.MLYNAR and slot==1:frames.append(41)
+			for n in range(1,frames.back()+1):
+				if id==g.D.FLAMETAIL and slot==0 and n==15:g.hurt(1,false,false,false,g.enemies[0])
+				if id==g.D.NEARL and slot==1 and n==34:g.hurt(1,false,false,false,g.enemies[0])
+				if n==(1 if slot<0 else 23):g.attack()
+				g.clock+=1.0/60
+				g._physics_process(1.0/60)
+				if n in frames:await snap(label+"_"+str(n))
+			if g.training.hits<1:
+				failures+=1
+				printerr("No contact in ",label)
+
+func capture_iberia():
+	g.set_process_input(false)
+	g.set_process(false)
+	g.set_physics_process(false)
+	g.smooth_camera=false
+	g.title_action(0)
+	g.opening=0
+	for step in 6:
+		g.switch_hall(1)
+		g._process(0.5)
+	if g.hall!="iberia" or g.roster().keys()!=g.Sui.IBERIA.keys():failures+=1
+	await snap("iberia")
+	for id in g.Sui.IBERIA:
+		g.profile(id)
+		g.tick_camera(1)
+		await snap("profile_"+g.D.HEROES[id][4])
+		g.back()
+		g.tick_camera(1)
+	if OS.get_cmdline_user_args().has("--profiles"):return
+	g.smooth_camera=true
+	for id in g.Sui.IBERIA:
+		for slot in [-1,0,1,2]:
+			g.start_run(id,false,true)
+			g.clock=0.0
+			g.hurt_time=0
+			g.player=Vector2(475,394)
+			g.aim=Vector2.RIGHT
+			var near=id==g.D.IRENE
+			var offsets=[Vector2(213,0),Vector2(304,-88),Vector2(310,82)]
+			if near:offsets=[Vector2(99,0),Vector2(184,-65),Vector2(186,64)]
+			if id==g.D.LODESTAR and slot==2:offsets=[Vector2(122,-25),Vector2(242,-64),Vector2(218,88)]
+			if near and slot==2:offsets=[Vector2(146,0),Vector2(-160,33),Vector2(60,-144)]
+			for k in offsets.size():g.enemies[k].p=g.player+offsets[k]
+			if id==g.D.LUMEN and slot>=0:
+				g.hp=2
+				if slot==1:g.freeze_left=1.0
+			if slot>=0:g.cast(slot)
+			if id==g.D.THORNS and slot==1:g.hurt(1,false,false,false,g.enemies[0])
+			if slot<0 or (slot==0 and id in [g.D.IRENE,g.D.THORNS]) or (slot==2 and id==g.D.THORNS):
+				g.attack()
+			var label=g.D.HEROES[id][4]+"_"+["j","u","i","o"][slot+1]
+			var frames=[6,12,20]
+			if id==g.D.LODESTAR and slot>=0:frames=[12,42,89,144]
+			if id==g.D.IRENE and slot==2:frames=[11,29,53,85,142]
+			if id==g.D.LUMEN and slot>=0:frames=[11,27,69]
+			if id==g.D.THORNS and slot==1:frames=[7,15,41]
+			for n in range(1,frames.back()+1):
+				if id==g.D.LUMEN and slot==2 and n==55:g.attack()
+				if id==g.D.LODESTAR and n==137:g.attack()
+				g.clock+=1.0/60
+				g._physics_process(1.0/60)
+				if n in frames:await snap(label+"_"+str(n))
+
 func capture_students():
 	g.set_process_input(false)
 	g.set_process(false)
@@ -2268,6 +2381,24 @@ func go():
 	g.muted=true
 	g.rng.seed=7334
 	g.checkpoint.path=""
+	if OS.get_cmdline_user_args().has("--kazimierz-only"):
+		await capture_kazimierz()
+		g.music.stop()
+		g.queue_free()
+		await process_frame
+		await create_timer(0.25).timeout
+		print("Kazimierz captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
+	if OS.get_cmdline_user_args().has("--iberia-only"):
+		await capture_iberia()
+		g.music.stop()
+		g.queue_free()
+		await process_frame
+		await create_timer(0.25).timeout
+		print("Iberia captures. Failures: ",failures)
+		quit(int(failures>0))
+		return
 	if OS.get_cmdline_user_args().has("--students-only"):
 		await capture_students()
 		print("Student Union captures. Failures: ",failures)

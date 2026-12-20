@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="198" viewBox="0 0 170 198">
+<defs>
+<linearGradient id="brass" x1="4%" y1="0%" x2="84%" y2="100%"><stop offset="0%" stop-color="#fff69f"/><stop offset="17%" stop-color="#bd7b2e"/><stop offset="33%" stop-color="#482419"/><stop offset="50%" stop-color="#b56f26"/><stop offset="67%" stop-color="#fff9b4"/><stop offset="83%" stop-color="#f1ba55"/><stop offset="100%" stop-color="#8d4620"/></linearGradient>
+<linearGradient id="silver" x1="4%" y1="0%" x2="84%" y2="100%"><stop offset="0%" stop-color="#36313a"/><stop offset="14%" stop-color="#abbac6"/><stop offset="29%" stop-color="#f5f7fc"/><stop offset="43%" stop-color="#fefefe"/><stop offset="57%" stop-color="#999fa9"/><stop offset="71%" stop-color="#606579"/><stop offset="86%" stop-color="#262433"/><stop offset="100%" stop-color="#e9eee8"/></linearGradient>
+<linearGradient id="black" x1="4%" y1="0%" x2="84%" y2="100%"><stop offset="0%" stop-color="#181c26"/><stop offset="25%" stop-color="#3d424e"/><stop offset="50%" stop-color="#090d19"/><stop offset="75%" stop-color="#262b39"/><stop offset="100%" stop-color="#505765"/></linearGradient>
+<linearGradient id="cyan" x1="16%" y1="100%" x2="76%" y2="0%"><stop offset="0%" stop-color="#004966"/><stop offset="25%" stop-color="#04badb"/><stop offset="50%" stop-color="#e6fcfa"/><stop offset="75%" stop-color="#23bff4"/><stop offset="100%" stop-color="#0047a1"/></linearGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M14 29Q74 56 160 6Q141 40 111 57L157 47Q135 86 99 99L135 96Q124 132 76 142Q87 162 119 165Q43 204 28 135Z" fill="url(#silver)" stroke="#201c2c" stroke-width="4"/>
+<path d="M24 56Q86 58 146 19Q80 86 35 95Z" fill="#f8f5ec" stroke="none"/>
+<path d="M38 111L126 66M49 127L105 113M45 132Q60 160 96 167" fill="none" stroke="#747e91" stroke-width="3"/>
+<path d="M5 24L22 9 63 28 48 74 12 87Z" fill="url(#black)" stroke="#2b1b1f" stroke-width="3"/>
+<path d="M31 16l18 27 -18 27 -18 -27Z" fill="url(#brass)" stroke="#1c1621" stroke-width="2"/>
+<path d="M31 17v45.9l-17 -18.9Z" fill="#fff9e4" stroke="none"/>
+<path d="M31 27l10 16 -10 16 -10 -16Z" fill="url(#cyan)" stroke="#1c1621" stroke-width="2"/>
+<path d="M31 28v27.2l-9 -11.2Z" fill="#fff9e4" stroke="none"/>
+<path d="M5 88L51 83 67 37" fill="none" stroke="#dbad52" stroke-width="3"/>
+</g>
+</svg>

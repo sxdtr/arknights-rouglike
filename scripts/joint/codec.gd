@@ -4,6 +4,7 @@ extends RefCounted
 ## chosen by remote packet names. No resources, scenes or objects are decoded.
 const D=preload("res://scripts/data.gd")
 const Sui=preload("res://scripts/sui_roster.gd")
+const Iberia=preload("res://scripts/iberia/base.gd")
 const Motion=preload("res://scripts/motion.gd")
 const Exusiai=preload("res://scripts/exusiai.gd")
 const Texas=preload("res://scripts/texas.gd")
@@ -32,6 +33,10 @@ func names(module):
 		var fields=[]
 		for item in module.get_property_list():
 			if item.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and item.name not in ["guard_arc","volleys"]:
+				# Pending hits reference enemy dictionaries. Counters and patient
+				# history are authoritative only and never used by the renderer.
+				if module is Iberia and item.name in ["follow","guards","credit","alerted","immunity","second_power","delay","special","tending","counter","guard","quiet","opening","allies","tracking"]:
+					continue
 				fields.append(item.name)
 		properties[key]=fields
 	return properties[key]
@@ -76,8 +81,9 @@ static func effects_for_view(effects:Array):
 static func visible_threats(items:Array):
 	var view=[]
 	for item in items:
-		if item.has("attacker"):
+		if item.has("attacker") or item.get("style","") in ["iberia","quill"]:
 			item=item.duplicate()
+			if item.get("style","") in ["iberia","quill"]:item.erase("focus")
 			item.erase("attacker")
 		view.append(item)
 	return view

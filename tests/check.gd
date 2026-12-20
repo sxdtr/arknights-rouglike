@@ -41,8 +41,8 @@ func go():
 	g=load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	g.rng.seed=8211
-	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina","saga","haruka","mizuki","talulah","toska","hellagur","dominion","viy","zima","rosa"]
-	check(g.D.HEROES.size()==32 and g.INFO.size()==32 and g.Halls.ROOMS.ursus_students.operators.keys()==range(30,32) and g.Halls.ROOMS.ursus.operators.keys()==range(25,30) and g.Halls.ROOMS.higashi.operators.keys()==range(22,25) and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
+	var ids=["lappland","vulpisfoglia","penance","vigil","bellone","suzuran","angelina","saga","haruka","mizuki","talulah","toska","hellagur","dominion","viy","zima","rosa","lodestar","irene","lumen","thorns","mlynar","nearl","blemishine","flametail","fartooth"]
+	check(g.D.HEROES.size()==41 and g.INFO.size()==41 and g.Halls.ROOMS.kazimierz.operators.keys()==range(36,41) and g.Halls.ROOMS.iberia.operators.keys()==range(32,36) and g.Halls.ROOMS.ursus_students.operators.keys()==range(30,32) and g.Halls.ROOMS.ursus.operators.keys()==range(25,30) and g.Halls.ROOMS.higashi.operators.keys()==range(22,25) and g.Halls.ROOMS.siracusa.operators.keys()==range(15,22),"complete resident roster")
 	for i in ids.size():
 		var h=g.D.HEROES[15+i]
 		check(h[4]==ids[i] and h[9].size()==3,"stable saved ID "+ids[i])
@@ -62,8 +62,12 @@ func go():
 		g.attack()
 		# Swire starts with 3 tokens. Activate her third skill to afford both purchases.
 		for i in ([2,0,1] if hero==g.D.SWIRE else [0,1,2]):
+			# Exercise all three buttons independently, including exclusive stances.
+			if g.Sui.KAZIMIERZ.has(hero) and i>0:g.start_run(hero)
 			g.cast(i)
-			check(g.skill_cd[i]>0,"cooldown "+str([hero,i]))
+			if hero==g.D.NEARL and i==0:
+				check(g.sui.progress==1 and g.sui.reason(g,0)!="","permanent long blade")
+			else:check(g.skill_cd[i]>0,"cooldown "+str([hero,i]))
 		if hero==2:check(not g.mon.is_empty() and g.hp==g.max_hp and g.shield,"summon/heal")
 		for i in 220: g._physics_process(1.0/60)
 		if hero==1:check(0<g.skill_cd[0] and g.skill_cd[0]<g.skill_cd[1] and g.skill_cd[1]<g.skill_cd[2],"independent cooldowns")
@@ -76,10 +80,10 @@ func go():
 		g.lin.wall_wait=1.0
 		if hero==g.D.NIAN:g.sui.progress=0
 		if hero==g.D.HARUKA:g.sui.bubbles=0
-		if hero==g.D.ZIMA:g.buffs.fill(0.0) # A rally can still absorb one whole pip.
+		if hero in [g.D.ZIMA,g.D.THORNS]:g.buffs.fill(0.0) # A rally can still absorb one whole pip.
 		# Lethal true loss here bypasses probabilistic evasion and reactive seals.
 		# Their individual contact and mitigation paths are covered by tests/ursus.gd.
-		if g.Sui.URSUS.has(hero):g.take_points(1)
+		if g.Sui.URSUS.has(hero) or hero==g.D.LODESTAR or hero in [g.D.MLYNAR,g.D.NEARL,g.D.BLEMISHINE,g.D.FLAMETAIL]:g.take_points(1)
 		else:g.hurt(9)
 		g._physics_process(0.016)
 		check(g.state=="lost","death "+g.hero[4])

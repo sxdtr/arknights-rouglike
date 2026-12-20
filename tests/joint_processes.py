@@ -11,6 +11,9 @@ cli = argparse.ArgumentParser()
 cli.add_argument("godot")
 cli.add_argument("modes", nargs="*", default=["lan", "direct", "relay"])
 cli.add_argument("--bundle",type=Path,help="test the Windows portable relay directory")
+party = cli.add_mutually_exclusive_group()
+party.add_argument("--iberia", action="store_true", help="select the four Iberian operators")
+party.add_argument("--kazimierz", action="store_true", help="exercise all five knights across the three transports")
 args = cli.parse_args()
 
 
@@ -35,7 +38,8 @@ def exercise(mode, work):
             env = dict(os.environ, APPDATA=str(home), LOCALAPPDATA=str(home), XDG_DATA_HOME=str(home))
             proc = subprocess.Popen(
                 [args.godot, "--headless", "--path", str(ROOT),  "--script",
-                 "res://tests/joint_peer.gd", "--", "host" if i == 0 else "guest", mode, str(code)],
+                 "res://tests/joint_peer.gd", "--", "host" if i == 0 else "guest", mode, str(code),
+                 *(["--iberia"] if args.iberia else ["--kazimierz"] if args.kazimierz else [])],
                 cwd=ROOT, env=env, stdout=(work / f"{mode}_{i}.out").open("wb"), stderr=subprocess.STDOUT,
             )
             games.append(proc)

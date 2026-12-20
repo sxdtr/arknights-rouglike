@@ -126,10 +126,13 @@ func run():
 	check(u.picked==old,"cancel touch")
 	slide(Vector2(720,536),Vector2(720,192))
 	check(u.grid_scroll==u.limit() and u.picked==old,"scroll only")
-	tap(u.op_box(31))
-	check(u.picked[0]==31,"last avatar")
+	var last=g.D.HEROES.size()-1
+	for op in g.Sui.KAZIMIERZ:
+		tap(u.op_box(op))
+		check(u.picked[0]==op,"Kazimierz portrait "+str(op))
+	check(u.picked[0]==last,"last avatar")
 	u.picked[2]=u.PICKING
-	u.authority(3,{"op":"pick","id":31})
+	u.authority(3,{"op":"pick","id":last})
 	check(u.picked[2]==u.PICKING,"duplicate refused")
 	u.authority(3,{"op":"pick","id":2})
 	u.authority(3,{"op":"ready","value":true})

@@ -26,6 +26,11 @@ var vote=-1
 var paused_at=-1.0
 var frozen_step=-1
 var running_at=-1.0
+var party=[0,4,9,10]
+var iberia=false
+var kazimierz=false
+var buff_seen=false
+var tested_cast=false
 
 func _initialize():call_deferred("setup")
 
@@ -53,6 +58,12 @@ func setup():
 	g.muted=true
 	g.smooth_camera=false
 	started=Time.get_ticks_msec()
+	iberia=args.has("--iberia")
+	if iberia:party=[g.D.LODESTAR,g.D.IRENE,g.D.LUMEN,g.D.THORNS]
+	kazimierz=args.has("--kazimierz")
+	if kazimierz:
+		party=[g.D.MLYNAR,g.D.NEARL,g.D.BLEMISHINE,g.D.FLAMETAIL]
+		if transport!="lan":party[3 if transport=="direct" else 0]=g.D.FARTOOTH
 	u=g.joint
 	u.net.bind_ip="127.0.0.1"
 	g.difficulty.highest=7 if role=="host" else 0
@@ -112,10 +123,13 @@ func _process(delta):
 		click(u.room_row(0).get_center())
 		sent=true
 	if u.page=="room":
+		if iberia or kazimierz:
+			u.scroll_goal=u.limit()
+			u.grid_scroll=u.scroll_goal
 		seat_id=u.net.seat
 		if u.locked_level!=7:return fail("level sync")
 		if not wrote and role=="host":
-			click(u.op_box(0).get_center())
+			click(u.op_box(party[0]).get_center())
 			print("publishing code file ",room_file," at ",elapsed)
 			var f=FileAccess.open(room_file,FileAccess.WRITE)
 			if f==null:return fail(str(FileAccess.get_open_error()))
@@ -126,17 +140,17 @@ func _process(delta):
 		if role!="host" and stage==0:
 			print("joined ",seat_id)
 			# Submit the same operator even though the UI prevents this.
-			u.net.send_json(1,{"op":"pick","id":0})
+			u.net.send_json(1,{"op":"pick","id":party[0]})
 			stage=1
 		if role!="host" and stage==1 and u.notice.contains("选中"):
 			if u.picked[seat_id-1]!=-1:return fail("duplicate accepted")
-			click(u.op_box([0,0,4,9,10][seat_id]).get_center())
+			click(u.op_box(party[seat_id-1]).get_center())
 			stage=2
 		if stage==2 and u.picked[seat_id-1]>=0:
 			click(u.ROOM_ACTION.get_center())
 			stage=3
 		if role=="host" and u.players()==4 and u.can_start():
-			if u.picked!=[0,4,9,10]:return fail("unexpected roster")
+			if u.picked!=party:return fail("unexpected roster")
 			click(u.ROOM_ACTION.get_center())
 			for f in u.world.members.values():
 				f.hurt_time=45.0
@@ -174,6 +188,10 @@ func _process(delta):
 			pausing=u.pause_turn
 			key(KEY_TAB if seat_id%2 else KEY_ESCAPE)
 			return false
+		if kazimierz and u.field.buffs[2]>0:buff_seen=true
+		if (iberia or kazimierz) and shot and not tested_cast:
+			tested_cast=true
+			key(KEY_O)
 		if t<0.25:Input.action_press("ui_right")
 		else:Input.action_release("ui_right")
 		if u.field.player.distance_to(position)>4:moved=true
@@ -183,12 +201,14 @@ func _process(delta):
 			counter=0.06
 			u.command({"op":"input","view":"play","epoch":u.field.frame.epoch,"x":-1.0 if t>1 else 1.0,"y":0,"fire":true,"action":"attack","n":0})
 			if stage!=5:
-				key(KEY_U)
+				if not kazimierz:key(KEY_U)
 				stage=5
 		if role=="host" and u.pause_turn==8 and elapsed-running_at>0.6:
 			for f in u.world.members.values():f.hp=0
 			stage=6
 	elif u.page=="result":
+		if kazimierz and not buff_seen:return fail("no ultimate in seat projection")
+		if iberia and not tested_cast:return fail("Iberian skill input not exercised")
 		if not moved or not shot or not battle:return fail("move=%s attack=%s"%[moved,shot])
 		if u.pause_turn!=8:return fail("missing pause rounds")
 		if u.report.rows.size()!=4 or u.report.win:return fail("bad result")

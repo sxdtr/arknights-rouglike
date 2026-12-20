@@ -52,6 +52,7 @@ static func skills(g):
 		var title=skill[0] if slot else g.hero[3]
 		var duration=skill[1] if slot else g.hero[8]
 		var timing=("基础冷却  " if slot else "基础间隔  ")+str(duration).trim_suffix(".0")+" 秒"
+		if slot==1 and g.selected==g.D.NEARL:timing="本层常驻"
 		var description=skill[2] if slot else g.INFO[g.selected]
 		var badge=g.TouchHUD.ACTION_LABELS[slot] if g.touch.enabled else "JUIO"[slot]
 		var w=66 if g.touch.enabled else 34

@@ -57,7 +57,16 @@ var portraits = {
 	"dominion":preload("res://art/portraits/dominion.png"),
 	"viy":preload("res://art/portraits/viy.png"),
 	"zima":preload("res://art/portraits/zima.png"),
-	"rosa":preload("res://art/portraits/rosa.png")
+	"rosa":preload("res://art/portraits/rosa.png"),
+	"lodestar":preload("res://art/portraits/lodestar.png"),
+	"irene":preload("res://art/portraits/irene.png"),
+	"lumen":preload("res://art/portraits/lumen.png"),
+	"thorns":preload("res://art/portraits/thorns.png"),
+	"mlynar":preload("res://art/portraits/mlynar.png"),
+	"nearl":preload("res://art/portraits/nearl.png"),
+	"blemishine":preload("res://art/portraits/blemishine.png"),
+	"flametail":preload("res://art/portraits/flametail.png"),
+	"fartooth":preload("res://art/portraits/fartooth.png")
 }
 var master_level=10.0
 var music_level=8.0
