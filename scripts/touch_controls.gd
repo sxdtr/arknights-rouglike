@@ -104,7 +104,7 @@ func press(g,id:int,p:Vector2):
 				return
 			var slot=button_at(p)
 			if slot>=0:
-				if not pressed(slot) and not g.action_locked():
+				if not pressed(slot) and not g.skill_locked(slot-1):
 					held[id]=slot
 					g.route_action(KEYS[slot])
 				return

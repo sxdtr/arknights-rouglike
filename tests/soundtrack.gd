@@ -28,6 +28,152 @@ func press(key):
 func active():
 	return bgm.players[bgm.target]
 
+func verify_loop(key):
+	var player=active()
+	player.seek(player.stream.get_length()-0.07)
+	await create_timer(0.32).timeout
+	check(player.playing and player.get_playback_position()<1.0,key+" native MP3 loop")
+
+func verify_cards():
+	var menu=g.terminal.crossline
+	var table=menu.battle
+	var selection=active().get_stream_playback()
+	press(KEY_A)
+	press(KEY_A)
+	check(g.terminal.MODES[g.terminal.mode]==g.terminal.CROSSLINE and active().get_stream_playback()==selection,"preview keeps terminal music")
+	press(KEY_ENTER)
+	check(menu.page=="intro" and bgm.current=="crossline","music starts on the rook animation")
+	bgm._process(.18)
+	press(KEY_ESCAPE)
+	check(g.state=="terminal" and bgm.current=="selection" and active().get_stream_playback()==selection,"cancel intro reverses the fade")
+	bgm._process(1)
+	press(KEY_ENTER)
+	await verify_track("crossline")
+	var lobby=active().get_stream_playback()
+	g.terminal.tick(g,menu.intro.END+.1)
+	check(menu.page=="home" and active().get_stream_playback()==lobby,"intro continues on card home")
+	menu.activate(g,menu.MEDALS)
+	check(menu.page=="achievements" and active().get_stream_playback()==lobby,"achievement music")
+	press(KEY_ESCAPE)
+	menu.activate(g,menu.DECK)
+	check(menu.page=="deck_editor" and active().get_stream_playback()==lobby,"deck music")
+	press(KEY_ESCAPE)
+	menu.activate(g,menu.PLAY)
+	press(KEY_2)
+	check(menu.page=="setup" and active().get_stream_playback()==lobby,"difficulty music")
+	await verify_loop("crossline")
+	# Seeking to the loop boundary may replace the engine's playback handle.
+	lobby=active().get_stream_playback()
+	press(KEY_ENTER)
+	check(menu.page=="duel" and table.duel.opening and bgm.current=="crossline_battle","battle music starts with the opening hand")
+	bgm._process(.18)
+	press(KEY_ESCAPE)
+	check(menu.page=="setup" and active().get_stream_playback()==lobby,"cancel opening reverses the fade")
+	bgm._process(1)
+	press(KEY_ENTER)
+	await verify_track("crossline_battle")
+	var battle=active().get_stream_playback()
+	table.begin(g)
+	if table.duel.turn==0:press(KEY_E)
+	check(not table.duel.opening and table.duel.turn==1 and active().get_stream_playback()==battle,"keep music through mulligan and CPU turn")
+	press(KEY_ESCAPE)
+	check(table.confirm_exit and active().get_stream_playback()==battle,"exit dialog keeps battle music")
+	press(KEY_ESCAPE)
+	g.sync_music()
+	check(not table.confirm_exit and active().get_stream_playback()==battle,"resume without restarting")
+	await verify_loop("crossline_battle")
+	press(KEY_ESCAPE)
+	table.tap(g,Vector3i(table.LEAVE,0,0))
+	check(menu.page=="setup" and bgm.current=="crossline","leaving table restores card music")
+	bgm._process(1)
+	press(KEY_ESCAPE)
+	press(KEY_ESCAPE)
+	bgm._process(1)
+	check(g.state=="terminal" and bgm.current=="selection" and active().playing,"exiting card mode restores terminal music")
+	press(KEY_D)
+	press(KEY_D)
+
+func verify_contract():
+	var terminal=g.terminal
+	var selection=active().get_stream_playback()
+	var opened=g.cc.opened
+	press(KEY_D)
+	g.cc.opened=false
+	press(KEY_ENTER)
+	check(g.state=="terminal" and active().get_stream_playback()==selection,"locked contract keeps terminal music")
+	g.cc.opened=true
+	press(KEY_ENTER)
+	check(g.state=="cc_theme","contract theme")
+	await verify_track("cc_lobby")
+	await verify_loop("cc_lobby")
+	var lobby=active().get_stream_playback()
+	press(KEY_ENTER)
+	press(KEY_ESCAPE)
+	press(KEY_ENTER)
+	check(g.state=="cc_tree" and active().get_stream_playback()==lobby,"contract selection keeps lobby music")
+	terminal.activate(g,terminal.START)
+	bgm._process(1)
+	check(g.cc.active and bgm.current=="theme_5_boss","contract switches to combat")
+	g._physics_process(g.BOSS_INTRO_TIME)
+	g.hp=0
+	g._physics_process(0.016)
+	bgm._process(1)
+	check(g.state=="cc_result" and bgm.current=="cc_lobby","contract results restore lobby music")
+	lobby=active().get_stream_playback()
+	press(KEY_ESCAPE)
+	check(g.state=="cc_tree" and active().get_stream_playback()==lobby,"contract results to terms")
+	terminal.activate(g,terminal.START)
+	press(KEY_ESCAPE)
+	press(KEY_R)
+	press(KEY_ENTER)
+	check(g.state=="cc_tree" and bgm.current=="cc_lobby","abandon contract restores lobby music")
+	press(KEY_ESCAPE)
+	press(KEY_ESCAPE)
+	bgm._process(1)
+	check(g.state=="terminal" and bgm.current=="selection","leaving contract restores terminal music")
+	g.cc.opened=opened
+	press(KEY_A)
+
+func verify_joint():
+	var party=g.joint
+	press(KEY_D)
+	press(KEY_D)
+	check(bgm.current=="selection","joint preview keeps terminal music")
+	press(KEY_ENTER)
+	check(g.state=="joint" and party.page=="cover","joint action lobby")
+	await verify_track("joint_lobby")
+	await verify_loop("joint_lobby")
+	var lobby=active().get_stream_playback()
+	party.activate("play")
+	party.activate("radar3")
+	check(party.page=="address" and active().get_stream_playback()==lobby,"join form keeps lobby music")
+	party.back()
+	party.activate("radar0")
+	check(party.page=="wheel" and active().get_stream_playback()==lobby,"host form keeps lobby music")
+	# Prepare two seats locally without opening a network listener.
+	party.net.seat=1
+	party.locked_level=0
+	party.picked[0]=0
+	party.picked[1]=2
+	party.ready[1]=true
+	party.go("room")
+	check(party.can_start() and active().get_stream_playback()==lobby,"joint room keeps lobby music")
+	party.launch()
+	bgm._process(1)
+	check(party.page=="fight" and bgm.current=="theme_1_field","joint field switches to area music")
+	party.finish({"cleared":0,"depth":1,"win":false,"rows":[]})
+	bgm._process(1)
+	check(party.page=="result" and bgm.current=="joint_lobby","joint results restore lobby music")
+	lobby=active().get_stream_playback()
+	party.activate("finish")
+	check(party.page=="radar" and active().get_stream_playback()==lobby,"results to joint lobby without restart")
+	press(KEY_ESCAPE)
+	press(KEY_ESCAPE)
+	bgm._process(1)
+	check(g.state=="terminal" and bgm.current=="selection","leaving joint action restores terminal music")
+	press(KEY_A)
+	press(KEY_A)
+
 func verify_track(key):
 	bgm._process(1.0)
 	var player=active()
@@ -47,7 +193,7 @@ func verify_track(key):
 	var peak=0.0
 	for frame in samples:peak=maxf(peak,maxf(absf(frame.x),absf(frame.y)))
 	check(samples.size()>256 and peak>0.0001,key+" decoded audio")
-	if peak>0.0001:heard.append(key)
+	if peak>0.0001 and player.stream.resource_path=="res://audio/music/%s.mp3"%key:heard.append(key)
 
 func go():
 	bus_index=AudioServer.bus_count
@@ -60,6 +206,7 @@ func go():
 	bgm.playback_enabled=true
 	root.add_child(g)
 	g.set_physics_process(false)
+	g.pref_enabled=false
 	g.muted=true
 	g.rng.seed=8866
 	for player in bgm.players:player.bus="MusicTest"
@@ -112,6 +259,9 @@ func go():
 	g.deck_pos=g.DOOR
 	press(KEY_E)
 	check(g.state=="terminal" and active().get_stream_playback()==original,"continuous through mode choice")
+	await verify_cards()
+	await verify_contract()
+	await verify_joint()
 	press(KEY_ENTER)
 	check(g.state=="play" and g.depth==1,"entry")
 	for zone in 6:
@@ -145,10 +295,7 @@ func go():
 				press(KEY_TAB)
 				press(KEY_ESCAPE)
 				check(active().get_stream_playback()==playing,"pause continuity")
-				if zone==5:
-					active().seek(active().stream.get_length()-0.07)
-					await create_timer(0.32).timeout
-					check(active().playing and active().get_playback_position()<1.0,"native MP3 loop")
+				if zone==5:await verify_loop(theme+"boss")
 				g._physics_process(g.BOSS_INTRO_TIME)
 				for e in g.enemies:g.strike(e,99999,g.Damage.TRUE)
 				g._physics_process(0.016)
@@ -162,7 +309,7 @@ func go():
 	check(bgm.current=="selection","results to deck")
 	g.back()
 	check(bgm.current=="title","deck to title")
-	check(heard.size()==14,"all 14 tracks produce audio")
+	check(heard.size()==bgm.LUFS.size(),"all registered tracks produce audio")
 	print("Music checks: ",checks,"  Tracks decoded: ",heard.size(),"  Failures: ",failures)
 	bgm.stop()
 	await create_timer(0.12).timeout

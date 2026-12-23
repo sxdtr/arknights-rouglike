@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c40j1ijdfri4d"
+path="res://.godot/imported/reed.png-99bcecfd55266b7fabff2aee61030550.image"
+
+[deps]
+
+source_file="res://art/crossline/operators/reed.png"
+dest_files=["res://.godot/imported/reed.png-99bcecfd55266b7fabff2aee61030550.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dl4hefjkwwvq0"
+path="res://.godot/imported/pub_agent.png-2733d2db3c7ab568c233679ad295d6d8.image"
+
+[deps]
+
+source_file="res://art/crossline/operators/pub_agent.png"
+dest_files=["res://.godot/imported/pub_agent.png-2733d2db3c7ab568c233679ad295d6d8.image"]
+
+[params]
+

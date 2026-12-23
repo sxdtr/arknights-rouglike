@@ -20,8 +20,11 @@ const DIFFICULTY=-14
 const PRACTICE=-15
 const JOINT=-16
 const MEDALS=-17
+const CROSSLINE=-18
 const TROPHY_BOX=Rect2(156,432,224,58)
-const MODES=[NORMAL,CONTRACT,JOINT,PRACTICE]
+const MODES=[NORMAL,CONTRACT,JOINT,CROSSLINE,PRACTICE]
+const MODE_NAMES=["陷阵协议","危机合约","联合行动","纵横策略","训练场"]
+var crossline=preload("res://scripts/crossline/menu.gd").new()
 var levels=preload("res://scripts/difficulty_view.gd").new()
 const RETURN=Rect2(38,24,78,48)
 const HOUSE=Rect2(118,24,156,48)
@@ -29,10 +32,12 @@ const MAIN=Rect2(94,116,1092,418)
 const DEPLOY=Rect2(904,425,236,70)
 const CARD=Rect2(113,241,1054,274)
 const FEATURE=Rect2(384,128,845,368)
-const REGULAR=Rect2(251,606,178,92)
-const SEASON=Rect2(451,606,178,92)
-const JOINT_TAB=Rect2(651,606,178,92)
-const RANGE_TAB=Rect2(851,606,178,92)
+const REGULAR=Rect2(237,606,146,92)
+const SEASON=Rect2(402,606,146,92)
+const JOINT_TAB=Rect2(567,606,146,92)
+const CROSSLINE_TAB=Rect2(732,606,146,92)
+const RANGE_TAB=Rect2(897,606,146,92)
+const TABS=[REGULAR,SEASON,JOINT_TAB,CROSSLINE_TAB,RANGE_TAB]
 const CLEAR_BOX=Rect2(1124,112,91,39)
 const SUMMARY=Rect2(848,190,384,394)
 const ITEMS=Rect2(866,204,340,363)
@@ -69,7 +74,10 @@ func attach(g):
 	rows.attach(g,ITEMS,View.rows)
 
 func handles(state):
-	return state in ["terminal","cc_theme","cc_tree","cc_result"]
+	return state in ["terminal","cc_theme","cc_tree","cc_result","crossline"]
+
+func building(g):
+	return g.state=="crossline" and (crossline.page=="deck_editor" or (crossline.page=="codex" and crossline.codex.gallery))
 
 func changed(g):
 	if g.state!="cc_tree":
@@ -81,6 +89,7 @@ func changed(g):
 	age=0.0 if g.smooth_camera else 1.0
 
 func reset_pointer():
+	if crossline.page=="duel":crossline.battle.reset_input()
 	hover=NONE
 	drag_id=-99
 	pressed=NONE
@@ -96,6 +105,9 @@ func open(g):
 	show_page(g,"terminal")
 
 func tick(g,dt):
+	if g.state=="crossline":
+		crossline.tick(g,dt)
+		return
 	if g.smooth_camera:
 		motion_time+=dt
 		age+=dt
@@ -117,6 +129,9 @@ func show_page(g,page):
 	elif page=="title":g.menu_item=0
 
 func back(g):
+	if g.state=="crossline":
+		crossline.back(g)
+		return
 	if levels.visible:
 		levels.pick(g,levels.CANCEL)
 		return
@@ -164,6 +179,7 @@ func thumb(g):
 	return Rect2(TRACK.position+Vector2.DOWN*scroll*(TRACK.size.y-h)/maxf(1,limit(g)),Vector2(8,h))
 
 func hit(g,p):
+	if g.state=="crossline":return crossline.hit(p)
 	if levels.visible:return levels.hit(p)
 	if g.replace_prompt:
 		if g.Touch.CANCEL.has_point(p):return BACK
@@ -174,12 +190,10 @@ func hit(g,p):
 	match g.state:
 		"terminal":
 			if mode==0 and levels.PICK.has_point(p):return DIFFICULTY
-			if REGULAR.has_point(p):return NORMAL
-			if SEASON.has_point(p):return CONTRACT
-			if RANGE_TAB.has_point(p):return PRACTICE
-			if JOINT_TAB.has_point(p):return JOINT
+			for i in TABS.size():
+				if TABS[i].has_point(p):return MODES[i]
 			if mode==2 and TROPHY_BOX.has_point(p):return MEDALS
-			if mode==2 and MAIN.has_point(p):return PANEL
+			if MODES[mode] in [JOINT,CROSSLINE] and MAIN.has_point(p):return PANEL
 			if mode!=1 and DEPLOY.has_point(p) and Geometry2D.is_point_in_polygon(p,g.plate_points(DEPLOY)):return PANEL
 			if mode==1 and g.cc.opened and CARD.has_point(p):return PANEL
 		"cc_theme":
@@ -202,6 +216,9 @@ func hit(g,p):
 	return NONE
 
 func activate(g,id):
+	if g.state=="crossline":
+		crossline.activate(g,id)
+		return
 	if levels.visible:
 		levels.pick(g,id)
 		return
@@ -222,16 +239,22 @@ func activate(g,id):
 				reset_pointer()
 				levels.open(g.difficulty)
 			elif id in MODES:
+				if id==CROSSLINE and MODES[mode]==CROSSLINE:
+					crossline.enter(g)
+					return
 				mode=MODES.find(id)
 				show_page(g,"terminal")
 			elif id==MEDALS and mode==2:g.joint.enter(true)
 			elif id==PANEL:
-				if mode==0:g.request_deployment()
-				elif mode==2:g.joint.enter()
-				elif mode==3:
-					g.transition("play")
-					g.start_run(g.selected,false,true)
-				elif g.cc.opened:show_page(g,"cc_theme")
+				match MODES[mode]:
+					NORMAL:g.request_deployment()
+					JOINT:g.joint.enter()
+					CROSSLINE:crossline.enter(g)
+					PRACTICE:
+						g.transition("play")
+						g.start_run(g.selected,false,true)
+					CONTRACT:
+						if g.cc.opened:show_page(g,"cc_theme")
 		"cc_theme":
 			if id==PANEL:show_page(g,"cc_tree")
 			elif id>=0:focus=id
@@ -273,10 +296,16 @@ func move_node(cc,dx,dy):
 	focus=node
 
 func keyboard(g,key):
+	if g.state=="crossline" and crossline.page=="codex" and key==KEY_V:
+		var catalog=crossline.codex
+		if catalog.modal=="" and hover>=catalog.ADD:catalog.focus=hover
 	hover=NONE
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	var dx=int(key in [KEY_D,KEY_RIGHT])-int(key in [KEY_A,KEY_LEFT])
 	var dy=int(key in [KEY_S,KEY_DOWN])-int(key in [KEY_W,KEY_UP])
+	if g.state=="crossline":
+		crossline.key(g,key,dx,dy)
+		return
 	if levels.visible:
 		levels.key(g,key,dx,dy)
 		return
@@ -333,10 +362,21 @@ func keyboard(g,key):
 
 func down(g,p,index):
 	if drag_id!=-99:return
+	if building(g):
+		var builder=crossline.library()
+		if index>=0 and builder.focus_field(p):return
+		if index<0 and builder.searching() and builder.hit(p)!=builder.SEARCH:
+			builder.search.release_focus()
 	drag_id=index
 	origin=p
 	pressed=hit(g,p)
 	moved=false
+	if g.state=="crossline" and crossline.settings.visible:
+		crossline.settings.begin_drag(g,p)
+		return
+	if building(g):
+		crossline.library().begin_drag(p)
+		return
 	dragging_tree=g.state=="cc_tree" and TREE.has_point(p) and pan_limit(g)>0
 	dragging_bar=pressed==LIST and TRACK.grow(10).has_point(p) and limit(g)>0
 	if dragging_bar and not thumb(g).grow(6).has_point(p):
@@ -345,11 +385,19 @@ func down(g,p,index):
 	base=pan if dragging_tree else scroll
 
 func motion(g,p,index):
-	hover=hit(g,p)
+	hover=NONE if g.state=="crossline" and index>=0 else hit(g,p)
 	if levels.visible:levels.hovered=hover
 	if index==-1:Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hover!=NONE else Input.CURSOR_ARROW)
 	if index!=drag_id:return
 	moved=moved or p.distance_to(origin)>10
+	if g.state=="crossline" and crossline.settings.visible:
+		crossline.settings.slide(g,p)
+		return
+	if building(g):
+		if moved:
+			crossline.library().drag_by(p-origin)
+			hover=NONE
+		return
 	if dragging_tree and moved:
 		pan=clampf(base+origin.y-p.y,0,pan_limit(g))
 		hover=NONE
@@ -362,9 +410,43 @@ func up(g,p,index,cancelled):
 	var id=pressed
 	drag_id=-99
 	pressed=NONE
+	if g.state=="crossline" and crossline.settings.visible and g.dragging>=0:
+		if not cancelled:crossline.settings.slide(g,p)
+		g.finish_drag()
+		return
 	if not cancelled and not moved and id==hit(g,p):activate(g,id)
 
 func handle(g,event):
+	if g.state=="crossline" and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
+		crossline.keyboard_focus=false
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:hover=NONE
+	if g.state=="crossline" and crossline.page=="setup" and event is InputEventKey and crossline.setup.typing():
+		if event.keycode==KEY_ESCAPE and event.pressed:
+			g.get_viewport().set_input_as_handled()
+			crossline.setup.address.release_focus()
+		return
+	if g.state=="crossline" and crossline.page=="duel":
+		crossline.battle.handle(g,event)
+		return
+	if building(g):
+		var builder=crossline.library()
+		if event is InputEventKey and builder.typing():
+			# Native LineEdit receives normal keystrokes, IME commits and Enter.
+			if event.keycode==KEY_ESCAPE and event.pressed and not event.echo:
+				g.get_viewport().set_input_as_handled()
+				back(g)
+			return
+		# Do not let the Enter that selects a slot also submit its newly focused editor.
+		if event is InputEventKey:g.get_viewport().set_input_as_handled()
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
+			if builder.modal=="name" and builder.FIELD.has_point(event.position):return
+			if builder.modal=="" and builder.search_area.has_point(event.position):return
+		if event is InputEventKey and event.ctrl_pressed and event.keycode==KEY_F and builder.modal=="":
+			if event.pressed and not event.echo:builder.focus_search()
+			return
+		if event is InputEventKey and event.ctrl_pressed and event.keycode==KEY_S and builder.modal=="":
+			if crossline.page=="deck_editor" and event.pressed and not event.echo:builder.activate(g,builder.SAVE)
+			return
 	if event is InputEventKey:
 		if event.pressed and not event.echo:keyboard(g,event.keycode)
 	elif event is InputEventScreenTouch:
@@ -376,18 +458,24 @@ func handle(g,event):
 		if event is InputEventMouseMotion:motion(g,p,-1)
 		elif event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed:down(g,p,-1)
-			else:up(g,p,-1,false)
+			else:up(g,p,-1,event.canceled)
 		elif event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:back(g)
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			var step=1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1
-			if levels.visible:levels.key(g,0,step,0)
+			if building(g):
+				crossline.library().wheel(p,step)
+				hover=hit(g,p)
+			elif levels.visible:levels.key(g,0,step,0)
 			elif g.state=="cc_tree" and SUMMARY.has_point(p):scroll=clampf(scroll+step*ROW*0.75,0,limit(g))
 			elif g.state=="cc_tree" and TREE.has_point(p):
 				pan=clampf(pan+step*ROW_STEP,0,pan_limit(g))
 				hover=hit(g,p)
-			elif g.state in ["terminal","cc_theme"]:keyboard(g,KEY_DOWN if step>0 else KEY_UP)
+			elif g.state in ["terminal","cc_theme","crossline"]:keyboard(g,KEY_DOWN if step>0 else KEY_UP)
 
 func draw(g):
+	if g.state=="crossline":
+		crossline.draw(g)
+		return
 	if g.state=="cc_tree":
 		nodes.visible=not g.cc.terms.is_empty()
 		rows.visible=not g.cc.selected.is_empty()

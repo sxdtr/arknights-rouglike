@@ -134,9 +134,14 @@ func tick_aid(dt):
 
 func closest(p):
 	var who=living.front()
+	var best=INF
 	for f in living:
-		if p.distance_squared_to(f.player)<p.distance_squared_to(who.player):
+		var score=p.distance_squared_to(f.player)
+		if f.selected==D.MLYNAR:score*=0.49
+		elif f.selected==D.FARTOOTH and f.sui.stance(f)>0:score*=2.25
+		if score<best:
 			who=f
+			best=score
 	return who
 
 func update_marks(enemy,dt):
@@ -181,7 +186,7 @@ func input(id:int,msg:Dictionary):
 	if f.state!="play" or msg.get("view","play")!="play":return
 	f.axis=Vector2(x,y).limit_length()
 	f.firing=msg.get("fire",false)
-	if f.action_locked():return
+	if action!="skill" and f.action_locked():return
 	match action:
 		"attack":
 			if f.attack_time<=0:f.attack()

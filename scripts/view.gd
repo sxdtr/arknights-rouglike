@@ -32,7 +32,16 @@ const INFO = [
 	"领域群攻。敌人攻速降低，持续受法伤。",
 	"刻印持续 5 秒。无新目标蓄能，三合一。",
 	"重锤溅射。击中敌人或木箱会引发震波。",
-	"优先攻击重敌，重量 ≥3 时无视 60% 防御。"
+	"优先攻击重敌，重量 ≥3 时无视 60% 防御。",
+	"银滴索敌。邻近同伴时炼金延长 3 秒。",
+	"普攻二连击。对浮空敌人无视一半防御。",
+	"水弹索敌，兼顾治疗。受控时应急救治。",
+	"腐蚀对远敌加倍。停攻 2 秒后自愈。",
+	"开剑式释放蓄力。40 秒蓄满，最高 +200%。",
+	"攻击无视 20% 防御，入场时震晕近敌。",
+	"优先攻击沉睡敌人，对其伤害提升至 140%。",
+	"闪避后连斩。每点储备抵扣 0.05 秒冲刺冷却。",
+	"优先狙击低防敌人。10 秒未受伤，攻击 +15%。"
 ]
 
 const TouchHUD=preload("res://scripts/touch_hud.gd")
@@ -44,6 +53,8 @@ const ExusiaiFX=preload("res://scripts/exusiai_fx.gd")
 const TexasFX=preload("res://scripts/texas_fx.gd")
 const LungmenFX=preload("res://scripts/lungmen_fx.gd")
 const SuiFX=preload("res://scripts/sui_fx.gd")
+const KazimierzFX=preload("res://scripts/kazimierz/fx.gd")
+const IberiaFX=preload("res://scripts/iberia/fx.gd")
 const StudentFX=preload("res://scripts/students/fx.gd")
 const UrsusFX=preload("res://scripts/ursus/fx.gd")
 const EastFX=preload("res://scripts/higashi/fx.gd")
@@ -222,7 +233,16 @@ const WALK_SHEETS = [
 	preload("res://art/pixel/animations/dominion.png"),
 	preload("res://art/pixel/animations/viy.png"),
 	preload("res://art/pixel/animations/zima.png"),
-	preload("res://art/pixel/animations/rosa.png")
+	preload("res://art/pixel/animations/rosa.png"),
+	preload("res://art/pixel/animations/lodestar.png"),
+	preload("res://art/pixel/animations/irene.png"),
+	preload("res://art/pixel/animations/lumen.png"),
+	preload("res://art/pixel/animations/thorns.png"),
+	preload("res://art/pixel/animations/mlynar.png"),
+	preload("res://art/pixel/animations/nearl.png"),
+	preload("res://art/pixel/animations/blemishine.png"),
+	preload("res://art/pixel/animations/flametail.png"),
+	preload("res://art/pixel/animations/fartooth.png")
 ]
 # Source coordinates of the ground under the torso. Hair and tails are asymmetric.
 const PIVOTS = [
@@ -256,28 +276,50 @@ const PIVOTS = [
 	Vector2(244,865),Vector2(688,865),Vector2(1104,865),Vector2(1560,865)],
 	[Vector2(247,418),Vector2(690,418),Vector2(1135,418),Vector2(1581,418),
 	Vector2(245,861),Vector2(683,861),Vector2(1110,861),Vector2(1552,861)],
-	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,863),Vector2(685,863),Vector2(1114,863),Vector2(1557,863)],
-	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,864),Vector2(685,864),Vector2(1114,864),Vector2(1557,864)],
-	[Vector2(250,422),Vector2(694,422),Vector2(1136,422),Vector2(1580,422),Vector2(245,868),Vector2(685,868),Vector2(1114,868),Vector2(1557,868)],
-	[Vector2(250,416),Vector2(694,416),Vector2(1136,416),Vector2(1580,416),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
-	[Vector2(250,412),Vector2(694,412),Vector2(1136,412),Vector2(1580,412),Vector2(245,862),Vector2(685,862),Vector2(1114,862),Vector2(1557,862)],
-	[Vector2(240,411),Vector2(684,411),Vector2(1126,411),Vector2(1570,411),Vector2(235,862),Vector2(675,862),Vector2(1104,862),Vector2(1547,862)],
-	[Vector2(250,417),Vector2(694,417),Vector2(1136,417),Vector2(1580,417),Vector2(245,866),Vector2(685,866),Vector2(1114,866),Vector2(1557,866)],
-	[Vector2(242,411),Vector2(678,413),Vector2(1131,412),Vector2(1571,413),Vector2(237,865),Vector2(674,863),Vector2(1116,861),Vector2(1561,861)],
-	[Vector2(242,414),Vector2(676,415),Vector2(1132,414),Vector2(1570,413),Vector2(235,862),Vector2(678,864),Vector2(1114,863),Vector2(1558,861)],
-	[Vector2(227,411),Vector2(663,412),Vector2(1116,412),Vector2(1558,412),Vector2(226,862),Vector2(661,861),Vector2(1102,861),Vector2(1541,861)],
-	[Vector2(232,411),Vector2(676,412),Vector2(1118,412),Vector2(1564,412),Vector2(230,866),Vector2(677,866),Vector2(1110,866),Vector2(1557,866)],
-	[Vector2(239,412),Vector2(680,412),Vector2(1128,412),Vector2(1566,412),Vector2(233,871),Vector2(677,871),Vector2(1110,863),Vector2(1555,865)],
-	[Vector2(236,415),Vector2(676,416),Vector2(1128,415),Vector2(1562,416),Vector2(233,861),Vector2(671,861),Vector2(1104,861),Vector2(1550,861)],
-	[Vector2(224,411),Vector2(667,411),Vector2(1121,410),Vector2(1568,411),Vector2(224,864),Vector2(663,859),Vector2(1102,859),Vector2(1541,859)],
-	[Vector2(230,411),Vector2(672,414),Vector2(1122,409),Vector2(1567,414),Vector2(232,867),Vector2(665,867),Vector2(1113,867),Vector2(1550,867)],
-	[Vector2(244,417),Vector2(687,416),Vector2(1131,417),Vector2(1574,415),Vector2(232,862),Vector2(669,862),Vector2(1107,862),Vector2(1550,863)],
-	[Vector2(243,415),Vector2(686,417),Vector2(1130,417),Vector2(1573,418),Vector2(231,871),Vector2(669,870),Vector2(1108,870),Vector2(1551,870)]
+	[Vector2(241,426),Vector2(681,431),Vector2(1139,426),Vector2(1582,431),Vector2(249,871),Vector2(683,871),Vector2(1129,871),Vector2(1561,871)],
+	[Vector2(245,423),Vector2(676,426),Vector2(1128,420),Vector2(1570,426),Vector2(243,872),Vector2(679,872),Vector2(1109,872),Vector2(1575,872)],
+	[Vector2(245,426),Vector2(677,427),Vector2(1134,421),Vector2(1576,426),Vector2(239,872),Vector2(686,872),Vector2(1115,872),Vector2(1569,872)],
+	[Vector2(223,425),Vector2(680,425),Vector2(1113,425),Vector2(1570,426),Vector2(238,873),Vector2(665,873),Vector2(1111,873),Vector2(1547,873)],
+	[Vector2(226,417),Vector2(666,414),Vector2(1114,417),Vector2(1562,414),Vector2(231,860),Vector2(659,860),Vector2(1103,860),Vector2(1543,860)],
+	[Vector2(234,418),Vector2(674,418),Vector2(1121,418),Vector2(1563,418),Vector2(238,869),Vector2(666,869),Vector2(1103,869),Vector2(1556,869)],
+	[Vector2(237,422),Vector2(680,422),Vector2(1129,422),Vector2(1569,422),Vector2(239,871),Vector2(678,871),Vector2(1108,871),Vector2(1549,871)],
+	[Vector2(231,424),Vector2(669,430),Vector2(1117,424),Vector2(1568,430),Vector2(232,876),Vector2(664,875),Vector2(1104,873),Vector2(1553,873)],
+	[Vector2(236,416),Vector2(667,420),Vector2(1125,412),Vector2(1566,420),Vector2(231,863),Vector2(666,863),Vector2(1100,863),Vector2(1554,863)],
+	[Vector2(230,415),Vector2(658,416),Vector2(1114,415),Vector2(1555,416),Vector2(221,871),Vector2(650,871),Vector2(1090,871),Vector2(1531,871)],
+	[Vector2(234,426),Vector2(675,426),Vector2(1122,426),Vector2(1568,426),Vector2(233,874),Vector2(660,874),Vector2(1103,874),Vector2(1549,874)],
+	[Vector2(226,422),Vector2(667,422),Vector2(1116,422),Vector2(1556,421),Vector2(226,874),Vector2(658,872),Vector2(1094,873),Vector2(1539,873)],
+	[Vector2(232,429),Vector2(677,430),Vector2(1124,429),Vector2(1563,430),Vector2(235,874),Vector2(656,874),Vector2(1108,874),Vector2(1537,874)],
+	[Vector2(221,416),Vector2(658,418),Vector2(1106,416),Vector2(1556,418),Vector2(215,863),Vector2(655,863),Vector2(1096,863),Vector2(1541,863)],
+	[Vector2(232,430),Vector2(670,430),Vector2(1119,429),Vector2(1560,430),Vector2(223,875),Vector2(656,875),Vector2(1097,875),Vector2(1568,875)],
+	[Vector2(227,422),Vector2(668,420),Vector2(1114,422),Vector2(1552,419),Vector2(225,874),Vector2(658,874),Vector2(1092,873),Vector2(1560,873)],
+	[Vector2(231,418),Vector2(679,430),Vector2(1119,423),Vector2(1565,424),Vector2(228,872),Vector2(643,872),Vector2(1090,872),Vector2(1536,872)],
+	[Vector2(226,420),Vector2(665,432),Vector2(1119,420),Vector2(1552,432),Vector2(225,873),Vector2(661,873),Vector2(1092,874),Vector2(1542,874)],
+	[Vector2(238,422),Vector2(675,426),Vector2(1117,424),Vector2(1562,424),Vector2(242,875),Vector2(678,874),Vector2(1111,875),Vector2(1571,875)],
+	[Vector2(220,420),Vector2(657,423),Vector2(1111,420),Vector2(1545,423),Vector2(222,875),Vector2(651,875),Vector2(1098,874),Vector2(1545,874)],
+	[Vector2(219,425),Vector2(653,431),Vector2(1109,425),Vector2(1540,431),Vector2(222,873),Vector2(664,873),Vector2(1088,873),Vector2(1551,873)],
+	[Vector2(240,417),Vector2(681,425),Vector2(1128,422),Vector2(1566,422),Vector2(232,871),Vector2(674,870),Vector2(1090,870),Vector2(1540,871)],
+	[Vector2(232,422),Vector2(666,426),Vector2(1125,422),Vector2(1561,426),Vector2(232,876),Vector2(660,876),Vector2(1090,876),Vector2(1566,876)],
+	[Vector2(241,427),Vector2(678,428),Vector2(1128,428),Vector2(1569,428),Vector2(244,872),Vector2(675,872),Vector2(1107,872),Vector2(1561,872)],
+	[Vector2(242,432),Vector2(681,432),Vector2(1129,431),Vector2(1560,432),Vector2(239,876),Vector2(677,876),Vector2(1113,876),Vector2(1560,875)],
+	[Vector2(221,431),Vector2(670,431),Vector2(1114,432),Vector2(1563,431),Vector2(229,875),Vector2(660,875),Vector2(1104,875),Vector2(1520,875)]
 ]
 const HEIGHTS = [432.0,410.0,405.0,398.0,416.0,396.0,384.0,405.0,
 	409.0,405.0,401.0,409.0,406.0,408.0,406.0,
-	402.0,406.0,410.0,401.0,389.0,386.0,402.0,389.0,398.0,398.0,
-	407.0,415.0,395.0,374.0,407.0,396.0,408.0]
+	413.0,420.0,413.0,420.0,406.0,403.0,421.0,412.0,408.0,408.0,
+	421.0,419.0,425.0,387.0,419.0,412.0,418.0,422.0,418.0,426.0,417.0,
+	417.0,430.0,414.0,428.0,429.0]
+
+func operator_region(i,frame):
+	if i>=D.HOSHIGUMA:
+		var size=WALK_SHEETS[i].get_size()/Vector2(4,2)
+		var corner=Vector2(frame%4,floori(frame/4.0))*size
+		# Allow room for left-trailing hair and tails on the second row.
+		if i>=D.LAPPLAND and frame>=motion.WINDUP:corner.x-=16.0
+		return Rect2(corner,size)
+	var pivot=PIVOTS[i][frame]
+	var extent=Vector2(384,435 if i==0 else 414)
+	if i==D.EXUSIAI:extent=Vector2(384,minf(420,pivot.y))
+	return Rect2(pivot-Vector2(extent.x/2,extent.y),extent)
 
 func draw_operator(i,feet,height,face,mod,idle_lift,channeling=false):
 	var frame=motion.RELEASE if channeling else motion.frame()
@@ -287,13 +329,7 @@ func draw_operator(i,feet,height,face,mod,idle_lift,channeling=false):
 		Equipment.SuiGear.NianFX.behind(self,back_feet,face,height,state!="deck")
 	var scale_px=height/HEIGHTS[i]
 	var pivot=PIVOTS[i][frame]
-	var extent=Vector2(384,435 if i==0 else 414)
-	if i==D.EXUSIAI:extent=Vector2(384,minf(420,pivot.y))
-	var source=Rect2(pivot-Vector2(extent.x/2,extent.y),extent)
-	if i>=D.HOSHIGUMA:
-		# Crop each complete cell independently of the pivot to keep braids and tails.
-		var size=WALK_SHEETS[i].get_size()/Vector2(4,2)
-		source=Rect2(Vector2(frame%4,floori(frame/4.0))*size,size)
+	var source=operator_region(i,frame)
 	var lift=idle_lift if frame==motion.IDLE else 0.0
 	draw_set_transform((feet-Vector2(0,lift)).round(),0,Vector2(face,1))
 	draw_texture_rect_region(WALK_SHEETS[i],Rect2((source.position-pivot)*scale_px,source.size*scale_px),source,mod)
@@ -431,7 +467,9 @@ func actors():
 func draw_ground_effects():
 	if selected==D.TEXAS:TexasFX.field(self)
 	if selected in [D.HOSHIGUMA,D.SWIRE,D.LIN]:LungmenFX.field(self)
-	if Sui.STUDENTS.has(selected):StudentFX.field(self)
+	if Sui.KAZIMIERZ.has(selected):KazimierzFX.field(self)
+	elif Sui.IBERIA.has(selected):IberiaFX.field(self)
+	elif Sui.STUDENTS.has(selected):StudentFX.field(self)
 	elif Sui.URSUS.has(selected):UrsusFX.field(self)
 	elif Sui.HIGASHI.has(selected):EastFX.field(self)
 	elif Sui.SIRACUSA.has(selected):SirFX.field(self)
@@ -484,6 +522,7 @@ func draw_danger():
 		var lift=0.0 if training.active else sin(PI*e.get("air",0.0)/0.45)*38
 		if selected==D.HARUKA and e.get("float_left",0)>0 and not training.active:
 			lift=EastFX.lift(e)
+		if e.get("loft",0)>0:lift=maxf(lift,IberiaFX.Verdict.lift(e))
 		base.y-=lift
 		if boss or elite:
 			glow(e.p,r*2.45,RED if boss else Color.VIOLET,0.37)
@@ -491,11 +530,13 @@ func draw_danger():
 		if e.cd>0 and e.cd<0.28:
 			modulate_foe=Color(1.8,1.15,0.85)
 		enemy_sprite(e,base,bob,modulate_foe)
+		IberiaFX.mark(self,e,lift)
+		KazimierzFX.mark(self,e,lift)
 		if Sui.STUDENTS.has(selected):StudentFX.mark(self,e)
 		elif Sui.URSUS.has(selected):UrsusFX.mark(self,e)
 		elif Sui.HIGASHI.has(selected):EastFX.mark(self,e,lift)
 		elif Sui.SIRACUSA.has(selected):SirFX.marks(self,e)
-		elif sui!=null:SuiFX.marks(self,e,lift)
+		elif sui!=null and not Sui.IBERIA.has(selected) and not Sui.KAZIMIERZ.has(selected):SuiFX.marks(self,e,lift)
 		if not boss:
 			var y=e.p.y-47-(13 if elite else 0)-lift
 			rect(e.p.x-r-2,y-2,r*2+4,8,INK)
@@ -509,6 +550,8 @@ func draw_danger():
 			diamond(e.p+Vector2(0,-62 if not boss else -92),7,RED,true)
 	if not enemies.is_empty():
 		var target_e=nearest(player)
+		if selected==D.BLEMISHINE:target_e=sui.priority(self)
+		if selected==D.FARTOOTH:target_e=sui.priority(self) if sui.stance(self)==0 else null
 		if target_e!=null:
 			var p=target_e.p
 			for j in 4:
@@ -546,6 +589,10 @@ func draw_fighter():
 	if freeze_left>0:EncounterFX.crystal(self,false)
 	var float_up=11+3*sin(run_time*7) if selected==D.ANGELINA and buffs[1]>0 else 0.0
 	var parasol=selected==D.MIZUKI and buffs[2]>0
+	if Sui.KAZIMIERZ.has(selected):
+		Equipment.KazimierzGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
+	if selected==D.LODESTAR:
+		Equipment.IberiaGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
 	if Sui.STUDENTS.has(selected):
 		var tip=Equipment.StudentGear.held(self,selected,player+Vector2(0,19-wobble),motion.frame(),face,84.0,true,true)
 		if selected==D.ROSA:StudentFX.Rosa.lines(self,tip)
@@ -563,7 +610,9 @@ func draw_fighter():
 		draw_arc(offset,54,clock*2,clock*2+2.2,30,Color.WHITE,2,true)
 	if arts:VFX.lightning(self,offset)
 	var staff_tip=Equipment.in_battle(self,direction,face,wobble+float_up,beam)
-	if Sui.STUDENTS.has(selected):StudentFX.overlay(self,staff_tip)
+	if Sui.KAZIMIERZ.has(selected):KazimierzFX.overlay(self,staff_tip)
+	elif Sui.IBERIA.has(selected):IberiaFX.overlay(self,staff_tip)
+	elif Sui.STUDENTS.has(selected):StudentFX.overlay(self,staff_tip)
 	elif Sui.URSUS.has(selected):UrsusFX.overlay(self)
 	elif Sui.HIGASHI.has(selected):EastFX.overlay(self)
 	elif Sui.SIRACUSA.has(selected):SirFX.overlay(self)
@@ -580,7 +629,7 @@ func draw_fighter():
 		if b.style==Leaders.Patriot.SHARD:
 			EncounterFX.shard(self,b)
 			continue
-		if b.style=="harpoon":continue # Drawn behind the operator with the cables.
+		if b.style in ["harpoon","iberia","quill"]:continue # Drawn in the operator pass.
 		if b.style=="ursus":
 			UrsusFX.projectile(self,b)
 			continue
@@ -626,6 +675,7 @@ func draw_fighter():
 		var r=effect.size
 		var a=effect.angle
 		if effect.kind in ["sir_slam","sir_judgment","east_tide","east_cross","east_rally"]:continue
+		if effect.kind.begins_with("ib_") or effect.kind.begins_with("kz_"):continue
 		if effect.kind.begins_with("st_"):
 			StudentFX.effect(self,effect,1.0-k)
 			continue
@@ -768,20 +818,20 @@ func hud():
 	label(coins,397,42,21,GOLD,true)
 	if training.active:
 		mid("训练场    /    无限生命",630,31,18,WHITE,true)
-		mid("命中 %d    ·    总伤害 %d"%[training.hits,roundi(training.damage)],630,56,15,GOLD)
+		fit_mid("命中 %d    ·    总伤害 %d"%[training.hits,roundi(training.damage)],630,56,15,12,238,GOLD)
 	elif cc.active:
 		mid("危机合约   /   "+cc.TITLE,630,31,18,WHITE,true)
 		mid("目标评分  %d    ·    击败全部敌人"%cc.final_score,630,56,15,GOLD)
 	else:
-		mid("%02d    /    %s    ·    %d / %d"%[zone+1,D.THEMES[zone][0],D.floor_in_theme(depth),D.FLOORS_PER_THEME],630,31,18,WHITE,true)
-		mid("第 %02d 层     ·     %s房     ·     探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],640,56,15,GRAY)
+		mid("%02d    /    %s    ·    %d / %d"%[zone+1,D.THEMES[zone][0],D.floor_in_theme(depth),D.FLOORS_PER_THEME],613,31,18,WHITE,true)
+		fit_mid("第 %02d 层   ·   %s房   ·   探索 %d / %d"%[depth,D.ROOMS[room.kind],plan.values().filter(func(r):return r.seen).size(),plan.size()],613,56,15,12,270,GRAY)
 	if not mon.is_empty():
 		mid("Mon3tr",826,29,15,MON_GREEN,true)
 		mid("%d / %d"%[mon.hp,mon_max_hp()],826,54,16,WHITE,true)
 	elif sui!=null:
 		var reading=sui.label(self)
-		mid(reading[0],826,29,15,tint,true)
-		mid(reading[1],826,54,16,WHITE,true)
+		fit_mid(reading[0],826,29,15,12,120,tint,true)
+		fit_mid(reading[1],826,54,16,12,120,WHITE,true)
 	else:LungmenFX.hud(self)
 	if training.active:TouchHUD.button(self,training.RESET,"重置训练" if touch.enabled else "E  重置训练",TouchHUD.BLUE)
 	else:label("藏品  %02d"%inventory.size(),894,30,17,GOLD,true)
@@ -849,6 +899,7 @@ func desktop_actions():
 			rect(x+25,625,212,25,Color(INK,0.92))
 			var active_text="剩余  %.1f 秒"%buffs[i-1]
 			if selected==D.ZIMA and i==3:active_text="重砸  %d / 5     %.1f 秒"%[sui.blows,buffs[2]]
+			if selected==D.LUMEN and i==3:active_text="灯火  %d / 8"%int(buffs[2])
 			if selected==D.VIY and i==3:active_text="弹药  %d / 27"%int(buffs[2])
 			if selected==2 and (i==1 or mon.is_empty()):
 				active_text="攻速提升  %.1f 秒"%buffs[i-1] if i<=2 else "Mon3tr 已退场"
@@ -860,7 +911,7 @@ const ATLAS_CELL=82
 const ATLAS_PAD=2
 const ATLAS_INNER=78
 
-func shop_icon(id,pos,width=78.0,canvas:CanvasItem=null):
+func shop_icon(id,pos,width=78.0,canvas:CanvasItem=null,show_tier=true):
 	if canvas==null:canvas=self
 	var box=Rect2((pos-Vector2.ONE*width/2).round(),Vector2.ONE*width)
 	if id==-2:
@@ -878,7 +929,7 @@ func shop_icon(id,pos,width=78.0,canvas:CanvasItem=null):
 		var rows=[9,319,621,908,1213]
 		var source=Rect2(cols[3],rows[3],cols[4]-cols[3],rows[4]-rows[3])
 		canvas.draw_texture_rect_region(CATALOG,box,source)
-	if id>=0 and id<D.ITEMS.size():
+	if show_tier and id>=0 and id<D.ITEMS.size():
 		var tier=D.item_tier(id)
 		if tier>=1:
 			var tc=D.TIER_COLORS[tier]

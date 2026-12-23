@@ -86,7 +86,30 @@ func check_room(index):
 			g.tick_camera(1)
 			check(g.state=="select" and g.hall=="ursus_students","return to students")
 		g.touch.enabled=false
-	elif index>=8:
+	elif id in ["iberia","kazimierz"]:
+		var spots=[Vector2(327,352),Vector2(848,363),Vector2(419,618),Vector2(666,614)]
+		var start=g.D.LODESTAR
+		if id=="kazimierz":
+			start=g.D.MLYNAR
+			spots=[Vector2(294,329),Vector2(835,330),Vector2(982,325),Vector2(344,610),Vector2(505,617)]
+		check(g.roster().keys()==range(start,start+spots.size()) and g.selected==start,id+" resident order")
+		for j in spots.size():
+			var hero=start+j
+			check(g.roster()[hero]==spots[j],"marked deck anchor "+str(j))
+			press(KEY_1+j)
+			g.tick_camera(1)
+			check(g.selected==hero and g.state=="profile",id+" keyboard "+str(j))
+			press(KEY_ESCAPE)
+			g.tick_camera(1)
+			g.touch.enabled=j%2==1
+			if g.touch.enabled:tap(spots[j]-Vector2.DOWN*56)
+			else:g.click(spots[j]-Vector2.DOWN*56)
+			g.tick_camera(1)
+			check(g.state=="profile" and g.selected==hero,"open profile "+str(j))
+			press(KEY_ESCAPE)
+			g.tick_camera(1)
+			g.touch.enabled=false
+	elif index>=10:
 		check(g.roster().is_empty() and g.selected==-1,"no additional operators")
 		press(KEY_ENTER)
 		press(KEY_1)

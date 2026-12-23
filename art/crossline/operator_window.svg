@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="663" viewBox="0 0 252 221">
+  <defs>
+    <radialGradient id="light" cx=".5" cy=".54" r=".72">
+      <stop stop-color="#909090"/><stop offset=".55" stop-color="#545454"/><stop offset=".93" stop-color="#202020"/>
+    </radialGradient>
+  </defs>
+  <path d="M0 0H252V221H0Z" fill="url(#light)"/>
+  <g fill="none" stroke="#f8f8f8" stroke-opacity=".24">
+    <path d="M0 87H21L73 35H131L196 100H252M0 99H24L79 44H130L194 108H213L226 121H252M0 110H25L31 104H65L82 87M0 156H18L76 98H112M252 65H233L184 16H115M252 72H228L181 25H136" stroke-width="1.5"/>
+    <path d="M6 134H26L57 103M12 163H22L78 107H91M176 133L196 153H208L238 183H252M252 40H222L207 25"/>
+    <circle cx="126" cy="118" r="106"/><circle cx="126" cy="118" r="101"/>
+    <circle cx="31" cy="104" r="3"/><circle cx="207" cy="25" r="3"/><circle cx="233" cy="65" r="3"/>
+  </g>
+  <path d="M18 112 20 121 29 123 20 125 18 134 16 125 7 123 16 121ZM217 33 219 42 228 44 219 46 217 55 215 46 206 44 215 42Z" fill="#fff" opacity=".8"/>
+</svg>

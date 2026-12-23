@@ -1,5 +1,6 @@
 extends RefCounted
 const D=preload("res://scripts/data.gd")
+const Rig=preload("res://scripts/ursus/gear.gd")
 const SagaFX=preload("res://scripts/higashi/saga_fx.gd")
 const HarukaStaff=preload("res://scripts/higashi/haruka_staff.gd")
 const BLADES=[
@@ -7,11 +8,11 @@ const BLADES=[
 	HarukaStaff.STAFF,
 	preload("res://art/pixel/equipment/mizuki.svg")]
 const OPEN=preload("res://art/pixel/equipment/mizuki_open.svg")
-# Fists in 84 px local space, relative to each animation's planted foot.
+# The hand location in each source frame, including the idle atlas crop.
 const GRIPS=[
-	[4,-30,14,-31,5,-30,14,-31,-12,-25,11,-31,21,-40,15,-18],
-	[9.6,-30.1,14.1,-29.8,9.9,-30.0,13.8,-29.6,14.6,-26.6,12.2,-28.3,23.1,-41,13.1,-20.2],
-	[5,-27,15,-30,6,-27,13,-29,-13,-25,12,-28,23,-39,14,-15]]
+	[206,303,658,302,1064,303,1557,291,181,770,746,738,1223,688,1644,787],
+	[290,274,752,275,1157,279,1637,275,309,739,734,731,1222,671,1621,776],
+	[186,310,638,302,1084,310,1551,295,167,757,733,736,1214,687,1625,793]]
 const HANDLE=[152,int(HarukaStaff.GRIP.x*2),36]
 const SCALE=[0.346,HarukaStaff.SCALE*0.5,0.269]
 const REST=[2.88,HarukaStaff.REST,2.51]
@@ -39,16 +40,14 @@ static func parasol(g,feet,face):
 static func held(g,id,feet,frame,face,height,battle,rear=false):
 	var k=id-D.SAGA
 	var unit=height/84.0
-	var hand=Vector2(GRIPS[k][frame*2],GRIPS[k][frame*2+1])
+	var equipped=battle or (g.state=="deck" and g.selected==id)
+	var anchor=Rig.anchor(g,id,feet,frame,face,height,GRIPS[k],equipped)
 	var phase=g.motion.phase if battle else 1.0
 	if id==D.HARUKA:
-		# The idle portrait and the walking sprites use different foot pivots.
-		var equipped=battle or (g.state=="deck" and g.selected==id)
-		if not equipped:hand=Vector2(14.2,-25.1)
-		var staff_anchor=feet+hand*Vector2(face,1)*unit
 		var axis=g.motion.direction
-		HarukaStaff.draw(g,staff_anchor,face,unit,phase,atan2(axis.y,absf(axis.x)),rear,equipped and g.motion.moving)
+		HarukaStaff.draw(g,anchor,face,unit,phase,atan2(axis.y,absf(axis.x)),rear,equipped and g.motion.moving)
 		return
+	var hand=(anchor-feet)*Vector2(face,1)/unit
 	var angle=REST[k]
 	var projection=1.0
 	var tex=BLADES[k]
@@ -72,7 +71,6 @@ static func held(g,id,feet,frame,face,height,battle,rear=false):
 				angle=pose.x
 				projection=pose.y
 			D.MIZUKI:angle+=TAU*smoothstep(0.04,0.87,phase)
-	var anchor=feet+hand*Vector2(face,1)*unit
 	g.draw_set_transform(anchor.round(),angle*face,Vector2(face*projection,1)*scale*unit)
 	# Pass the pole's trailing half and the upward umbrella sweep behind the head.
 	var start=0

@@ -40,7 +40,13 @@ func skills():
 		if g.selected in [g.D.EXUSIAI,g.D.LAPPLAND,g.D.PENANCE,g.D.ANGELINA] and i>0 and g.buffs[3-i]>0:continue
 		if g.selected in [g.D.VULPISFOGLIA,g.D.BELLONE,g.D.PENANCE] and i==0 and distance>130:continue
 		if g.selected in [g.D.VULPISFOGLIA,g.D.PENANCE] and i==1 and distance>150:continue
+		if g.selected==g.D.IRENE and i!=0 and distance>(g.sui.VERDICT if i==2 else g.sui.GALE):continue
+		# Do not enter a stance that requires incoming hits against inert dummies.
+		if g.selected==g.D.THORNS and i==1 and (target.stun>100 or g.armor>1):continue
 		if g.selected==g.D.ZIMA and i==2 and distance>115:continue
+		if g.selected==g.D.FLAMETAIL and i==1 and distance>g.sui.BAND:continue
+		if g.selected==g.D.BLEMISHINE and i==1 and distance>g.sui.REST:continue
+		if g.selected==g.D.NEARL and i==2 and distance>g.sui.LAND+g.D.BODY:continue
 		if g.selected==g.D.SAGA and i==1 and distance>g.sui.EXPEL:continue
 		if g.selected==g.D.CHEN and i<2 and distance>(g.SHEATH_REACH if i==0 else g.BLADE_LENGTH):continue
 		if g.selected==g.D.TEXAS and i>0 and distance>(g.texas.STORM_RADIUS if i==1 else g.texas.RAIN_RADIUS):continue
@@ -88,7 +94,7 @@ func arena(id,depth,seed_value,boss=false):
 		g.boss_intro=0.0
 		g.hurt_time=0.0
 	var ranged=id in [0,2,g.D.EXUSIAI,g.D.SWIRE,g.D.DUSK,g.D.LING,g.D.WANG,
-		g.D.LAPPLAND,g.D.VIGIL,g.D.SUZURAN,g.D.ANGELINA,g.D.HARUKA,g.D.TOSKA,g.D.VIY,g.D.ROSA]
+		g.D.LAPPLAND,g.D.VIGIL,g.D.SUZURAN,g.D.ANGELINA,g.D.HARUKA,g.D.TOSKA,g.D.VIY,g.D.ROSA,g.D.LODESTAR,g.D.LUMEN,g.D.THORNS,g.D.FARTOOTH]
 	var reach=236.0 if ranged else (121.0 if id==g.D.LIN else 88.0)
 	if id in [g.D.SHU,g.D.YU]:reach=g.D.BODY-5.0
 	if id==g.D.PENANCE:reach=g.D.BODY

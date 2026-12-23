@@ -4,6 +4,8 @@ extends Node
 # leaving the original MP3 data intact and headroom for combat sounds.
 const LUFS = {
 	"title": -17.6, "selection": -19.0,
+	"crossline": -16.9, "crossline_battle": -15.7,
+	"joint_lobby": -9.2, "cc_lobby": -13.0,
 	"theme_1_field": -16.4, "theme_1_boss": -20.0,
 	"theme_2_field": -15.5, "theme_2_boss": -18.0,
 	"theme_3_field": -14.0, "theme_3_boss": -13.9,

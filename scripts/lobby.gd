@@ -6,7 +6,7 @@ const HIT_BACK = -2
 const HIT_LEFT = -3
 const HIT_RIGHT = -4
 const HIT_RESELECT = -5
-const MENU = ["title","settings","layout","select","profile","deck","help","terminal","cc_theme","cc_tree","cc_result","joint"]
+const MENU = ["title","settings","layout","select","profile","deck","help","terminal","cc_theme","cc_tree","cc_result","joint","crossline"]
 var joint=preload("res://scripts/joint/session.gd").new()
 var terminal=preload("res://scripts/cc_terminal.gd").new()
 const TITLE_ACTIONS = ["开始游戏","继续游戏","设置","退出游戏"]
@@ -56,7 +56,16 @@ const ART = {
 	"dominion": Rect2(189,0,948,1328),
 	"viy": Rect2(319,0,1062,1700),
 	"zima": Rect2(95,0,1270,1370),
-	"rosa": Rect2(405,236,1392,1756)
+	"rosa": Rect2(405,236,1392,1756),
+	"lodestar": Rect2(241,0,826,1308),
+	"irene": Rect2(480,190,1130,1810),
+	"lumen": Rect2(414,19,1116,1960),
+	"thorns": Rect2(410,36,1344,1964),
+	"mlynar": Rect2(565,0,853,2048),
+	"nearl": Rect2(0,100,2026,1916),
+	"blemishine": Rect2(0,126,1375,1240),
+	"flametail": Rect2(160,12,647,960),
+	"fartooth": Rect2(421,339,1084,1612)
 }
 
 var results=preload("res://scripts/results.gd").new()
@@ -90,6 +99,7 @@ var pref_error=false
 var settings_return="title"
 var settings_note=""
 var editor=LayoutEditor.new()
+var closing=false
 
 func _ready():
 	super()
@@ -108,6 +118,8 @@ func _ready():
 		load_preferences()
 	joint.attach(self)
 	apply_music()
+	if get_tree().current_scene==self and not OS.has_feature("web"):
+		get_tree().auto_accept_quit=false
 	sync_music()
 
 func setup_touch():
@@ -133,6 +145,12 @@ func fullscreen():
 
 func apply_music():
 	music.set_level(music_level)
+
+func sync_music():
+	match state:
+		"crossline":music.switch_to("crossline_battle" if terminal.crossline.page=="duel" else "crossline")
+		"joint":joint.sync_music()
+		_:super()
 
 func saved_volume(cfg:ConfigFile,key:String,fallback:float) -> float:
 	var value=cfg.get_value("volume",key,fallback)
@@ -371,7 +389,7 @@ func title_action(index):
 		2:open_settings()
 		3:
 			if touch.enabled:transition("help")
-			else:get_tree().quit()
+			else:quit_game()
 
 func close_to_title():
 	touch.reset()
@@ -413,7 +431,7 @@ func profile_arrow(index):
 	var box=PREV if index==0 else NEXT
 	# The students carry their equipment across their waists. The upper
 	# empty area keeps the weapon silhouette and both hit targets clear.
-	if Sui.STUDENTS.has(selected):box.position.y=216
+	if Sui.STUDENTS.has(selected) or Sui.IBERIA.has(selected) or Sui.KAZIMIERZ.has(selected):box.position.y=216
 	return box
 
 func hit(p):
@@ -430,7 +448,7 @@ func hit(p):
 		"help":
 			if TouchHUD.HELP_BACK.has_point(p):return HIT_BACK
 		"title":
-			for i in 4:
+			for i in TITLE_ACTIONS.size():
 				if i==1 and checkpoint.data.is_empty():continue
 				if title_button(i).has_point(p):return i
 		"settings":return Settings.hit(p)
@@ -521,11 +539,33 @@ func route_action(key):
 		transition("title")
 		menu_item=0 if checkpoint.data.is_empty() else 1
 
+func quit_game():
+	if closing:return
+	closing=true
+	set_process_input(false)
+	set_process(false)
+	set_physics_process(false)
+	music.stop()
+	for child in get_children():
+		if child is AudioStreamPlayer:child.stop()
+	# Let the mixer consume stop commands before tearing down its playback objects.
+	if music.playback_enabled:
+		await get_tree().create_timer(.12,true,false,true).timeout
+	get_tree().quit()
+
 func _exit_tree():
+	music.stop()
 	if joint.game!=null:joint.shutdown()
 
 func _notification(what):
 	if not is_node_ready():return
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+		return
+	if state=="crossline" and what in [NOTIFICATION_WM_MOUSE_EXIT,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
+		terminal.hover=terminal.NONE
+		terminal.crossline.keyboard_focus=false
+		terminal.crossline.battle.hover=terminal.crossline.battle.NONE
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		touch.reset()
 		terminal.reset_pointer()
@@ -540,7 +580,7 @@ func _notification(what):
 	elif what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		touch.reset()
 		if replace_prompt:replace_prompt=false
-		elif state=="title" and OS.has_feature("android"):get_tree().quit()
+		elif state=="title" and OS.has_feature("android"):quit_game()
 		elif results.visible:browse()
 		elif state in MENU:back()
 		else:route_action(KEY_ESCAPE)
@@ -557,7 +597,7 @@ func _input(event):
 		else:joint.handle(event)
 		return
 	if terminal.handles(state):
-		if event is InputEventKey and event.keycode in [KEY_F11,KEY_M]:
+		if event is InputEventKey and event.keycode in [KEY_F11,KEY_M] and not terminal.crossline.library().typing():
 			if event.pressed and not event.echo:
 				super(event)
 				store_preferences()
@@ -624,9 +664,9 @@ func _input(event):
 	match state:
 		"title":
 			if step:
-				menu_item=posmod(menu_item+step,4)
+				menu_item=posmod(menu_item+step,TITLE_ACTIONS.size())
 				if menu_item==1 and checkpoint.data.is_empty():menu_item+=step
-			if confirm:title_action(menu_item)
+			elif confirm:title_action(menu_item)
 		"settings":
 			if step:option=Settings.ORDER[posmod(Settings.ORDER.find(option)+step,Settings.ORDER.size())]
 			if option in Settings.VOLUMES and side:adjust(option,side*0.5)
@@ -763,7 +803,7 @@ func title_view():
 	for j in 3:
 		draw_line(Vector2(460+j*9,155),Vector2(466+j*9,145),ORANGE,4,true)
 	draw_set_transform(Vector2.ZERO)
-	for i in 4:
+	for i in TITLE_ACTIONS.size():
 		var r=title_button(i)
 		var active=menu_item==i
 		var disabled=i==1 and checkpoint.data.is_empty()
@@ -832,6 +872,7 @@ func deck_actor(i,z,pos,active):
 	var color=Color(h[5])
 	var controlling=state=="deck" and i==selected
 	var dir=deck_facing if controlling else (-1 if Halls.ROOMS[Halls.residence(i)].operators[i].x>HOME.x else 1)
+	if not controlling and i in [D.BLEMISHINE,D.FLAMETAIL]:dir=1 if i==D.BLEMISHINE else -1
 	# Keep both ends of Wang's silhouette between the profile controls.
 	if i==D.WANG and focus>0:
 		var fit=smoothstep(0.6,1.0,focus)
@@ -844,6 +885,15 @@ func deck_actor(i,z,pos,active):
 		var fit=smoothstep(0.6,1.0,focus)
 		pos.x-=dir*(62 if i==D.ZIMA else 78)*fit
 		z*=1.0-0.095*fit
+	if Sui.IBERIA.has(i) and focus>0:
+		var fit=smoothstep(0.6,1.0,focus)
+		pos.x-=dir*[0,56,0,59][i-D.LODESTAR]*fit
+		z*=1.0-0.08*fit
+	if Sui.KAZIMIERZ.has(i) and focus>0:
+		var fit=smoothstep(0.6,1.0,focus)
+		pos.x-=dir*[37,63,-2,44,30][i-D.MLYNAR]*fit
+		z*=1.0-0.09*fit
+		if i==D.BLEMISHINE:pos.y-=9*fit
 	var idle=sin(clock*2.8+i)*1.6 if smooth_camera else 0.0
 	var bob=0.0 if controlling and motion.moving else idle
 	var sz=131 if active and state=="select" else 123
@@ -860,6 +910,12 @@ func deck_actor(i,z,pos,active):
 				var phase=clock*0.8 if smooth_camera else 0.0
 				draw_arc(Vector2.ZERO,56,a+phase,a+phase+1.6,24,color,4,true)
 		draw_set_transform(Vector2.ZERO)
+	if Sui.KAZIMIERZ.has(i):
+		var frame=motion.frame() if controlling else motion.IDLE
+		Equipment.KazimierzGear.held(self,i,pos-Vector2(0,bob*z),frame,dir,sz*z*(0.91 if controlling else 1.0),false,true)
+	if i==D.LODESTAR:
+		var frame=motion.frame() if controlling else motion.IDLE
+		Equipment.IberiaGear.held(self,i,pos-Vector2(0,bob*z),frame,dir,sz*z*(0.91 if controlling else 1.0),false,true)
 	if Sui.URSUS.has(i):
 		var frame=motion.frame() if controlling else motion.IDLE
 		Equipment.UrsusGear.held(self,i,pos-Vector2(0,bob*z),frame,dir,sz*z*(0.91 if controlling else 1.0),false,true)
@@ -992,8 +1048,8 @@ func details():
 	plate(Rect2(437,49,406,113),Color(BLACK,0.9))
 	rect(437,49,370,3,c)
 	mid(h[0],640,109,43,WHITE,true)
-	var sep="  /  " if selected==D.ZIMA else "     /     "
-	mid(h[1]+sep+h[2]+sep+h[3],640,142,16 if selected==D.ZIMA else 19,c,true)
+	var sep="  /  " if selected in [D.ZIMA,D.LODESTAR,D.NEARL] else "     /     "
+	fit_mid(h[1]+sep+h[2]+sep+h[3],640,142,16 if selected in [D.ZIMA,D.LODESTAR,D.NEARL] else 19,13,378,c,true)
 	for j in (2 if roster().size()>1 else 0):
 		var box=profile_arrow(j)
 		plate(box,c if hover==j+1 else Color(BLACK,0.84),7)
@@ -1022,6 +1078,7 @@ func details():
 		label(skill[0],right+31+badge_width,y+40,19,PAPER,true)
 		if j==2 and not touch.enabled and skill[0].length()<=6:label("终结技",right+(196 if skill[0].length()==6 else 185),y+39,14,ORANGE,true)
 		var cd=str(skill[1]).trim_suffix(".0")+" 秒"
+		if selected==D.NEARL and j==0:cd="本层常驻"
 		label(cd,right+241,y+38,15,accent,true,88,HORIZONTAL_ALIGNMENT_RIGHT)
 		var lines=skill[2].split("\n")
 		for line in lines.size():

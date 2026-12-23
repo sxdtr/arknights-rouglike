@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="386" height="52" viewBox="0 0 386 52">
+<defs>
+<linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#44210e"/><stop offset="17%" stop-color="#a4682b"/><stop offset="33%" stop-color="#ffe78b"/><stop offset="50%" stop-color="#ffffe0"/><stop offset="67%" stop-color="#d29037"/><stop offset="83%" stop-color="#744120"/><stop offset="100%" stop-color="#f2c161"/></linearGradient>
+<linearGradient id="brass" x1="4%" y1="0%" x2="84%" y2="100%"><stop offset="0%" stop-color="#fff69f"/><stop offset="17%" stop-color="#bd7b2e"/><stop offset="33%" stop-color="#482419"/><stop offset="50%" stop-color="#b56f26"/><stop offset="67%" stop-color="#fff9b4"/><stop offset="83%" stop-color="#f1ba55"/><stop offset="100%" stop-color="#8d4620"/></linearGradient>
+<linearGradient id="dark" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#14111b"/><stop offset="20%" stop-color="#4d4852"/><stop offset="40%" stop-color="#202434"/><stop offset="60%" stop-color="#0d1019"/><stop offset="80%" stop-color="#2d3344"/><stop offset="100%" stop-color="#15121e"/></linearGradient>
+<linearGradient id="gilt" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#fffbc7"/><stop offset="17%" stop-color="#b56b31"/><stop offset="33%" stop-color="#ffd786"/><stop offset="50%" stop-color="#81512c"/><stop offset="67%" stop-color="#fffbe2"/><stop offset="83%" stop-color="#c18344"/><stop offset="100%" stop-color="#542d19"/></linearGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M7 12L330 16 379 26 330 36 7 40Z" fill="url(#dark)" stroke="#16101a" stroke-width="4"/>
+<path d="M7 10L19 8 25 15 43 18 49 26 43 34 25 37 19 44 7 42Z" fill="url(#gold)" stroke="#211923" stroke-width="3"/>
+<path d="M52 17L322 20 366 26 322 31 52 35" fill="none" stroke="#8f754a" stroke-width="2"/>
+<path d="M52 18l12 8 -12 8 -12 -8Z" fill="url(#brass)" stroke="#1c1621" stroke-width="2"/>
+<path d="M52 19v13.6l-11 -5.6Z" fill="#fff9e4" stroke="none"/>
+<path d="M87 19l8 7 -8 7 -8 -7Z" fill="#655036" stroke="#1c1621" stroke-width="2"/>
+<path d="M87 20v11.9l-7 -4.8999999999999995Z" fill="#fff9e4" stroke="none"/>
+<path d="M337 14L375 18 383 26 375 34 337 38 357 26Z" fill="url(#gilt)" stroke="#13121a" stroke-width="3"/>
+</g>
+</svg>

@@ -113,9 +113,11 @@ static func attack(g,e):
 					volley(g,p,p.direction_to(g.player),3,218,VIOLET,10)
 		3:
 			var healed=0
+			var chemist=g.ally_role(g.D.LODESTAR)
 			for ally in g.enemies:
 				if ally==e or ally.hp<=0 or ally.hp>=ally.max:continue
-				ally.hp=minf(ally.max,ally.hp+ally.max*0.012)
+				var reduced=chemist!=null and chemist.contains(1,ally.p)
+				ally.hp=minf(ally.max,ally.hp+ally.max*(0.006 if reduced else 0.012))
 				g.add_effect("heal",ally.p,g.MINT,45,0.65)
 				g.fx.back().source=e.p
 				healed+=1

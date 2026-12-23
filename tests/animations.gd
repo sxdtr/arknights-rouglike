@@ -58,10 +58,65 @@ func check_flying_dragon():
 			var bottom=(point.y-dragon.BASE[frame].y)*dragon.SCALE-1.0
 			check(bottom<9.0,"claw stays above ground shadow even at lowest hover "+str(point))
 
+func check_grip(id,frame,hand,img,cell,pin,weapon_scale):
+	var key=g.D.HEROES[id][4]
+	var point=Vector2i(hand[frame*2],hand[frame*2+1])
+	check(cell.has_point(point) and img.get_pixelv(point).a>0.40,"hand touches pose "+str([key,frame,point]))
+	var rig=g.Equipment.UrsusGear
+	var a=rig.anchor(g,id,Vector2.ZERO,frame,1,84,hand,true)
+	var b=rig.anchor(g,id,Vector2.ZERO,frame,-1,84,hand,true)
+	check(a.is_equal_approx(b*Vector2(-1,1)) and a.y<0 and a.y>-84,"mirror grip "+str([key,frame]))
+	for side in [-1,1]:
+		if pin!=null:
+			var p=a if side==1 else b
+			var basis=g.Equipment.StudentGear.basis(p,side,frame*0.45-1.57,weapon_scale,pin)
+			check((basis*pin).is_equal_approx(p),"rotating weapon grip "+str([key,frame,side]))
+		if frame==g.motion.IDLE:
+			# The lobby draws a padded square centered 48% of its height above the feet.
+			var crop=g.pics[key].region
+			var feet=Vector2(110,215)
+			var anchor=rig.anchor(g,id,feet,frame,side,125.0,hand,false)
+			var local=(anchor-feet+Vector2.DOWN*60.0)*Vector2(side,1)
+			var projected=crop.get_center()+local*crop.size/125.0
+			check(projected.distance_to(Vector2(point))<0.01,"idle icon grip "+str([key,side]))
+
+func check_poses(id,joints,pin=null,weapon_scale=0.178):
+	var key=g.D.HEROES[id][4]
+	var img=g.WALK_SHEETS[id].get_image()
+	var stamps=[]
+	for j in 8:
+		# Read the same region as the renderer, including space for trailing hair.
+		var cell=Rect2i(g.operator_region(id,j))
+		var frame=img.get_region(cell)
+		var stamp=hash(frame.get_data())
+		var label=str([key,j])
+		check(not stamps.has(stamp) and frame.get_pixel(0,0).a<0.1,"unique transparent pose "+label)
+		stamps.append(stamp)
+		var pivot=Vector2i(g.PIVOTS[id][j])
+		check(cell.has_point(pivot) and frame.get_used_rect().size.y>300,"planted pose "+label)
+		var low=cell.end
+		var high=cell.position
+		# Ignore soft edge pixels. Sample every third column and the full sole row.
+		for y in range(cell.position.y,cell.end.y):
+			for x in range(cell.position.x,cell.end.x,1 if y==pivot.y else 3):
+				if img.get_pixel(x,y).a<0.45:continue
+				low.x=mini(low.x,x)
+				low.y=mini(low.y,y)
+				high.x=maxi(high.x,x)
+				high.y=maxi(high.y,y)
+		var bounds=Rect2i(low,high-low+Vector2i.ONE)
+		check(cell.encloses(bounds.grow(1)) and high.y==pivot.y,"unclipped silhouette and ground contact "+label)
+		check(absf(bounds.size.y/g.HEIGHTS[id]-1.0)<0.10,"consistent in-game scale "+label)
+		if j==g.motion.IDLE:
+			var crop=g.pics[key].region
+			check(crop.encloses(Rect2(bounds)) and absf(bounds.size.y-g.HEIGHTS[id])<=2,"idle framing "+key)
+			check(crop.size.x==crop.size.y and absf(g.HEIGHTS[id]/crop.size.y-0.97)<0.03,"matching icon scale "+key)
+		for hand in joints:
+			check_grip(id,j,hand,img,cell,pin,weapon_scale)
+
 func siracusa_assets(id):
 	var name_id=g.D.HEROES[id][4]
 	var sheet=g.WALK_SHEETS[id]
-	var img=sheet.get_image()
 	var gear=g.Equipment.SirGear.PIECES[id-g.D.LAPPLAND]
 	var source_size=[1672,1348,2048,2048,1596,1024,1024][id-g.D.LAPPLAND]
 	var portrait=g.portraits[name_id]
@@ -84,17 +139,7 @@ func siracusa_assets(id):
 		for side in [-1,1]:
 			check(weapon.get_pixel(grip_x+80,grip_y+side*15).a<0.1,"open space inside staff cable")
 			check(weapon.get_pixel(grip_x+156,grip_y+side*30).a>0.8,"radiating gold fins")
-	var stamps=[]
-	var size=sheet.get_size()/Vector2(4,2)
-	for j in 8:
-		var cell=Rect2i(Vector2(j%4,floori(j/4.0))*size,size)
-		var frame=img.get_region(cell)
-		var region=frame.get_used_rect()
-		check(region.size.y>300 and cell.has_point(Vector2i(g.PIVOTS[id][j])),"visible pose with foot pivot "+str([name_id,j]))
-		check(frame.get_pixel(0,0).a<0.1 and frame.get_pixel(440,440).a<0.1,"transparent "+str([id,j]))
-		var stamp=hash(frame.get_data())
-		check(not stamps.has(stamp),"distinct pose "+str([id,j]))
-		stamps.append(stamp)
+	check_poses(id,[g.Equipment.SirGear.HANDS[id-g.D.LAPPLAND]])
 
 func check_haruka_staff(art):
 	var staff=g.Equipment.EastGear.HarukaStaff
@@ -135,7 +180,7 @@ func check_saga_blade(gear):
 			var path=fx.arc(r,sin(pitch))
 			for t in [0.13,0.24,0.46,0.58,0.66]:
 				var frame=5 if t<0.18 else (6 if t<0.63 else 7)
-				var hand=Vector2(grips[frame*2],grips[frame*2+1]+19)
+				var hand=gear.Rig.anchor(g,g.D.SAGA,Vector2(0,19),frame,1,84,grips,true)
 				var pose=fx.pose(pitch,t,gear.REST[0],hand,-1,r,scale)
 				var tip=hand+(Vector2(265*pose.y,-27)*scale).rotated(pose.x)
 				var stroke=path[0].bezier_interpolate(path[1],path[2],path[3],fx.progress(t)).rotated(pitch)
@@ -155,16 +200,7 @@ func east_assets(id):
 	if id==g.D.HARUKA:check_haruka_staff(weapon)
 	if id==g.D.MIZUKI:
 		check(gear.OPEN.get_width()==284 and gear.OPEN.get_height()==224,"open parasol")
-	var seen=[]
-	var img=atlas.get_image()
-	var cell=atlas.get_size()/Vector2(4,2)
-	for j in 8:
-		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*cell,cell)
-		var frame=img.get_region(rect)
-		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>240,"planted pose "+str([key,j]))
-		var stamp=hash(frame.get_data())
-		check(not seen.has(stamp) and frame.get_pixel(0,0).a<0.1,"distinct, transparent "+str([key,j]))
-		seen.append(stamp)
+	check_poses(id,[gear.GRIPS[k]])
 
 func ursus_assets(id):
 	var key=g.D.HEROES[id][4]
@@ -182,24 +218,9 @@ func ursus_assets(id):
 	if id==g.D.HELLAGUR:check(gear.SAYA.get_width()>200,"saya")
 	if id==g.D.DOMINION:check(gear.STEEL.get_width()>120,"offhand knife")
 	if id==g.D.VIY:check(gear.SHEATH.get_width()>140,"inscribed blade sheath")
-	var img=atlas.get_image()
-	var cell=atlas.get_size()/Vector2(4,2)
-	var stamps=[]
-	for j in 8:
-		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*cell,cell)
-		var frame=img.get_region(rect)
-		var hashcode=hash(frame.get_data())
-		check(not stamps.has(hashcode) and frame.get_pixel(0,0).a<0.1,"unique transparent pose "+str([key,j]))
-		stamps.append(hashcode)
-		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>270,"planted Ursus pose "+str([key,j]))
-		var joints=[gear.HAND[k]]
-		if k>=3:joints.append(gear.AUX[k-3])
-		for hand in joints:
-			var point=Vector2i(hand[j*2],hand[j*2+1])
-			check(rect.has_point(point) and img.get_pixelv(point).a>0.40,"joint touches pose "+str([key,j,point]))
-			var a=gear.anchor(g,id,Vector2.ZERO,j,1,84,hand,true)
-			var b=gear.anchor(g,id,Vector2.ZERO,j,-1,84,hand,true)
-			check(a.is_equal_approx(b*Vector2(-1,1)) and a.y<0 and a.y>-84,"mirror grip "+str([key,j]))
+	var joints=[gear.HAND[k]]
+	if k>=3:joints.append(gear.AUX[k-3])
+	check_poses(id,joints)
 
 func student_assets(id):
 	var key=g.D.HEROES[id][4]
@@ -216,25 +237,44 @@ func student_assets(id):
 	if id==g.D.ROSA:
 		check(gear.Wheel.get_size()==Vector2(100,100) and gear.Bolt.get_width()>=180,"independent windlass and harpoon")
 		check(gear.Wheel.get_image().get_pixel(50,50).a>0.8,"windlass hub")
-	var img=atlas.get_image()
-	var size=atlas.get_size()/Vector2(4,2)
-	var stamps=[]
-	for j in 8:
-		var rect=Rect2i(Vector2(j%4,floori(j/4.0))*size,size)
-		var frame=img.get_region(rect)
-		var stamp=hash(frame.get_data())
-		check(not stamps.has(stamp) and frame.get_pixel(0,0).a<0.1,"unique transparent student pose "+str([key,j]))
-		stamps.append(stamp)
-		check(rect.has_point(Vector2i(g.PIVOTS[id][j])) and frame.get_used_rect().size.y>270,"planted student pose "+str([key,j]))
-		var point=Vector2i(hand[j*2],hand[j*2+1])
-		check(rect.has_point(point) and img.get_pixelv(point).a>0.40,"student hand touches pose "+str([key,j,point]))
-		var a=gear.Rig.anchor(g,id,Vector2.ZERO,j,1,84,hand,true)
-		var b=gear.Rig.anchor(g,id,Vector2.ZERO,j,-1,84,hand,true)
-		check(a.is_equal_approx(b*Vector2(-1,1)) and a.y<0 and a.y>-84,"mirror student grip "+str([key,j]))
-		for sign_x in [-1,1]:
-			var p=a if sign_x==1 else b
-			var xform=gear.basis(p,sign_x,j*0.45-1.57,gear.SCALE[k],grip)
-			check((xform*grip).is_equal_approx(p),"student rotating grip "+str([key,j,sign_x]))
+	check_poses(id,[hand],grip,gear.SCALE[k])
+
+func iberia_assets(id):
+	var key=g.D.HEROES[id][4]
+	var k=id-g.D.LODESTAR
+	var gear=g.Equipment.IberiaGear
+	var atlas=g.WALK_SHEETS[id]
+	var portrait=g.portraits[key]
+	var face=preload("res://scripts/joint/art.gd").FACES[id]
+	var face_center=Vector2i(Vector2(face[0],face[1])*portrait.get_width()/160.0)
+	check(portrait.get_width()==[1308,2048,2048,2048][k] and portrait.get_image().has_mipmaps(),"full portrait "+key)
+	check(portrait.get_image().get_pixelv(face_center).a>0.95,"co-op cropped face "+key)
+	check(g.pics[key] is AtlasTexture and g.pics[key].atlas==atlas,"shared profile and atlas "+key)
+	var pieces=[[gear.Case,gear.Mercury,gear.Compass],[gear.Rapier,gear.Lantern,gear.Pistol],[gear.Bag,gear.Ray,gear.Keys],[gear.Saber]][k]
+	for texture in pieces:
+		var art=texture.get_image()
+		check(art.has_mipmaps() and art.get_used_rect().size.x>=48 and art.get_used_rect().size.y>=44,"detailed weapon "+texture.resource_path)
+	var joints=[gear.HAND[k]]
+	if id!=g.D.THORNS:joints.append(gear.OFF[k])
+	check_poses(id,joints,gear.PINS[k])
+
+func kazimierz_assets(id):
+	var key=g.D.HEROES[id][4]
+	var k=id-g.D.MLYNAR
+	var gear=g.Equipment.KazimierzGear
+	var atlas=g.WALK_SHEETS[id]
+	var portrait=g.portraits[key]
+	var face=preload("res://scripts/joint/art.gd").FACES[id]
+	var face_center=Vector2i(Vector2(face[0],face[1])*portrait.get_width()/160.0)
+	check(portrait.get_width()==[2048,2048,1420,1024,2048][k] and portrait.get_image().has_mipmaps(),"full portrait "+key)
+	check(portrait.get_image().get_pixelv(face_center).a>0.95,"co-op cropped face "+key)
+	check(g.pics[key] is AtlasTexture and g.pics[key].atlas==atlas,"shared profile and atlas "+key)
+	var pieces=[[gear.Longsword,gear.Paper,gear.Sheath],[gear.Lance,gear.Sun,gear.Plume],
+		[gear.Inscription,gear.Shield],[gear.Rapier,gear.Scabbard],[gear.Arbalest,gear.Quill]][k]
+	for texture in pieces:
+		var art=texture.get_image()
+		check(art.has_mipmaps() and art.get_used_rect().size.x>=48 and art.get_used_rect().size.y>=30,"detailed weapon "+texture.resource_path)
+	check_poses(id,[gear.HAND[k],gear.OFF[k]],gear.PINS[k])
 
 func check_wind():
 	# The foreground gusts must pass below the face at every angle.
@@ -265,6 +305,8 @@ func run():
 		if g.Sui.HIGASHI.has(i):east_assets(i)
 		if g.Sui.URSUS.has(i):ursus_assets(i)
 		if g.Sui.STUDENTS.has(i):student_assets(i)
+		if g.Sui.IBERIA.has(i):iberia_assets(i)
+		if g.Sui.KAZIMIERZ.has(i):kazimierz_assets(i)
 		g.hall=g.Halls.residence(i)
 		check(g.PIVOTS[i].size()==8 and g.WALK_SHEETS[i]!=null,"complete movement and attack sheet for "+str(i))
 		g.profile(i)

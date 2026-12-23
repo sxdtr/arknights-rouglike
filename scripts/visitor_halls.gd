@@ -42,7 +42,11 @@ const ROOMS={
 	},
 	"iberia": {
 		"title":"伊比利亚", "guide":["前往","伊比","利亚"], "bright":true,
-		"path":"res://art/menu/cabin_iberia.png", "operators":{},
+		"path":"res://art/menu/cabin_iberia.png",
+		"operators":{
+			D.LODESTAR:Vector2(327,352), D.IRENE:Vector2(848,363),
+			D.LUMEN:Vector2(419,618), D.THORNS:Vector2(666,614)
+		},
 		"lights":[
 			[Vector2(48,152),24,"ffd486",0.18], [Vector2(205,45),24,"aaddff",0.18],
 			[Vector2(323,77),54,"fff9d3",0.18], [Vector2(432,45),24,"aaddff",0.18],
@@ -52,7 +56,11 @@ const ROOMS={
 	},
 	"kazimierz": {
 		"title":"卡西米尔", "guide":["前往","卡西","米尔"],
-		"path":"res://art/menu/cabin_kazimierz.png", "operators":{},
+		"path":"res://art/menu/cabin_kazimierz.png",
+		"operators":{
+			D.MLYNAR:Vector2(294,329), D.NEARL:Vector2(835,330), D.BLEMISHINE:Vector2(982,325),
+			D.FLAMETAIL:Vector2(344,610), D.FARTOOTH:Vector2(505,617)
+		},
 		"lights":[
 			[Vector2(157,179),19,"ffa648",0.18], [Vector2(309,56),44,"effaff",0.18],
 			[Vector2(504,96),26,"ffd486",0.18], [Vector2(776,96),26,"ffd486",0.18],

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1260" viewBox="0 0 320 420">
+  <defs>
+    <linearGradient id="rim" x1=".14" y1="0" x2=".84" y2="1">
+      <stop stop-color="#989898"/><stop offset=".18" stop-color="#ffffff"/><stop offset=".4" stop-color="#989898"/>
+      <stop offset=".52" stop-color="#555555"/><stop offset=".66" stop-color="#efefef"/><stop offset=".86" stop-color="#ffffff"/><stop offset="1" stop-color="#969696"/>
+    </linearGradient>
+    <linearGradient id="caption" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#040404" stop-opacity="0"/><stop offset=".40" stop-color="#040404" stop-opacity=".58"/>
+      <stop offset=".76" stop-color="#040404" stop-opacity=".91"/><stop offset="1" stop-color="#040404"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#d0d0d0"/><stop offset=".2" stop-color="#fbfbfb"/><stop offset=".65" stop-color="#f4f4f4"/><stop offset="1" stop-color="#c6c6c6"/>
+    </linearGradient>
+  </defs>
+  <!-- The portrait is drawn directly behind this opening, independent of its source texture. -->
+  <path fill="#080808" fill-rule="evenodd" d="M65 12H255Q302 12 302 59V351Q302 400 255 400H65Q18 400 18 351V59Q18 12 65 12Z M70 31Q37 31 37 65V203Q37 244 77 244H243Q283 244 283 203V65Q283 31 250 31Z"/>
+  <path fill="url(#caption)" d="M36 160H284V204Q284 245 243 245H77Q36 245 36 204Z"/>
+  <path d="M65 15H255Q299 15 299 59V351Q299 397 255 397H65Q21 397 21 351V59Q21 15 65 15Z" fill="none" stroke="url(#rim)" stroke-width="5"/>
+  <path d="M65 22H255Q292 22 292 59V351Q292 389 255 389H65Q28 389 28 351V59Q28 22 65 22Z" fill="none" stroke="#bababa" stroke-width="1.35"/>
+  <path d="M70 31H250Q283 31 283 65V203Q283 244 243 244H77Q37 244 37 203V65Q37 31 70 31Z" fill="none" stroke="#d5d5d5" stroke-width="2.5"/>
+  <path d="M115 22 H145L151 27H169L175 22H205" fill="#080808" stroke="#9d9d9d" stroke-width="1.1"/>
+  <path d="M146 18H174L169 23H151Z" fill="#eee"/>
+  <path d="M29 98V167M291 98V167" stroke="#e4e4e4" stroke-width="3"/>
+  <path d="M29 171V176M29 180V185M291 171V176M291 180V185" stroke="white" stroke-width="2.8"/>
+  <path d="M37 256H283V333L259 355H61L37 333Z" fill="url(#paper)" stroke="#f6f6f6" stroke-width="2.5"/>
+  <path d="M42 261H278V331L257 350H63L42 331Z" stroke="#888" fill="none" stroke-width="1.15"/>
+  <path d="M89 375H115M205 375H231" stroke="#ccc" stroke-width="1.6"/>
+  <path d="M117 375 121 371 125 375 121 379ZM203 375 199 371 195 375 199 379Z" fill="white"/>
+</svg>

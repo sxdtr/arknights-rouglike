@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bd5p7c1svpex0"
+path="res://.godot/imported/typhon.png-d7ae52c62e819ce6f61817dac7ac8871.image"
+
+[deps]
+
+source_file="res://art/crossline/operators/typhon.png"
+dest_files=["res://.godot/imported/typhon.png-d7ae52c62e819ce6f61817dac7ac8871.image"]
+
+[params]
+

@@ -107,7 +107,9 @@ func expire_marks():
 	# A disconnected or downed operator no longer advances its personal timers.
 	var tags={
 		D.DOMINION:["domain","checked"],D.WANG:["go_slow","drain_left"],
-		D.HARUKA:["float_left"],D.TALULAH:["ignited"],D.VIY:["inscribed"],D.TOSKA:["winter"]
+		D.HARUKA:["float_left"],D.TALULAH:["ignited"],D.VIY:["inscribed"],D.TOSKA:["winter"],
+		D.THORNS:["venom","venom_tick","venom_power"],
+		D.BLEMISHINE:["slumber"],D.NEARL:["sunlit"]
 	}
 	if tags.has(selected):
 		for e in enemies:
@@ -117,6 +119,7 @@ func down():
 	if fallen:return
 	fallen=true
 	expire_marks()
+	if selected in [D.LODESTAR,D.LUMEN]:sui.enter(self)
 	stop_aid()
 	end_sequence()
 	release_input()

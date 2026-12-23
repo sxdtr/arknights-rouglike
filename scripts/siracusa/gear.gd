@@ -1,6 +1,7 @@
 extends RefCounted
 
 const D=preload("res://scripts/data.gd")
+const Rig=preload("res://scripts/ursus/gear.gd")
 const PIECES=[
 	preload("res://art/pixel/equipment/lappland.svg"),
 	preload("res://art/pixel/equipment/vulpisfoglia.svg"),
@@ -10,16 +11,16 @@ const PIECES=[
 	preload("res://art/pixel/equipment/suzuran.svg"),
 	preload("res://art/pixel/equipment/angelina.svg")
 ]
-# Grip in pixels from the feet of an 84px actor. The briefcase occupies
+# Grip in atlas pixels for each of the eight frames. The briefcase occupies
 # Bellone's near hand, so the knuckle guard stays on the other one.
 const HANDS=[
-	[3,-26, -7,-23, 4,-27, -6,-23, 13,-24, 12,-28, 21,-35, 22,-16],
-	[2,-25, -8,-24, 2,-25, -5,-23, 13,-24, 12,-29, 23,-36, 20,-15],
-	[10,-24, 11,-24, 10,-24, 11,-24, 13,-22, 11,-27, 24,-35, 21,-16],
-	[2,-26, -7,-26, 9,-29, -5,-26, 15,-22, 15,-29, 23,-38, 19,-16],
-	[8,-30, 13,-27, 7,-31, 12,-29, 14,-26, 12,-30, 19,-38, 17,-19],
-	[7,-28, -7,-27, 8,-30, -4,-27, 15,-26, 11,-30, 26,-38, 19,-18],
-	[2,-24, -6,-24, 8,-27, -5,-23, 14,-23, 12,-30, 21,-36, 17,-16]
+	[317,296,759,299,1187,287,1645,302,315,763,758,740,1229,701,1649,797],
+	[310,290,752,283,1182,288,1645,288,317,751,748,739,1226,693,1645,785],
+	[306,294,754,293,1190,294,1642,290,317,755,764,740,1241,695,1661,783],
+	[315,291,760,290,1199,276,1653,288,325,766,762,740,1235,680,1631,793],
+	[288,278,734,282,1169,280,1627,278,300,753,733,723,1212,683,1633,767],
+	[300,276,738,285,1187,267,1626,279,305,752,725,730,1225,690,1625,789],
+	[262,296,754,287,1173,284,1642,290,315,753,752,727,1207,693,1631,791]
 ]
 const SCALE=[0.26,0.37,0.42,0.70,0.32,0.20,0.218]
 const HANDLE=[36,28,26,11,112,232,152]
@@ -62,11 +63,8 @@ static func charm(g,anchor,angle,face,s,battle):
 static func held(g,id,feet,frame,face,height,battle,beam=null):
 	var slot=id-D.LAPPLAND
 	var factor=height/84.0
-	var grip=Vector2(HANDS[slot][frame*2],HANDS[slot][frame*2+1])
-	# The stationary cabin icons are centred on the atlas crop, not the foot pivot.
-	if not battle and not (g.state=="deck" and g.selected==id):
-		if id==D.SUZURAN:grip=Vector2(17,-23)
-		if id==D.ANGELINA:grip=Vector2(16,-23)
+	var equipped=battle or (g.state=="deck" and g.selected==id)
+	var anchor=Rig.anchor(g,id,feet,frame,face,height,HANDS[slot],equipped)
 	var angle=REST[slot]
 	if id==D.LAPPLAND and not battle:angle=lerpf(-0.64,0.70,g.focus)
 	if battle and g.motion.phase<1.0:
@@ -81,7 +79,6 @@ static func held(g,id,feet,frame,face,height,battle,beam=null):
 	if battle and id==D.SUZURAN and g.buffs[2]>0:
 		angle=-1.36
 	var tex=PIECES[slot]
-	var anchor=feet+Vector2(grip.x*face,grip.y)*factor
 	if beam!=null:
 		var aim_offset=(beam-anchor.round())*Vector2(face,1)
 		angle=atan2(aim_offset.y,maxf(0.0,aim_offset.x))

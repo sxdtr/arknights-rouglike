@@ -148,6 +148,9 @@ func go(name):
 func ask_exit():
 	dialog="exit"
 
+func sync_music():
+	game.music.switch_to(current_track if field!=null and current_track!="" else "joint_lobby")
+
 func shutdown():
 	reset_pause()
 	if field!=null:
@@ -177,7 +180,7 @@ func leave(reason=""):
 		game.transition("joint")
 	shutdown()
 	go("radar")
-	game.music.switch_to("selection")
+	sync_music()
 	if not reason.is_empty():note(reason)
 
 func connection_error(reason):
@@ -343,7 +346,7 @@ func show_frame(data):
 	var track="theme_%d_%s"%[field.zone+1,"boss" if boss else "field"]
 	if current_track!=track:
 		current_track=track
-		game.music.switch_to(track)
+		sync_music()
 	last_epoch=data.epoch
 
 func publish(force=false):
@@ -378,7 +381,8 @@ func finish(summary):
 		world.close()
 		world=null
 	game.touch.reset()
-	game.music.switch_to("selection")
+	current_track=""
+	sync_music()
 	go("result")
 	local_sound("clear" if summary.win else "over")
 

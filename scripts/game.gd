@@ -364,7 +364,7 @@ func game_key(key):
 	var confirm = key in [KEY_ENTER,KEY_SPACE,KEY_J,KEY_E]
 	match state:
 		"play":
-			if action_locked() and key not in [KEY_ESCAPE,KEY_TAB]:return
+			if action_locked() and key not in [KEY_ESCAPE,KEY_TAB,KEY_U,KEY_I,KEY_O]:return
 			match key:
 				KEY_ESCAPE,KEY_TAB: state="pause"
 				KEY_E:
@@ -447,6 +447,7 @@ func start_dash():
 	dash_limit=dash_clearance(dash_dir)
 	dash_time=DASH_DURATION
 	dash_cd=DASH_COOLDOWN/dash_scale()
+	if selected==D.FLAMETAIL:sui.discount(self)
 	add_effect("dash_dust",player+Vector2.DOWN*18,Color.WHITE,1.0,0.24,"",dash_dir.angle())
 	add_effect("dash_wind",player,Color.WHITE,1.0,DASH_DURATION+0.065,"",dash_dir.angle())
 	sound("step",-14)

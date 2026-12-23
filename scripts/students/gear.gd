@@ -7,8 +7,8 @@ const Launcher=preload("res://art/pixel/equipment/rosa.svg")
 const Wheel=preload("res://art/pixel/equipment/rosa_wheel.svg")
 const Bolt=preload("res://art/pixel/equipment/rosa_bolt.svg")
 const HAND=[
-	[255,281,737,278,1144,281,1625,282,291,750,726,717,1219,676,1632,780],
-	[253,282,738,274,1143,282,1627,276,296,755,725,722,1220,675,1649,730]]
+	[289,285,742,294,1182,275,1626,285,292,761,729,735,1229,689,1627,782],
+	[304,292,743,282,1192,281,1638,280,302,761,736,744,1225,696,1620,786]]
 const GRIP=[Vector2(124,102),Vector2(97,40)]
 const SCALE=[0.201,0.190]
 const AXLE=Vector2(95,84)

@@ -21,7 +21,9 @@ func run():
 	g.set_physics_process(false)
 	g.muted=true
 	for first in range(0,D.HEROES.size(),4):
-		var roster=[first,first+1,first+2,first+3]
+		# Rotate through the beginning to exercise a partial last row too.
+		var roster=[]
+		for j in 4:roster.append((first+j)%D.HEROES.size())
 		var world=World.new()
 		world.begin(roster,8,g.tier_pools)
 		var a=world.members[1]

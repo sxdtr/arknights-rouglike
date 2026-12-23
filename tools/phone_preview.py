@@ -60,8 +60,9 @@ class GameFiles(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="陷阵协议 · 网页试玩")
+    parser = argparse.ArgumentParser(description="陷阵协议 · 网页版")
     parser.add_argument("--lan", action="store_true", help="在自己的可信局域网内供手机打开")
+    parser.add_argument("--open", action="store_true", help="启动后在本机默认浏览器打开游戏")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     if not all((WEB / ("index." + ext)).is_file() for ext in ("html", "pck", "js", "wasm")):
@@ -76,11 +77,17 @@ def main():
     with GameServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), GameFiles) as server:
         server.assets = {"/" + f.name: f for f in WEB.glob("index.*")
                          if f.suffix in TYPES and f.is_file() and not f.is_symlink()}
-        print("明日方舟 · 陷阵协议   /   手机试玩", flush=True)
+        print("明日方舟 · 陷阵协议   /   网页版", flush=True)
         if args.lan:
             print("请在同一可信 Wi-Fi 下用手机浏览器打开下方地址，横屏游玩。")
         for address in addresses:
             print(f"    http://{address}:{server.server_port}/", flush=True)
+        if args.open:
+            import webbrowser
+            try:
+                webbrowser.open(f"http://127.0.0.1:{server.server_port}/")
+            except (OSError, webbrowser.Error):
+                print("请用浏览器打开上方地址。", flush=True)
         print("游玩时保持此窗口打开。按 Ctrl+C 或关闭窗口即可停止分享。", flush=True)
         try:
             server.serve_forever()
